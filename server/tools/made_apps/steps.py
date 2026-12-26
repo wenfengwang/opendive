@@ -18,6 +18,15 @@ Step = Callable[[Path, Row], Row]
 END = ("ready", "dropped")
 # An application with requests for some of its tasks can be used already.
 USABLE = ("ready", "say_rest")
+# How many goals have to work, how few are enough once the model has tried again, and how often it is asked for goals.
+ENOUGH, FEWEST, ASKED = 8, 6, 2
+
+
+def after_goals(good: int, asked: int) -> Row:
+    """What comes after so many goals work, once the model has been asked for goals so often."""
+    if good >= ENOUGH or asked >= ASKED and good >= FEWEST:
+        return {"next": "agree"}
+    return {"next": "goals_repair"} if asked < ASKED else {"next": "dropped", "why": f"only {good} goals work"}
 
 
 def last(folder: Path) -> Row | None:

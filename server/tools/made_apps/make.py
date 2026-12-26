@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .design import ASK, AXES, design, fill, question, wanted
 from .model import Model, Unfinished
-from .page import Unusable, edits, parts
+from .page import Unusable, brands, chosen, edits, parts
 from .steps import Row, last, leave
 
 ENTRY = re.compile(r"\{\s*id\s*:\s*(['\"`])([\w -]+)\1\s*,\s*choices\b")
@@ -16,11 +16,21 @@ GOALS, MORE = 16, 6
 PURPOSES = 24
 
 
-def purposes(model: Model, seed: int) -> list[str]:
+def purposes(model: Model, seed: int, rounds: int) -> list[str]:
+    """In each round, the model hears what it has named for the same area before."""
     schema = {"type": "object", "properties": {"programs": {"type": "array", "items": {"type": "string", "maxLength": 120}, "minItems": PURPOSES, "maxItems": PURPOSES}}, "required": ["programs"], "additionalProperties": False}
-    with ThreadPoolExecutor(8) as pool:
-        lists = [*pool.map(lambda area: model.ask(fill(ASK["purposes"], count=PURPOSES, area=area), schema=schema, temperature=0.8, seed=seed, tokens=1500)["programs"], AXES["areas"])]
-    return [*{name.casefold(): name for names in lists for name in (" ".join(each.split()).rstrip(".") for each in names)}.values()]
+
+    def named(area: str) -> list[str]:
+        found: list[str] = []
+        for number in range(rounds):
+            known = fill(ASK["known"], names="; ".join(found)) if found else ""
+            answer = model.ask(fill(ASK["purposes"], count=PURPOSES, area=area, known=known), schema=schema, temperature=0.8, seed=seed + number, tokens=1500)
+            found += [" ".join(each.split()).rstrip(".") for each in answer["programs"]]
+        return found
+
+    with ThreadPoolExecutor(len(AXES["areas"])) as pool:
+        lists = [*pool.map(named, AXES["areas"])]
+    return [*{name.casefold(): name for names in lists for name in names if not brands(name)}.values()]
 
 
 def start(number: int, purposes: list[str], seed: int, root: Path) -> None:
@@ -37,7 +47,7 @@ class Writing:
         self.model, self.icons, self.thinking = model, icons, thinking
 
     def names(self, row: Row) -> list[str]:
-        return [*json.loads((self.icons / f"{row['icons']}.json").read_text(encoding="utf-8"))["icons"]]
+        return [*chosen(json.loads((self.icons / f"{row['icons']}.json").read_text(encoding="utf-8")), row)]
 
     def write(self, folder: Path, row: Row) -> Row:
         plan, problems = row["design"], []
@@ -75,7 +85,7 @@ class Writing:
 
     def goals(self, folder: Path, row: Row) -> Row:
         plan = row["design"]
-        ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], ways=", also with " + ", ".join(plan["ways"]) if plan["ways"] else "", again=again(row))
+        ask = fill(ASK["goals"], purpose=f"is for this: {plan['purpose']}", js=row["js"], map=row.get("map", ""), count=GOALS, language="Chinese" if plan["language"] == "zh" else "English", mix=ASK["mix"], again=needs(row))
         for attempt in range(3):
             try:
                 return {"goals": entries(self.model.ask(ask, system=ASK["system"], temperature=0.6, seed=attempt, tokens=9000, later=1), []), "next": "prove", "asked": 1}
@@ -96,10 +106,14 @@ class Writing:
         return {"goals": good + more, "next": "prove", "asked": row["asked"] + 1}
 
 
-def again(row: Row) -> str:
-    """In a second round, the goals need what sessions seldom have."""
-    kinds = [kind["text"] for kind in AXES["seldom"].values() if re.search(kind["there"], row["js"])]
-    return fill(ASK["again"], earlier=", ".join(row["earlier"]), kinds="\n".join(f"- {text}" for text in kinds)) if row.get("earlier") else ""
+def needs(row: Row) -> str:
+    """Many goals need what sessions seldom have, and in a second round most of them."""
+    plan = row["design"]
+    there = {name: kind["text"] for name, kind in AXES["seldom"].items() if re.search(kind["there"], row["js"])}
+    if plan.get("icon_row"):
+        there["icons"] += " At least five are for the row of buttons without text"
+    kinds = "\n".join(f"- {text}" for text in there.values())
+    return fill(ASK["again"], earlier=", ".join(row["earlier"]), kinds=kinds) if row.get("earlier") else fill(ASK["kinds"], kinds=kinds)
 
 
 def second(root: Path, more: Path) -> int:

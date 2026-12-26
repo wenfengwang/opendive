@@ -6,7 +6,7 @@ const Probe = (() => {
   const field = el => el.matches(RT.TEXTUAL || 'textarea, input:not([type]), input[type=text], input[type=search], input[type=password], input[type=email], input[type=tel], input[type=url]');
   const usual = call => call.replace(/\b(act\.)?/, '').replace(/\s+/g, '').replace(/\b(?:window\.)?(?:event|e|ev)\.(?:client|page|offset|screen)[XY]\b/g, 'x').replace(/\bthis\.checked\b/g, 'checked').replace(/\((?:state|s)(?=[,)]),?/, '(').replace(/"/g, "'").replace(/;$/, '').replace(/,?(value|x|y|drag|checked|event|this\.value|event\.target\.value)(?=[,)])/g, '').replace(/\(,/, '(');
   const FRAME = /^(minimi[sz]e|maximi[sz]e|restore|close( window)?|最小化|最大化|还原|关闭(窗口)?|[_x×✕✖□❐—–-])$/i;
-  const frame = el => !!el.closest('[data-frame]') || (el.matches('button, span, div, a') && (FRAME.test(el.title || '') || FRAME.test(el.textContent.trim()) || /\b(min|max|close|red|yellow|green)\b/.test(el.className)) && /title|win|frame|traffic|chrome/i.test(`${el.className} ${el.parentElement?.className} ${el.parentElement?.parentElement?.className}`));
+  const frame = el => !!el.closest('[data-frame]') || (el.matches('button, span, div, a') && (FRAME.test(el.title || el.dataset.title || '') || FRAME.test(el.textContent.trim()) || /\b(min|max|close|red|yellow|green)\b/.test(el.className)) && /title|win|frame|traffic|chrome/i.test(`${el.className} ${el.parentElement?.className} ${el.parentElement?.parentElement?.className}`));
 
   function draw(app, state) { holder.innerHTML = RT.html(app, state); RT.forms(holder.content); return holder.content; }
   // Nothing behind an open menu or dialog can be used.

@@ -5,6 +5,7 @@ import threading
 import wave
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -14,7 +15,9 @@ from sd_server.native.session_file import read, read_audio
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
+from made_apps import contained as containers  # noqa: E402
 from made_apps import sessions  # noqa: E402
+from made_apps.agree import changes  # noqa: E402
 from made_apps.design import AXES, design, question  # noqa: E402
 from made_apps.exam import draw  # noqa: E402
 from made_apps.model import Gate  # noqa: E402
@@ -149,6 +152,54 @@ TASK = {
         {"kind": "click", "grid": [10, 20], "box": [0, 10, 20, 30], "busy": ["x", "y"]}, {"kind": "click", "grid": [30, 40], "slip": "astray"}, {"kind": "type", "text": "Milk"},
     ],
 }
+
+
+FAKE = """
+import json, pathlib, sys
+place, starts = map(pathlib.Path, sys.argv[1:])
+starts.write_text(starts.read_text() + "x")
+print(json.dumps("ready"), flush=True)
+for line in sys.stdin:
+    program, seconds, args = json.loads(line)
+    if program == "gone.py":
+        sys.exit(137)
+    (place / "out" / "frames").mkdir()
+    (place / "out" / "frames" / args[0]).write_text(",".join(sorted(path.name for path in (place / "work").iterdir())))
+    (place / "out" / "link").symlink_to("/etc/hostname")
+    print(json.dumps([3, "bad"] if program == "bad.py" else [0, ""]), flush=True)
+"""
+
+
+@pytest.fixture
+def rooms(tmp_path, monkeypatch):
+    starts = tmp_path / "starts"
+    starts.write_text("")
+    monkeypatch.setattr(containers, "command", lambda place: [sys.executable, "-c", FAKE, str(place), str(starts)])
+    monkeypatch.setattr(containers, "one_by_one", lambda: None)
+    yield tmp_path, starts
+    containers.close_all()
+    assert not [*tmp_path.glob(".room-*")]
+
+
+def test_a_container_goes_from_one_application_to_the_next_and_shows_it_only_its_own_files(rooms):
+    root, starts = rooms
+    for name in ("one", "two"):
+        (root / name / "out").mkdir(parents=True)
+        (root / name / f"{name}.html").write_text("")
+        assert containers.contained("look.py", root / name, root / name / "out", "1.png") == ""
+        assert (root / name / "out" / "frames" / "1.png").read_text() == f"{name}.html"
+        assert not (root / name / "out" / "link").is_symlink()
+    assert containers.contained("bad.py", root / "two", root / "two" / "out", "2.png") == "bad.py ended with 3: bad"
+    assert sorted(path.name for path in (root / "two" / "out" / "frames").iterdir()) == ["1.png", "2.png"]
+    assert starts.read_text() == "x"
+
+
+def test_a_container_that_ends_is_replaced_by_the_next_one(rooms):
+    root, starts = rooms
+    (root / "one" / "out").mkdir(parents=True)
+    assert containers.contained("gone.py", root / "one", root / "one" / "out") == "gone.py: the container ended with 137"
+    assert containers.contained("look.py", root / "one", root / "one" / "out", "1.png") == ""
+    assert starts.read_text() == "xx"
 
 
 @pytest.mark.parametrize("seed", range(30))
@@ -403,7 +454,7 @@ GOALS = [
 
 @pytest.mark.container
 def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
-    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en"}
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en", "icon_row": None}
     (tmp_path / "icons").mkdir()
     (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {}}))
     css = ".app { height: 100%; position: relative; } .menu { position: absolute; background: #fff; border: 1px solid #888; } .row { padding: 4px; } .chosen { background: #cde; }"
@@ -420,3 +471,40 @@ def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
     assert "is on no screen" in proof["number"]["problems"][0]
     assert "not that it is about \"Milk\"" in proof["nameless"]["problems"][0] and "not that it is about \"Candles\"" in proof["unsaid"]["problems"][0]
     assert len(held["by place"]) == len(held["copy"]) == len(held["closed"]) == 1
+
+
+LETTERS = [
+    ("one word", "[['letter-1', 'Tuesday', 'Friday'], ['letter-3', 'Saturday', 'Sunday']]", "s.data.letters.find(l => l.id === p[0]).text = s.data.letters.find(l => l.id === p[0]).text.replace(p[1], p[2]);", "['click', `read('${p[0]}')`], ['replace', 'write', p[1], p[2]], ['click', 'save()']",
+     '`The text of "${s.data.letters.find(l => l.id === p[0]).title}" says "${p[2]}" where it said "${p[1]}".`'),
+    ("some words", "[['letter-1', 'has to be there an hour before that', 'comes a little earlier'], ['letter-2', 'the end of the summer', 'next week']]", "s.data.letters.find(l => l.id === p[0]).text = s.data.letters.find(l => l.id === p[0]).text.replace(p[1], p[2]);", "['click', `read('${p[0]}')`], ['replace', 'write', p[1], p[2]], ['click', 'save()']",
+     '`The text of "${s.data.letters.find(l => l.id === p[0]).title}" says "${p[2]}" where it said "${p[1]}".`'),
+    ("twice there", "[['letter-1', 'the', 'a']]", "s.data.letters[0].text = s.data.letters[0].text.replace('the', 'a');", "['click', `read('${p[0]}')`], ['replace', 'write', p[1], p[2]], ['click', 'save()']", '`The text of "Harbour fair" says "a" where it said "the".`'),
+    ("star", "s.data.letters", "s.data.letters.find(l => l.id === p.id).star = true;", "['click', `read('${p.id}')`], ['click', `star('${p.id}')`]", '`The letter "${p.title}" has a star.`'),
+    ("new", "['Boat trip', 'Summer fair', 'Lost keys', 'Winter walk'].map(title => ({ title }))", "s.data.letters.push({ id: 'letter-5', title: p.title, text: '', flag: false, star: false, bin: false, kind: 'club' });", "['click', 'add()'], ['type', 'setName', p.title], ['select', 'setKind', 'club'], ['click', 'create()']", '`There is a new letter "${p.title}" of the kind "Club".`'),
+]
+
+
+@pytest.mark.container
+def test_words_in_a_text_are_replaced_and_mistakes_are_noticed(tmp_path):
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en", "icon_row": None}
+    drawing = '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="{0}" height="{0}"/></svg>'
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {name: drawing.format(4 + 3 * i) for i, name in enumerate(("flag", "star", "bin"))}}))
+    css = ".app { height: 100%; display: flex; } .list { width: 300px; } .row { padding: 6px; } .chosen { background: #cde; } .page { flex: 1; padding: 20px; } textarea { width: 520px; height: 60px; font: 15px/1.5 serif; padding: 6px 9px; } .shade { position: fixed; inset: 0; background: rgba(0,0,0,.3); } .dialog { width: 400px; margin: 160px auto; padding: 20px; background: #fff; }"
+    goals = [{"id": name, "before": "", "code": GOAL.format(id=name, choices=choices, goal=goal, steps=steps, result=result)} for name, choices, goal, steps, result in LETTERS]
+    trying = Trying(None, tmp_path / "icons", SimpleNamespace(cut_text=lambda text, spare: [TypeText(text)]), 24, "")
+    app = {"design": row, "css": css, "js": (Path(__file__).parent / "made_letters.js").read_text(), "goals": goals, "asked": 1}
+    trying.prove(tmp_path, app)
+    proof = json.loads((tmp_path / "play" / "proof.json").read_text())
+    held = {goal["id"]: goal["cases"] for goal in proof["goals"]}
+    assert {name: len(cases) for name, cases in held.items()} == {"one word": 2, "some words": 2, "twice there": 0, "star": 4, "new": 4}, proof
+    assert [case["near"] for case in held["star"]] == [True, True, False, False] and all(case["bare"] for case in held["star"])
+    assert "REMOVED" not in changes(proof["first"], held["one word"][0]["there"]) and "Friday" in changes(proof["first"], held["one word"][0]["there"])
+    trying.play(tmp_path, app | {"goals": [goal for goal in goals if goal["id"] != "twice there"]})
+    tasks = [json.loads(line) for name in ("tasks", "versions") for line in (tmp_path / "play" / f"{name}.jsonl").read_text().splitlines()]
+    lines = [line for task in tasks for line in task["log"]]
+    chosen = [(line, after) for task in tasks for line, after in zip(task["log"], task["log"][1:]) if line.get("sort") == "long text" and after["kind"] == "type" and line["kind"] != "type"]
+    assert {(line["kind"], line.get("count")) for line, _ in chosen} == {("click", 2), ("drag", None)}
+    assert all(after["text"] in ("Friday", "Sunday", "comes a little earlier", "next week") for _, after in chosen)
+    assert {"early", "field"} <= {line.get("slip") for line in lines}
+    assert any(line["kind"] == "move" and line.get("sort") == "icon" for line in lines)

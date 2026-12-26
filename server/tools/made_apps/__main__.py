@@ -26,9 +26,10 @@ def codec(tokenizer: Path):
 
 
 def purposes(args: argparse.Namespace) -> None:
+    from .design import AXES
     from .make import purposes
 
-    args.out.write_text("".join(f"{line}\n" for line in purposes(Model(*args.model), SEED)), encoding="utf-8")
+    args.out.write_text("".join(f"{line}\n" for line in purposes(Model(*args.model, len(AXES["areas"])), args.seed, args.rounds)), encoding="utf-8")
 
 
 def begin(args: argparse.Namespace) -> None:
@@ -47,13 +48,13 @@ def second(args: argparse.Namespace) -> None:
 
 
 def write(args: argparse.Namespace) -> None:
+    from .agree import Agreeing
     from .make import Writing
-
     from .say import Saying
 
-    writer = Model(*args.model, args.at_once, args.priority)
-    does, says = Writing(writer, args.icons, args.thinking), Saying(writer, Model(*args.reader, args.readers), args.at_once)
-    kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"say": (says.say, args.at_once), "say_rest": (says.say_rest, args.at_once)}
+    writer, reader = Model(*args.model, args.at_once, args.priority), Model(*args.reader, args.readers)
+    does, says, compares = Writing(writer, args.icons, args.thinking), Saying(writer, reader, args.at_once), Agreeing(writer, reader, args.at_once)
+    kinds = {name: (getattr(does, name), args.at_once) for name in ("write", "repair", "grow", "goals", "goals_repair")} | {"agree": (compares.agree, args.at_once), "say": (says.say, args.at_once), "say_rest": (says.say_rest, args.at_once)}
     work(args.root, {name: kind for name, kind in kinds.items() if name in (args.only or kinds)}, args.until_done)
 
 
@@ -92,6 +93,8 @@ def main() -> None:
     p = commands.add_parser("purposes", help="ask the model what applications there could be")
     p.add_argument("out", type=Path)
     p.add_argument("--model", nargs=2, required=True, metavar=("WHERE", "NAME"))
+    p.add_argument("--rounds", type=int, default=1, help="how often it is asked for more")
+    p.add_argument("--seed", type=int, default=SEED)
     p.set_defaults(run=purposes)
 
     p = commands.add_parser("start", help="draw designs. Every tenth is for the exam")

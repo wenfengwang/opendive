@@ -29,6 +29,36 @@ screens = [[1280, 720, 1.0, 5], [1366, 768, 1.0, 4], [1440, 900, 1.0, 3], [1536,
 densities = ["roomy: large rows and clear spacing", "normal spacing", "normal spacing", "compact: small rows, a lot of information at once", "very dense: small text, tight rows, panels side by side, like a tool for experts"]
 accents = ["blue", "teal", "green", "dark red", "orange", "violet", "slate grey", "indigo", "brown", "pink", "olive", "cyan", "navy", "gold"]
 
+# How the parts lie on the screen. Two are drawn, and the model takes the one that suits the purpose better, so none can become too frequent.
+[arrangements]
+list_and_detail = "The main list takes a third of the width at the left, and the open entry fills the rest."
+detail_and_list = "The open entry stands at the left and in the middle, and the main list is a narrow column at the right edge."
+wide_table = "One table over the whole width is the main thing, with a strip of filters above it. An entry opens in a panel that lies over the right part of the table."
+upper_and_lower = "The main list fills the upper half over the whole width, and the open entry with tabs the lower half."
+three_panes = "Three panes side by side: groups or folders, the entries of the chosen group, and the open entry."
+cards = "A navigation column at the left. Beside it a heading with a few figures, and under it the entries as cards in two or three columns."
+top_tabs = "No sidebar. The sections of the program are tabs under the title. In each of them the list stands in the left half and a form in the right half."
+icon_rail = "A narrow column of icon buttons without text at the far left switches between the sections. Next to it stands a list, then the main area."
+tools_right = "The main area is at the left and in the middle. All tools, filters and properties stand in one column at the right edge."
+tools_bottom = "The controls lie in a bar along the bottom of the window. Above it are the list and what is chosen in it."
+board = "Columns side by side, each with the cards of one state or group, under a slim bar with filters."
+sheet = "A sheet of cells with a head for every row and every column, such as persons and days or articles and months. A line above it shows the chosen cell."
+work_area = "A large work area in the middle shows a plan, a page, a map or a scene with things placed on it. The tools stand in a column at its left, the properties of the chosen thing at its right."
+time_rows = "Time runs from left to right, with a row for each room, person, track or machine and bars on the rows. A panel below shows the chosen bar."
+calendar = "A month or a week as a grid fills the main area. Beside it a small column lists the entries of the chosen day and has filters."
+long_form = "A long form in sections is the main thing, with its table of contents beside it and a fixed bar with the buttons at the bottom. A list above or beside it chooses the record."
+document = "A text in the middle like a sheet of paper, its outline at the left, and notes, versions or facts at the right."
+two_lists = "Two lists of equal width side by side, what is available and what has been taken, and things go from one to the other. A summary stands below."
+counter = "Large tiles to choose from at the left, the running list with its sum at the right, as at a counter."
+overview = "An overview of six to nine panels of different sizes, each with a small list, a figure, switches or a slider of its own. Some of them open a larger view."
+settings = "Groups of settings at the left, and the settings of the chosen group in boxes at the right, with switches, sliders, number fields and choices. The records, such as profiles or devices, are chosen above."
+threads = "A list of threads at the left, the entries of the open thread one below the other in the middle, and the facts about it at the right."
+tree_and_table = "A tree at the left, a table with what belongs to the chosen branch at the right, and above it a path that leads back."
+ribbon = "A band with tabs and groups of large and small buttons lies over the whole width. Below it stands the table or sheet, with small tabs for several sheets at the bottom."
+one_column = "A single centred column of moderate width. An entry unfolds in place when it is clicked and is edited right there, between the others."
+side_by_side = "Two records of the same kind stand next to each other to be compared, with a choice above each of them, and values can be taken over from one to the other."
+floating = "The main area fills the window, and two or three small tool windows lie over its edges, each with a title and its own controls."
+
 [places]
 web = "It is a web page that fills the browser window. Do not draw the browser itself."
 window = "It is a desktop program in a maximized window. Draw its title bar at the top, with the name of the open document or page and the window buttons in the style of the system. The buttons of the window lie in an element with `data-frame`."
@@ -143,7 +173,7 @@ text = "A current application in dark mode: near-black background, slightly ligh
 share = 3
 places = ["window", "web"]
 fonts = "'Open Sans', 'Noto Sans CJK SC', sans-serif; 'JetBrains Mono', monospace for code and numbers"
-icons = ["codicons", "lucide"]
+icons = ["codicons", "lucide", "tabler"]
 text = "A tool for programmers or analysts in dark colours: a narrow column of icons at the far left, a panel with a tree, tabs for open items, a large main area with line numbers or rows, a panel at the bottom, a coloured status bar, 12 to 13 px text, hardly any rounded corners."
 
 [looks.studio]
@@ -238,10 +268,10 @@ text = "Filters above or beside the main list: a search field that filters while
 share = 4
 text = "Things that are moved by dragging: `data-drag=\"${c.id}\"` on what can be dragged and `ondrop=\"moveTo(drag, 'done')\"` on every place that accepts it. While something is dragged over it, the place has the class `drop`."
 [ways.sliders]
-share = 4
+share = 9
 text = "Two or more sliders: `<input type=\"range\" min max step value=\"${...}\" oninput=\"setVolume(value)\">`, at least 160 px long, with at most 20 steps, and the current value next to them. `value` arrives as text, so turn it into a number."
 [ways.date_picker]
-share = 4
+share = 5
 text = "A date field that opens a small month calendar with arrows for the months. The shown month is part of the state. Compute the days with `new Date(Date.UTC(year, month, day))` and the getUTC… functions."
 [ways.multi_select]
 share = 4
@@ -274,7 +304,7 @@ text = "Several `<select onchange=\"setStatus(value)\">` in forms and in rows. M
 share = 3
 text = "Sections that open and close with a click on their heading. At least two are closed at the start and hold settings that matter."
 [ways.pages]
-share = 3
+share = 4
 text = "A list that is divided into numbered pages with controls below it, 10 to 15 items on each page."
 [ways.steppers]
 share = 3
@@ -289,14 +319,32 @@ text = "A choice of colours, symbols or templates shown as small tiles without t
 share = 3
 text = "A panel with the properties of whatever is selected in the main area. Its fields differ with the kind of the selected thing."
 [ways.schedule]
-share = 3
+share = 4
 text = "A calendar or timetable grid with entries placed by day and time or by room and time, and a way to go to another week or day."
 [ways.add_dialog]
 share = 5
 text = "A dialog for a new entry with four to six fields of different kinds, with Save and Cancel. Save is refused with a message next to the field if something required is missing."
+[ways.cells]
+share = 8
+text = "A table whose values are changed right where they stand: a double click on a cell turns it into an `<input autofocus>` or a `<select>` with the old value, Enter (`onenter`) keeps the new one, and dismiss() leaves the old one. At least three columns can be changed like this."
 [ways.gallery]
 share = 3
 text = "Things shown as tiles in a grid, with a control that switches between tiles and a list. Draw pictures as simple inline SVG or CSS gradients that suit the subject."
+
+# What goes into an application on top of its ways.
+[more]
+alike = "In the main list there are at least {{count}} pairs or groups of three entries that are easily mixed up: they have nearly the same name and differ in a number, a year, a size, a place or a person. They do not all stand next to each other."
+icon_row = "A row of {{count}} small buttons right next to each other, {{place}}. Each shows only an icon and no text. Take the icons from the one of these groups that suits the application best, no icon twice: {{groups}}. Each button has a job of its own, something that people do often here, and changes something that can be seen. Its `title` names the job in two to four words, never the icon. The same things are not offered with words on the same screen."
+long_text = "Every entry has a long text of its own with real content, such as a description, a letter, a recipe, instructions or a report: {{count}} sentences for at least eight of the entries, one or two for the others. The open entry shows all of it in a large `<textarea oninput=\"setText(value)\">`, at least 420 px wide and high enough for the whole text, and a button saves it."
+
+# Where a row of icons lies, with the fewest and the most buttons.
+[icon_places]
+list = ["in a toolbar above the main list, where they act on the chosen entry", 5, 8]
+entry = ["above the open entry, where they act on it", 5, 8]
+rows = ["at the right end of every row of the main list, where they act on this row", 3, 5]
+panel = ["in the title line of a panel, where they act on its contents", 5, 7]
+edge = ["below each other in a narrow column along the main area", 5, 8]
+bottom = ["in a bar at the bottom of the window", 5, 8]
 
 # What sessions seldom have and models are bad at. `there` finds it in the code of an application.
 [seldom.far]
@@ -329,4 +377,16 @@ text = "Something that is dragged to another place."
 
 [seldom.alike]
 there = 'onclick'
-text = "One of several things that are easily mixed up, such as buttons without text next to each other, entries with nearly the same name, or switches that look alike. The sentence tells which one it is."
+text = "An entry that is easily mixed up with another one, because their names are nearly the same. `choices` gives only such entries, and the sentence has what tells it from the others."
+
+[seldom.icons]
+there = "icon\\("
+text = "A button that shows only an icon and no text, best one of several in a row that look much the same. The sentence says what is different afterwards and nothing of a button or an icon."
+
+[seldom.long_text]
+there = '<textarea'
+text = "One place in a long text that is changed with ['replace', …], such as a day, a number, a name or a few words, while the rest stays as it is. The sentence has the old words and the new ones. In each case the old words stand in the text exactly once."
+
+[seldom.steps]
+there = 'onclick'
+text = "Several things in a row for one entry: find it, open it, change two or three of its fields, and save."

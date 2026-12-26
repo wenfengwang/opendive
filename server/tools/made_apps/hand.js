@@ -60,7 +60,37 @@ const Hand = (() => {
     }
     return null;
   }
-  const label = el => ((el.matches('select') ? el.selectedOptions[0]?.textContent : el.textContent).replace(/\s+/g, ' ').trim() || el.title || el.getAttribute('aria-label') || el.placeholder || '').slice(0, 60);
+  const LAID = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'letterSpacing', 'wordSpacing', 'lineHeight', 'textIndent', 'textAlign', 'textTransform', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'tabSize'];
+  // Where the first and the last of some letters stand in a field. The field does not tell, so its text is laid out once more in a box of the same form.
+  function letters(field, at, length) {
+    const style = getComputedStyle(field), twin = document.createElement('div'), b = field.getBoundingClientRect(), range = document.createRange();
+    twin.textContent = field.value;
+    twin.style.cssText = `position:fixed;left:${b.left + field.clientLeft}px;top:${b.top + field.clientTop - field.scrollTop}px;width:${field.clientWidth}px;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:break-word;visibility:hidden`;
+    for (const name of LAID) twin.style[name] = style[name];
+    document.body.append(twin);
+    const ends = [at, at + length - 1].map(i => { range.setStart(twin.firstChild, i); range.setEnd(twin.firstChild, i + 1); return [...range.getClientRects()].at(-1); });
+    twin.remove();
+    return ends;
+  }
+  // Some words in a long text are chosen with a double click or by dragging over them, and what is typed takes their place.
+  function rewrite(el, step, pieces) {
+    const { old, text, at } = step.part, { value, selectionStart: from, selectionEnd: to } = el, on = document.activeElement === el, parts = pieces?.[text] || [text];
+    const [before, after] = [step.value.slice(0, at), step.value.slice(at + text.length)], begun = i => parts.slice(0, i).join('');
+    const typed = on && from === to ? parts.findIndex((_, i) => i > 0 && value === before + begun(i) + after && from === at + begun(i).length) : -1;
+    if (typed > 0) return { kind: 'type', text: parts[typed], last: typed === parts.length - 1 };
+    if (value !== before + old + after) return null;
+    if (on && from === at && to === at + old.length) return { kind: 'type', text: parts[0], last: parts.length === 1 };
+    const [first, end] = letters(el, at, old.length), v = clipped(el), middle = b => (b.top + b.bottom) / 2, down = middle(end) > v.bottom - 6 ? 1 : middle(first) < v.top + 6 ? -1 : 0;
+    if (down) {
+      const g = grid((v.left + v.right) / 2, (v.top + v.bottom) / 2), now = RT.get().sys.pointer, over = !!now && document.elementFromPoint(...now) === el;
+      return { kind: 'scroll', axis: 'y', ticks: -down * Math.max(1, Math.floor(0.6 * (v.bottom - v.top) / 120)), grid: g, at: pixel(g), over, box: box(v) };
+    }
+    const whole = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(value)].some(each => each.index === at && each.segment === old);
+    if (whole && !(on && from !== to)) { const g = grid((first.left + end.right) / 2, middle(first)); return { kind: 'click', count: 2, grid: g, at: pixel(g), box: box({ left: first.left, top: first.top, right: end.right, bottom: first.bottom }), label: old }; }
+    const [start, stop] = [grid(first.left, middle(first)), grid(end.right, middle(end))];
+    return { kind: 'drag', from: start, start: pixel(start), grid: stop, at: pixel(stop), box: box(first), to: box(end), label: old };
+  }
+  const label = el => ((el.matches('select') ? el.selectedOptions[0]?.textContent : el.textContent).replace(/\s+/g, ' ').trim() || el.title || el.dataset.title || el.getAttribute('aria-label') || el.placeholder || '').slice(0, 60);
   const alike = (a, b) => a.op === b.op && a.call === b.call && String(a.value ?? '') === String(b.value ?? '');
   const live = step => controls(root).find(c => (step.op === 'drop' ? c.op === 'drop' && c.call === step.call : ['type', 'range', 'slide'].includes(step.op) ? c.op === step.op && c.call === step.call : alike(c, step)));
 
@@ -78,6 +108,7 @@ const Hand = (() => {
     const where = spot(found.el, KINDS[step.op]);
     if (!where) return null;
     if (where.scroll) return { kind: 'scroll', ...where };
+    if (step.part) return rewrite(found.el, step, pieces);
     if (step.op === 'type') {
       const on = document.activeElement === found.el;
       const { value, selectionStart: from, selectionEnd: to } = found.el, parts = pieces?.[step.value] || [step.value];
@@ -137,7 +168,7 @@ const Hand = (() => {
     const found = live(step), where = found && spot(found.el, KINDS[step.op]);
     if (!where) return 'other';
     if (where.scroll) return 'scroll';
-    const plain = { select: 'dropdown', range: 'slider', slide: 'slider', drop: 'drag', dblclick: 'double click', rightclick: 'right click', type: 'field' }[step.op];
+    const plain = { select: 'dropdown', range: 'slider', slide: 'slider', drop: 'drag', dblclick: found.el.closest('td') ? 'table cell' : 'double click', rightclick: 'right click', type: step.part ? 'long text' : 'field' }[step.op];
     if (plain) return plain;
     const state = RT.get(), page = draw(app, state), same = controls(page).find(c => alike(c, step)), boxes = 'dialog, [data-popup], [data-modal]', { el } = found;
     let next = state;
@@ -167,7 +198,17 @@ const Hand = (() => {
     }
     return out;
   }
-  const close = ([x, y], b) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3])) < 60;
+  const apart = ([x, y], b) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3])), close = (at, b) => apart(at, b) < 60;
+  const seen = (found, kind) => found.map(c => ({ ...spot(c.el, kind), label: label(c.el) })).filter(where => where.at && !where.scroll);
+  // Other fields into which a click can go by mistake, the nearest first.
+  const fields = b => seen(controls(root).filter(c => c.op === 'type'), 'click').filter(where => apart(where.grid, b) >= 8).sort((x, y) => apart(x.grid, b) - apart(y.grid, b)).slice(0, 3).map(where => ({ kind: 'click', ...where }));
+  // The place of a button without words, and those of the ones beside it. All of them say what they are for when the pointer rests on them.
+  function hints(step) {
+    const [here] = seen([live(step)], 'click'), told = c => c.op === 'click' && c.el.dataset.title && Plan.bare(c.el);
+    if (!here || !told(live(step))) return null;
+    const beside = seen(controls(root).filter(c => told(c) && c.call !== step.call), 'click').filter(where => apart(where.grid, here.box) >= 1 && apart(where.grid, here.box) < 60).sort((x, y) => apart(x.grid, here.box) - apart(y.grid, here.box));
+    return { here: { kind: 'move', ...here }, beside: beside.slice(0, 2).map(where => ({ kind: 'move', ...where })) };
+  }
   function idle(b, seed) {
     const out = [];
     for (const el of root.querySelectorAll('*')) {
@@ -179,5 +220,5 @@ const Hand = (() => {
     }
     return out.map((what, i) => [(i + 1) * (seed + 7) % 101, what]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, what]) => what);
   }
-  return { screen, next, leaves, visible, far, spot, sort, away, close, idle, grid, pixel };
+  return { screen, next, leaves, visible, far, spot, sort, away, close, idle, fields, hints, grid, pixel };
 })();

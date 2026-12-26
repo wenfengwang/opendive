@@ -2,7 +2,9 @@
 
 purposes = """List {{count}} different computer programs that people use in the area "{{area}}". Think of all kinds of people, trades and occasions, common and unusual ones. \
 Each one is a single, clear purpose, such as a developer could turn into one application with lists, forms and settings. Do not name existing products or companies. \
-Each entry: 4 to 12 words in English that say what it is for and who uses it. No two alike."""
+Each entry: 4 to 12 words in English that say what it is for and who uses it. No two alike.{{known}}"""
+
+known = " These are known already, so name others, for other people and other occasions: {{names}}."
 
 system = """You are an experienced developer of user interfaces. You write complete, working applications without explanations."""
 
@@ -15,6 +17,7 @@ The visible area is exactly {{width}}×{{height}} pixels. {{place}}
 # How it looks
 
 {{look}}
+The parts are arranged in one of these two ways, whichever suits the purpose better, also where the look above would suggest something else. {{arrangement}}
 Accent colour: {{accent}}. Spacing: {{density}}. Fonts: {{fonts}}.
 It has to look like real, finished software that somebody has used for months: full of believable content, with {{entries}} entries in the main list, each written out on a line of its own and different from the others, in an area that scrolls, and with several entries in every other list, everything aligned, nothing overlapping or cut off, no large empty areas, no placeholders. Use invented names \
 only, never those of real products, brands or companies. No emojis. No text that explains how this application was made or how to operate it, except where the application itself would show it.
@@ -146,17 +149,25 @@ const goals = [
   ['type', 'setName', 'new text']: writes into the field with oninput="setName(value)" in place of what was there
   ['select', 'setStatus', 'paid']: chooses the option with this value in the <select> with onchange="setStatus(value)"
   ['slide', 'setVolume', '70']: moves the <input type="range">
+  ['replace', 'setNotes', 'old words', 'new words']: chooses these words in the <textarea> with oninput="setNotes(value)" and types the new ones in their place. The old words stand in that text exactly once, and all the rest stays as it is
   ['drag', 'b7', "moveTo(drag, 'done')"]: drags the thing with data-drag="b7" onto the place with this ondrop
   ['key', 'ctrl+s'], ['key', 'enter']
   ['click', 'ok'], ['click', 'cancel']: the buttons of a box that alert or confirm has opened
   Each control has to be on the screen when its turn comes. Menus and dialogs have to be opened first.
-- `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets. For something that is turned on or off, opened or closed, it says which of the two it is then, never that it was toggled.
+- `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets. For something that is turned on or off, opened or closed, it says which of the two it is then, never that it was toggled. \
+What differs between the cases, such as a name, a number, a date or an option, is put in with ${…}, so that the sentence is right in every case. A week, month, day or page is named (the week of March 9, page 3) and never called the next or the previous one.
 
-Choose things that a person really wants: {{mix}}. Cover different parts of the application and different ways to operate it{{ways}}. Let `choices` also give things far down in long lists and on other pages, and let some goals lie behind tabs, menus and dialogs. Do not ask for things that can't be undone by accident, such as "delete everything", nor for printing, exporting and other things that change nothing in the state. Every one has a different kind of result.
+Choose things that a person really wants: {{mix}}. Cover different parts of the application and different ways to operate it. Let `choices` also give things far down in long lists and on other pages, and let some goals lie behind tabs, menus and dialogs. Do not ask for things that can't be undone by accident, such as "delete everything", nor for printing, exporting and other things that change nothing in the state. Every one has a different kind of result.
 {{again}}
 Answer only with the code of `goals` in a ```js block."""
 
-mix = "mostly changes to the data (three of four), some only to see something; short ones with one or two inputs, many with three to six, a few with seven to ten"
+mix = "mostly changes to the data (five of six), only a few to see something; two that take one or two inputs, most with four to eight, and four or more with nine to twelve. At least five go like this: find an entry, open it, change two or three of its fields, and save"
+
+kinds = """
+
+At least half of them have to need one of these, and `choices` then gives only cases in which it is needed. Use as many different ones as you can:
+{{kinds}}
+"""
 
 judge = """This is a screen of a computer program. It is for this: {{purpose}}. It is meant to look like {{look}}. Old-fashioned looks, dense or plain layouts, short lists, empty panels in which nothing has been chosen yet, and menus or dialogs that are open are all fine.
 
@@ -223,6 +234,17 @@ So they say to it, in {{lang}}: {{request}}
 
 Give the sentence a mark for how well a stranger who only hears the sentence would know what is wanted: 5 means exactly and at once, 3 means they would have to ask back about something, 1 means they would do something else. Then give it a mark for how natural it is: 5 means anybody could say it like this, 3 means a bit odd, 1 means nobody would."""
 
+agree = """Somebody worked in a program ("{{what}}"). This is the whole difference between before and after, in the program's internal names. REMOVED means that the entry is gone for good. NOW gives the value of today.
+
+{{changes}}
+
+Statement: {{statement}}
+
+Is the statement true now?
+- "true": the difference shows it, or nothing in the difference speaks against it.
+- "false": NOW shows the opposite or another value than the statement: another number or date, on instead of off, another column or direction of sorting, another entry, another kind or status, a new entry that lacks a detail which the statement gives.
+Internal names may be English, shortened or translated, "asc" is ascending, months may count from 0, and a list that is filtered or searched for a word shows the entries with it. The statement may be only a part of what was done, so other differences say nothing about it."""
+
 [say]
 en = """You write what a person says out loud to a computer that does things for them in English. You are told what is on the screen and how things are once the computer has done what was asked. Write how the person asks for all of that. \
 In your JSON, `request` holds the spoken words only, from the first to the last.
@@ -266,8 +288,8 @@ order_en = "The things are asked for in the order in which they stand above."
 order_zh = "几件事按上面的先后次序说。"
 exact_en = "These words are going to be typed, so they occur in the request exactly as they are: {{words}}"
 exact_zh = "下面的词之后要打进去，所以在话里要一字不差地出现：{{words}}"
-other_en = "The screen is in Chinese, but the person speaks English and says the names in English, by their meaning. Names of people are written in Pinyin without tone marks. There is no Chinese character in the request."
-other_zh = "屏幕是英文的，但说话的人讲中文：东西按意思用中文说，只有人名、品牌这类专名可以保留英文。"
+other_en = "The screen is in Chinese, but the person speaks English. Names of people, places and companies are written in Pinyin without tone marks, and everything else is said in English by its meaning. There is no Chinese character in the request."
+other_zh = "屏幕是英文的，但说话的人讲中文。普通的词按意思用中文说；人名、公司名、项目名、文件名这些名字照屏幕上的英文原样说，不翻译。"
 again_en = "Earlier tries were no good: {{why}}"
 again_zh = "前几次不合格：{{why}}"
 

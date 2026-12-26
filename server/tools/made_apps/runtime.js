@@ -215,10 +215,22 @@ const RT = (() => {
     }
     return out;
   }
+  const TIPS = ['background:#fff;color:#222;border:1px solid #8f8f8f;border-radius:3px', 'background:#ffffe1;color:#000;border:1px solid #000', 'background:#2b2b2b;color:#fff;border-radius:5px'];
+  // The text of a control is shown when the pointer rests on it, but not after a click, as on a desktop.
   function hover() {
     root.querySelectorAll('.hover').forEach(el => el.classList.remove('hover'));
+    root.querySelector('.rt-tip')?.remove();
     if (!S.sys.pointer) return;
-    for (let el = document.elementFromPoint(...S.sys.pointer); el && el !== root; el = el.parentElement) el.classList.add('hover');
+    const under = document.elementFromPoint(...S.sys.pointer), text = S.sys.tip && under?.closest('[data-title]')?.dataset.title;
+    for (let el = under; el && el !== root; el = el.parentElement) el.classList.add('hover');
+    if (!text) return;
+    const tip = document.createElement('div'), [x, y] = S.sys.pointer;
+    tip.className = 'rt-tip';
+    tip.style.cssText = `position:fixed;z-index:99995;left:${x + 8}px;top:${y + 20}px;max-width:320px;padding:3px 8px;font:12px/1.45 'Open Sans','Noto Sans CJK SC',sans-serif;box-shadow:1px 2px 5px rgba(0,0,0,.25);pointer-events:none;${TIPS[code.length % TIPS.length]}`;
+    tip.textContent = text;
+    root.append(tip);
+    if (tip.getBoundingClientRect().right > innerWidth - 4) tip.style.left = `${Math.max(4, innerWidth - 4 - tip.offsetWidth)}px`;
+    if (tip.getBoundingClientRect().bottom > innerHeight - 4) tip.style.top = `${y - 8 - tip.offsetHeight}px`;
   }
   function list() {
     const select = S.sys.select && placed(S.sys.select);
@@ -249,6 +261,7 @@ const RT = (() => {
   function draw() {
     try { root.innerHTML = html(app, S); } catch (error) { fail(error, 'view'); return; }
     forms(root);
+    for (const el of root.querySelectorAll('[title]')) { el.dataset.title = el.title; el.removeAttribute('title'); }
     retype();
     list();
     for (const el of root.querySelectorAll('[data-popup]')) {
@@ -330,6 +343,7 @@ const RT = (() => {
   }
   function down(event) {
     S.sys.pointer = [event.clientX, event.clientY];
+    S.sys.tip = false;
     press = null;
     let target = event.target;
     if (event.button > 0 && event.button !== 2) return;
@@ -365,6 +379,7 @@ const RT = (() => {
   }
   function move(event) {
     S.sys.pointer = [event.clientX, event.clientY];
+    S.sys.tip = !press;
     if (press?.slide) { slide(press.slide, event.clientX, event.clientY); return; }
     if (press?.item && !press.ghost && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) {
       const el = nthOf(press.item), box = el.getBoundingClientRect(), ghost = el.cloneNode(true);
@@ -455,7 +470,7 @@ const RT = (() => {
     S = { ...clone(state), sys: { pointer: null, focus: null, scroll: {}, select: null, auto: null, typed: {}, ...clone(state.sys || {}) } };
     draw();
   }
-  document.getElementById('style').textContent = document.getElementById('style').textContent.replace(/:hover\b/g, '.hover');
+  document.getElementById('style').textContent = document.getElementById('style').textContent.replace(/:hover\b/g, '.hover').replace(/\[title/g, '[data-title');
   const frame = () => new Promise(done => requestAnimationFrame(done));
   async function steady() {
     const el = document.activeElement;

@@ -17,7 +17,8 @@ from .design import ASK, LANGUAGES, fill
 from .model import Model, Unfinished
 
 TRIES = 4
-OTHER_LANGUAGE = 0.25
+# How often somebody speaks another language than the screen has. Two of three of them speak Chinese in front of an English screen.
+OTHER_LANGUAGE = {"en": 0.34, "zh": 0.33}
 LONGEST = 60
 SCREEN = 1800
 # Of 200 requests that were read one by one, 19 were not good. 16 of them are among the 40% that this leaves out.
@@ -38,7 +39,7 @@ def language(row: Row, screen: str) -> str:
     """Mostly the language of the screen. What is typed has to be said as it is, so it can't be Chinese when the user speaks English."""
     other = "zh" if screen == "en" else "en"
     typed = any(CJK.search(text) for text in row["typed"])
-    return other if random.Random(f"language/{row['id']}").random() < OTHER_LANGUAGE and not (typed and other == "en") else screen
+    return other if random.Random(f"language/{row['id']}").random() < OTHER_LANGUAGE[screen] and not (typed and other == "en") else screen
 
 
 def strange(said: str, row: Row, lang: str) -> list[str]:

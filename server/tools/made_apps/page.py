@@ -83,6 +83,11 @@ def mended(css: str, js: str, answer: str, parses: Callable[[str], bool]) -> tup
     return css, js, made, len(changes) - made
 
 
+def chosen(icons: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+    """The icons of a set under their usual names, and those that were drawn for a row of buttons in this application under their own."""
+    return icons["icons"] | {name: icons["rows"][name] for names in (row.get("icon_row") or {"groups": ()})["groups"] for name in names}
+
+
 def page(css: str, js: str, row: dict[str, Any], icons: dict[str, Any]) -> str:
     fields = {
         "lang": "zh-CN" if row["language"] == "zh" else "en", "title": html.escape(row["id"]), "css": css.replace("</style", ""), "code": OWN.sub(r"\1 own_\2", js).replace("</script", "<\\/script"),

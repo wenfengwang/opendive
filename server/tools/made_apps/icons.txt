@@ -28,8 +28,8 @@ camera camera-photo photo_camera device-camera
 video videocam camera-video device-camera-video film camera-video
 film movie filmstrip movies_and_tv video-x-generic
 music music_note music-note music-note-beamed music_note_2 audio-x-generic
-play play_arrow media-playback-start control_play play-fill
-pause media-playback-pause control_pause pause-fill debug-pause
+play play_arrow media-playback-start control_play play-fill player-play
+pause media-playback-pause control_pause pause-fill debug-pause player-pause
 stop square stop-fill media-playback-stop control_stop debug-stop player-stop
 skip-back skip_previous player-skip-back previous backward-step skip-start media-skip-backward control_start
 skip-forward skip_next player-skip-forward next forward-step skip-end media-skip-forward control_end
@@ -40,10 +40,10 @@ volume-off volume-x volume_off speaker-x speaker_mute volume-xmark volume-mute s
 mic microphone audio-input-microphone
 headphones headset
 mail envelope email mail-message-new email mail_outline envelope-simple
-mail-open envelope-open mail_read drafts email_open mail-read
+mail-open envelope-open mail_read drafts email_open mail-read mail-opened
 send paper-plane-tilt paper-plane email_go mail-send-receive
 inbox tray inbox-in mail-inbox tray-arrow-down folder-inbox
-reply arrow_reply arrow-bend-up-left reply-fill mail-reply-sender
+reply arrow_reply arrow-bend-up-left reply-fill mail-reply-sender corner-up-left
 forward share-3 arrow_forward arrow-bend-up-right mail-forward arrow-forward-up
 archive archive-box archive-fill box-archive package
 paperclip attach attach_file link mail-attachment
@@ -180,7 +180,7 @@ bug bug_report bug
 git-branch branch branch_fork source-control
 plug power-plug plug_connected power
 book menu_book book_2 notebook
-book-open book_open menu_book auto_stories
+book-open book_open menu_book auto_stories book
 graduation-cap school graduation hat_graduation mortarboard
 newspaper news
 sticky-note note note_add sticky

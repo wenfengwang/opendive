@@ -199,7 +199,7 @@ def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str
         sources=sources(design, task["id"], json.loads((icons / f"{design['icons']}.json").read_text(encoding="utf-8"))["source"], runtime, clip),
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "pointer": False, "app": design["id"], "app language": design["language"], "look": design["look"], "pixels": design["screen"][:2],
-            "task": task["id"], "version": task.get("version", 1), "asked": task["asked"], "goals": [goal for goal, _ in task["goals"]], "saves": not task["look"], "inputs": task["inputs"], "length": length(task["inputs"]), "first": task.get("first", ""), "words": words,
+            "task": task["id"], "version": task.get("version", 1), "asked": task["asked"], "goals": [goal for goal, _ in task["goals"]], "saves": not task["look"], "inputs": task["inputs"], "length": length(task["inputs"]), "first": task.get("first", ""), "easily mixed up": task.get("near", False), "words": words,
         } | ({"pause": {"seconds": round(max(quiet), 1), "before word": quiet.index(max(quiet)) + 1}} if max(quiet) >= 1 else {}),
     )
 

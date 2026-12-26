@@ -9,17 +9,17 @@ from pathlib import Path
 
 from sd_server.native.format import Codec
 
+from .agree import claims
 from .contained import contained
 from .design import ASK, fill, wanted
 from .model import Model
-from .page import brands, improved, page
-from .steps import Row
+from .page import brands, chosen, improved, page
+from .steps import Row, after_goals
 
 REPAIRS, JUDGED = 3, 2
 FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank", "lost"}
 WEIGHT = {"start": 100, "style": 30}
 FEW, LEFT, ROUNDS = 1, 2, 3
-ENOUGH, FEWEST, ASKED = 8, 6, 2
 TASKS = 10
 SMALL = 48
 SPARE = 22
@@ -42,7 +42,7 @@ class Trying:
     def save(self, folder: Path, row: Row) -> None:
         plan = row["design"]
         (folder / "design.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-        icons = json.loads((self.icons / f"{plan['icons']}.json").read_text(encoding="utf-8"))["icons"]
+        icons = chosen(json.loads((self.icons / f"{plan['icons']}.json").read_text(encoding="utf-8")), plan)
         (folder / "app.html").write_text(page(row["css"], row["js"], plan, icons), encoding="utf-8")
 
     def mend(self, folder: Path, row: Row, out: Path) -> Row:
@@ -108,15 +108,14 @@ class Trying:
         bad = contained("play_app.py", folder, out, "0", "0", seconds=120, cpus=self.cpus)
         proof = json.loads((out / "proof.json").read_text(encoding="utf-8")) if (out / "proof.json").exists() else {"problem": f"the program ended: {bad[-200:]}", "goals": []}
         good = sum(bool(goal["cases"]) for goal in proof["goals"])
-        short = {**proof, "goals": [goal | {"cases": len(goal["cases"])} for goal in proof["goals"]]}
-        done = {"proof": short, "proofs": [*row.get("proofs", []), [good, len(proof["goals"])]]}
-        if good >= ENOUGH or row["asked"] >= ASKED and good >= FEWEST:
-            return done | {"next": "play"}
-        return done | ({"next": "goals_repair"} if row["asked"] < ASKED else {"next": "dropped", "why": f"only {good} goals work"})
+        short = {key: value for key, value in proof.items() if key != "first"} | {"goals": [goal | {"cases": len(goal["cases"])} for goal in proof["goals"]]}
+        then = after_goals(good, row["asked"])
+        return {"proof": short, "proofs": [*row.get("proofs", []), [good, len(proof["goals"])]], "claims": claims(proof) if then["next"] == "agree" else []} | then
 
     def play(self, folder: Path, row: Row) -> Row:
         """What is typed has to fit into the answers of the model, so a long text is typed in several pieces, with a picture after each."""
         out = folder / "play"
+        (folder / "goals.json").write_text(json.dumps(row["goals"], ensure_ascii=False), encoding="utf-8")
         proof = json.loads((out / "proof.json").read_text(encoding="utf-8"))
         typed = {text for goal in proof["goals"] for case in goal["cases"] for text in case["typed"]}
         (folder / "pieces.json").write_text(json.dumps({text: [piece.text for piece in self.codec.cut_text(text, spare=SPARE)] for text in typed}, ensure_ascii=False), encoding="utf-8")

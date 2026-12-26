@@ -9,6 +9,7 @@ import random
 import sys
 import time
 from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -17,17 +18,23 @@ from browser import Broken, Browser  # noqa: E402
 
 CASES = 40
 # The share of the tasks with up to so many inputs, and how often one, two or three things are asked for at once.
-LENGTHS = [(1, 0.15), (3, 0.35), (8, 0.40), (99, 0.10)]
-SIZES = {0: (1, 0, 0), 1: (6, 1, 0), 2: (5, 4, 1), 3: (1, 4, 5)}
+LENGTHS = [(1, 0.08), (2, 0.12), (4, 0.25), (8, 0.40), (99, 0.15)]
+SIZES = {0: (1, 0, 0), 1: (6, 1, 0), 2: (6, 2, 0), 3: (5, 4, 1), 4: (2, 4, 4)}
 NEAR = 0.3
-# How many tasks have a step that goes wrong, how many of those steps open or select something else instead of doing nothing, and how many come first.
-SLIPS, ASTRAY, AT_FIRST, STRAYS = 0.27, 0.75, 0.7, 30
+# How often a step goes wrong: it opens or selects something else ("astray"), does nothing ("idle", or "last" if it is the last one), goes into another field just before something is
+# typed ("field"), or saves although something is not filled in yet ("early"), which only some tasks allow. The first two mostly come first.
+SLIPS = {"astray": 0.20, "idle": 0.07, "last": 0.04, "field": 0.12, "early": 0.35}
+AT_FIRST, STRAYS = 0.7, 30
+# How often the pointer rests on a button without words before it is clicked, and how often on the one beside it before that.
+HINTS, BESIDE = 0.2, 0.5
 FAR, LOOKED = 0.25, 60
+# How many tasks are about an entry that is easily mixed up with another one.
+MIXED = 0.3
 BUSY = 0.12
 VIEWS = 3
-MOST_INPUTS, OTHERS = 24, 9
+MOST_INPUTS, OTHERS, LIKEST = 24, 9, 4
 # Every task is also done from other screens, on which its first step is one of these, which models are bad at.
-VERSIONS, SCREENS, VERSION_SLIPS = 2, 6, 0.1
+VERSIONS, SCREENS, VERSION_SLIPS = 2, 6, 0.4
 SELDOM = {"scroll", "dropdown", "slider", "date or page", "tab or sidebar", "table cell", "double click", "icon", "drag"}
 GIVE_UP, HOPELESS = 4, 30
 SECONDS = 600
@@ -169,11 +176,12 @@ class Player:
         return self.call("(start, views) => Plan.unseen(app, start, RT.get(), views)", start, made["views"])
 
     def stray(self, slip: str, right: dict, plan: list[dict], wanted: dict, steps: list, shown: str) -> tuple[dict, str] | None:
-        """Does something that does not help, far from the right place: it opens or selects another thing ("astray") or does nothing ("idle"). Things like the right one are tried first in half of the cases.
-        It can always be taken back at once, and nothing of it is left in the end."""
+        """Does something that does not help, away from the right place. Things like the right one are tried first in half of the cases. It can always be taken back at once, and nothing of it is left in the end."""
         saved, box = self.js("RT.get()"), right.get("box", [-999] * 4)
-        if slip == "idle":
+        if slip in ("idle", "last"):
             options = self.call("(box, seed) => Hand.idle(box, seed)", box, self.rng.randrange(1000))
+        elif slip == "field":
+            options = self.call("box => Hand.fields(box)", box)
         else:
             planned, verb = {(step["op"], step.get("call")) for step in plan}, plan[0].get("call", "").split("(")[0]
             others = [step for _, step in self.call(ELSEWHERE, saved) if (step["op"], step["call"]) not in planned]
@@ -187,16 +195,19 @@ class Player:
         for what in options:
             self.act(what)
             now, picture = self.js("RT.get()"), self.picture()
-            if now["data"] == saved["data"] and (picture != shown) == (slip == "astray") and not self.js("RT.errors.length") and not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
+            if now["data"] == saved["data"] and (slip == "field" and now["ui"] == saved["ui"] or slip != "field" and (picture != shown) == (slip == "astray")) and not self.js("RT.errors.length") and not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
                 return what, picture
             self.set(saved)
         return None
 
-    def play(self, wanted: dict, steps: list, plan: list[dict], slip: str | None) -> dict:
+    def play(self, made: dict, plan: list[dict], slip: str | None) -> dict:
         """The way from the screen that is open to what is wanted, with a picture after every input. When something else happens, it is planned anew."""
+        wanted, steps, sort, begun = made["wanted"], made["steps"], "", None
         shots, log, plans, pointed = [self.picture()], [], 1, False
         end, foreign = self.call("plan => Plan.walk(app, RT.get(), plan)", plan), self.covered()
         wrong_at = 0 if self.rng.random() < AT_FIRST else self.rng.randrange(1, max(2, len(plan)))
+        hasty, hinted, hints = slip == "early" and self.call("plan => Plan.early(app, RT.get(), plan)", plan), None, []
+        plan = hasty or plan
         while not self.call("wanted => Plan.met(RT.get(), wanted)", wanted):
             if len(log) >= MOST_INPUTS:
                 return {"problem": "too long"}
@@ -208,14 +219,21 @@ class Player:
             what = self.call("step => Hand.next(step, pieces)", plan[0])
             if not what:
                 return {"problem": f"not on the screen: {plan[0]['op']} {plan[0]['call']}", "log": log}
+            if begun is not plan[0]:
+                begun, sort = plan[0], self.sort(plan, made)
             if what["kind"] == "scroll" and not (pointed and what["over"]):
                 what = {"kind": "move", "grid": what["grid"], "at": what["at"], "box": what["box"]}
+            if plan[0].get("bare") and what["kind"] == "click" and hinted is not plan[0]:
+                hinted, there = plan[0], self.call("step => Hand.hints(step)", plan[0]) if self.rng.random() < HINTS else None
+                hints = [*(self.rng.sample(there["beside"], 1) if there["beside"] and self.rng.random() < BESIDE else []), there["here"]] if there else []
+            if hints:
+                what = hints.pop(0)
             pointed = pointed or what["kind"] in ("click", "drag", "move")
-            line = {key: value for key, value in what.items() if key not in ("at", "start", "last", "over")}
-            if slip and len(log) >= wrong_at:
-                wrong, slip = self.stray(slip, what, plan, wanted, steps, shots[-1]), None
-                if wrong:
-                    log.append({key: value for key, value in wrong[0].items() if key not in ("at", "start", "last", "over")} | {"slip": "astray" if wrong[1] != shots[-1] else "idle"})
+            line = {key: value for key, value in what.items() if key not in ("at", "start", "last", "over")} | {"sort": sort}
+            if self.wrong(slip, plan, what, len(log) >= wrong_at):
+                kind, slip = slip, None
+                if wrong := self.stray(kind, what, plan, wanted, steps, shots[-1]):
+                    log.append({key: value for key, value in wrong[0].items() if key not in ("at", "start", "last", "over")} | {"slip": kind})
                     shots.append(wrong[1])
                     pointed, plan, foreign = True, None, self.covered()
                     continue
@@ -228,6 +246,8 @@ class Player:
                 return {"problem": f"error: {errors[0]}", "log": log}
             shots.append(self.picture())
             now = self.js("RT.get()")
+            if hasty and len(plan) == 1 and what.get("last"):
+                line, hasty = line | {"slip": "early"}, None
             log.append(line | ({"busy": waiting} if waiting and shots[-1] != shots[-2] else {}) | ({"saved": True} if now["data"] != saved["data"] else {}))
             if foreign and not self.covered():
                 if not leaves and now["data"] == saved["data"] and not self.call("(was, now, wanted) => Plan.nearer(was, now, wanted)", saved, now, wanted):
@@ -248,8 +268,25 @@ class Player:
         """Whether a part of what is asked for is there already."""
         return self.call("(state, views) => views.some(view => Plan.met(state, { data: state.data, seen: view }))", state, made["views"])
 
-    def slip(self, share: float) -> str | None:
-        return ("astray" if self.rng.random() < ASTRAY else "idle") if self.rng.random() < share else None
+    def slip(self, plan: list[dict], share: float = 1) -> str | None:
+        """What goes wrong this time, if anything does."""
+        can = {"field": any(step["op"] == "type" and "part" not in step for step in plan), "last": len(plan) > 1 and plan[-1]["op"] == "click", "early": len(plan) > 2}
+        chance = self.rng.random()
+        for name, often in SLIPS.items():
+            if can.get(name, True):
+                chance -= share * often
+                if chance < 0 and (name != "early" or self.call("plan => Plan.early(app, RT.get(), plan)", plan)):
+                    return name
+        return None
+
+    @staticmethod
+    def wrong(slip: str | None, plan: list[dict], what: dict, due: bool) -> bool:
+        """Whether it is time for the step that goes wrong."""
+        if slip == "field":
+            return plan[0]["op"] == "type" and what["kind"] == "click"
+        if slip == "last":
+            return len(plan) == 1 and what["kind"] == "click"
+        return slip in ("astray", "idle") and due
 
     def sort(self, plan: list[dict], made: dict) -> str:
         return self.call("(step, asked) => Hand.sort(step, asked)", plan[0], " ".join(made["asked"]))
@@ -272,7 +309,7 @@ class Player:
             kind = self.sort(plan, made) if plan else None
             if kind not in SELDOM - seen or self.vague(made["wanted"], plan):
                 continue
-            run = self.play(made["wanted"], made["steps"], plan, self.slip(VERSION_SLIPS))
+            run = self.play(made, plan, self.slip(plan, VERSION_SLIPS))
             if "problem" in run or self.unseen(start, made):
                 continue
             final = self.js("RT.get()")
@@ -318,7 +355,8 @@ def main() -> None:
     player.set(first)
     every = [case for each in cases.values() for case in rng.sample(each, min(len(each), LOOKED))]
     far = [case for case, scrolled in zip(every, player.call(FAR_CASES, goals, [[case["goal"], case["p"]] for case in every])) if scrolled]
-    distant = 0
+    twins = [case for case in every if case["near"]]
+    distant, mixed = 0, 0
     done, played, failed, worked = 0, 0, Counter(), set()
 
     def failure(why: str, picked: list[dict]) -> None:
@@ -336,9 +374,10 @@ def main() -> None:
                 break
             aim = rng.choices(open_groups, [left[i] for i in open_groups])[0]
             picked = pick(rng, cases, used, aim)
-            wanted_far = [case for case in far if case["goal"] in cases and case["goal"] not in {each["goal"] for each in picked[1:]}]
-            if wanted_far and distant < FAR * (done + 1):
-                picked[0] = min(wanted_far, key=lambda case: used[case["goal"]] + rng.random() * 3)
+            for some, there, share in (far, distant, FAR), (twins, mixed, MIXED):
+                fitting = [case for case in some if case["goal"] in cases and case["goal"] not in {each["goal"] for each in picked[1:]}]
+                if fitting and there < share * (done + 1):
+                    picked[0] = min(fitting, key=lambda case: used[case["goal"]] + rng.random() * 3)
             key = json.dumps([[case["goal"], case["p"]] for case in picked], ensure_ascii=False)
             if used[key] >= 2:
                 lost["asked twice already"] += 1
@@ -366,9 +405,9 @@ def main() -> None:
             if left[group(length)] <= 0:
                 lost["enough of this length"] += 1
                 continue
-            slip, screen, kind = player.slip(SLIPS), player.js("Probe.words()"), player.sort(plan, made)
+            slip, screen, kind = player.slip(plan), player.js("Probe.words()"), player.sort(plan, made)
             hidden = not player.call("step => Hand.visible(step)", plan[-1])
-            run = player.play(made["wanted"], made["steps"], plan, slip)
+            run = player.play(made, plan, slip)
             played += 1
             if "problem" in run:
                 failure(run["problem"].split(":")[0], picked)
@@ -389,18 +428,21 @@ def main() -> None:
             used.update([key, *(case["goal"] for case in picked)])
             done += 1
             distant += any(line["kind"] == "scroll" for line in run["log"])
+            near = any(case["near"] for case in picked)
+            mixed += near
             same = [c["result"] for case in picked for c in rng.sample(cases[case["goal"]], len(cases[case["goal"]])) if c["p"] != case["p"]]
+            same = sorted(same, key=lambda text: -max(SequenceMatcher(None, text, asked).ratio() for asked in made["asked"]))[:LIKEST] + same
             others = [rng.choice(each)["result"] for name, each in cases.items() if name not in {case["goal"] for case in picked}]
             task = {
                 "id": f"{player.row['id']}-{done:03d}", "goals": [[case["goal"], case["p"]] for case in picked], "asked": made["asked"], "same": [*dict.fromkeys(same)][:OTHERS], "others": rng.sample(others, min(OTHERS, len(others))), "typed": made["typed"], "screen": screen,
-                "wanted": made["wanted"], "first": kind, "way_to_start": way, "hidden": hidden, "before": before[:-1], "after": after[1:], "start": start, "end": final["ui"], "inputs": inputs, "look": all(case["look"] for case in picked),
+                "wanted": made["wanted"], "first": kind, "way_to_start": way, "hidden": hidden, "before": before[:-1], "after": after[1:], "start": start, "end": final["ui"], "inputs": inputs, "look": all(case["look"] for case in picked), "near": near,
                 "log": run["log"], "shots": run["shots"], "plans": run["plans"], "refused": f"{sum(no)}/{len(no)}",
             }
             sink.write(json.dumps(task, ensure_ascii=False) + "\n")
             sink.flush()
             more.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in player.versions(first, task, made)))
             more.flush()
-    counts = {"goals": len(proof["goals"]), "goals that work": len(cases), "played": played, "tasks": done, "with scrolling": distant, "far": len(far), "lost": lost, "left": left, "seconds": round(time.monotonic() - begun)}
+    counts = {"goals": len(proof["goals"]), "goals that work": len(cases), "played": played, "tasks": done, "with scrolling": distant, "easily mixed up": mixed, "far": len(far), "lost": lost, "left": left, "seconds": round(time.monotonic() - begun)}
     (out / "played.json").write_text(json.dumps(counts, ensure_ascii=False), encoding="utf-8")
 
 

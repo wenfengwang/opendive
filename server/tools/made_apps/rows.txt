@@ -1,0 +1,239 @@
+tabler calendar calendar-bolt calendar-cancel calendar-check calendar-clock calendar-code calendar-cog calendar-dollar calendar-down calendar-event calendar-exclamation calendar-heart calendar-key calendar-minus calendar-month calendar-off calendar-pause calendar-pin calendar-plus calendar-question calendar-repeat calendar-search calendar-share calendar-star calendar-stats calendar-time calendar-up calendar-user calendar-week calendar-x
+tabler file file-alert file-arrow-left file-arrow-right file-broken file-chart file-check file-code file-diff file-dollar file-dots file-download file-export file-eye file-import file-info file-lock file-minus file-music file-off file-pencil file-percent file-phone file-plus file-search file-settings file-spreadsheet file-star file-symlink file-text file-time file-upload file-x file-zip
+tabler folder folder-arrow-right folder-bolt folder-cancel folder-check folder-code folder-cog folder-dollar folder-down folder-exclamation folder-heart folder-key folder-lock folder-minus folder-off folder-open folder-pause folder-pin folder-plus folder-question folder-search folder-share folder-sparkle folder-star folder-stats folder-symlink folder-up folder-user folder-x
+tabler user user-bolt user-cancel user-check user-circle user-code user-cog user-dollar user-down user-edit user-exclamation user-heart user-key user-minus user-off user-pause user-pin user-plus user-question user-search user-share user-shield user-star user-up user-x
+tabler users users-bolt users-cancel users-check users-code users-cog users-dollar users-down users-exclamation users-heart users-minus users-pause users-pin users-plus users-question users-search users-share users-star users-up users-x
+tabler clipboard clipboard-check clipboard-copy clipboard-data clipboard-heart clipboard-list clipboard-off clipboard-plus clipboard-search clipboard-text clipboard-x
+tabler message message-bolt message-cancel message-check message-circle message-code message-cog message-dollar message-dots message-down message-exclamation message-forward message-heart message-key message-minus message-off message-pause message-pin message-plus message-question message-reply message-search message-share message-sparkle message-star message-up message-user message-x
+tabler message-circle message-circle-bolt message-circle-cancel message-circle-check message-circle-code message-circle-cog message-circle-dollar message-circle-down message-circle-exclamation message-circle-heart message-circle-key message-circle-minus message-circle-off message-circle-pause message-circle-pin message-circle-plus message-circle-question message-circle-search message-circle-share message-circle-star message-circle-up message-circle-user message-circle-x
+tabler mail mail-bolt mail-cancel mail-check mail-code mail-cog mail-dollar mail-down mail-exclamation mail-forward mail-heart mail-key mail-minus mail-off mail-pause mail-pin mail-plus mail-question mail-search mail-share mail-star mail-up mail-x
+tabler clock clock-bolt clock-cancel clock-check clock-code clock-cog clock-dollar clock-down clock-edit clock-exclamation clock-heart clock-hour-2 clock-key clock-minus clock-off clock-pause clock-pin clock-play clock-plus clock-question clock-record clock-search clock-share clock-shield clock-star clock-stop clock-up clock-x
+tabler alarm alarm-minus alarm-off alarm-plus alarm-snooze
+tabler bell bell-bolt bell-cancel bell-check bell-code bell-cog bell-dollar bell-down bell-exclamation bell-heart bell-key bell-minus bell-off bell-pause bell-pin bell-plus bell-question bell-ringing bell-search bell-share bell-star bell-up bell-x bell-z
+tabler flag flag-bolt flag-cancel flag-check flag-code flag-cog flag-dollar flag-down flag-exclamation flag-heart flag-key flag-minus flag-off flag-pause flag-pin flag-plus flag-question flag-search flag-share flag-star flag-up flag-x
+tabler bookmark bookmark-bolt bookmark-cancel bookmark-check bookmark-code bookmark-cog bookmark-dollar bookmark-down bookmark-edit bookmark-exclamation bookmark-heart bookmark-minus bookmark-off bookmark-pause bookmark-pin bookmark-plus bookmark-question bookmark-search bookmark-share bookmark-star bookmark-up bookmark-x
+tabler heart heart-bolt heart-broken heart-cancel heart-check heart-code heart-cog heart-dollar heart-down heart-exclamation heart-handshake heart-key heart-minus heart-off heart-pause heart-pin heart-plus heart-question heart-search heart-share heart-star heart-up heart-x
+tabler shield shield-bolt shield-cancel shield-check shield-code shield-cog shield-dollar shield-down shield-exclamation shield-half shield-heart shield-key shield-lock shield-minus shield-off shield-pause shield-pin shield-plus shield-question shield-search shield-share shield-star shield-up shield-x
+tabler lock lock-bolt lock-cancel lock-check lock-code lock-cog lock-dollar lock-down lock-exclamation lock-heart lock-key lock-minus lock-off lock-open lock-pause lock-pin lock-plus lock-question lock-search lock-share lock-star lock-up lock-x
+tabler tag tag-bolt tag-cancel tag-check tag-code tag-cog tag-dollar tag-down tag-exclamation tag-heart tag-minus tag-off tag-pause tag-pin tag-plus tag-question tag-search tag-share tag-star tag-up tag-x
+tabler map-pin map-pin-bolt map-pin-cancel map-pin-check map-pin-code map-pin-cog map-pin-dollar map-pin-down map-pin-exclamation map-pin-heart map-pin-key map-pin-minus map-pin-off map-pin-pause map-pin-pin map-pin-plus map-pin-question map-pin-search map-pin-share map-pin-star map-pin-up map-pin-x
+tabler location location-bolt location-broken location-cancel location-check location-code location-cog location-dollar location-down location-exclamation location-heart location-key location-minus location-off location-pause location-pin location-plus location-question location-search location-share location-star location-up location-x
+tabler shopping-cart shopping-cart-bolt shopping-cart-cancel shopping-cart-check shopping-cart-code shopping-cart-cog shopping-cart-copy shopping-cart-dollar shopping-cart-down shopping-cart-exclamation shopping-cart-heart shopping-cart-key shopping-cart-minus shopping-cart-off shopping-cart-pause shopping-cart-pin shopping-cart-plus shopping-cart-question shopping-cart-search shopping-cart-share shopping-cart-star shopping-cart-up shopping-cart-x
+tabler basket basket-bolt basket-cancel basket-check basket-code basket-cog basket-dollar basket-down basket-exclamation basket-heart basket-key basket-minus basket-off basket-pause basket-pin basket-plus basket-question basket-search basket-share basket-star basket-up basket-x
+tabler shopping-bag shopping-bag-bolt shopping-bag-cancel shopping-bag-check shopping-bag-code shopping-bag-cog shopping-bag-dollar shopping-bag-down shopping-bag-edit shopping-bag-exclamation shopping-bag-heart shopping-bag-minus shopping-bag-pause shopping-bag-pin shopping-bag-plus shopping-bag-question shopping-bag-search shopping-bag-share shopping-bag-star shopping-bag-up shopping-bag-x
+tabler package package-export package-import package-off package-pin
+tabler box box-align-bottom box-align-left box-align-right box-align-top box-multiple box-off
+tabler receipt receipt-dollar receipt-off receipt-refund receipt-tax
+tabler photo photo-bolt photo-cancel photo-check photo-circle photo-code photo-cog photo-compare photo-dollar photo-down photo-edit photo-exclamation photo-heart photo-key photo-minus photo-off photo-pause photo-pin photo-plus photo-question photo-search photo-share photo-shield photo-star photo-up photo-x
+tabler database database-bolt database-cancel database-check database-code database-cog database-dollar database-down database-edit database-exclamation database-export database-heart database-import database-minus database-off database-pause database-pin database-plus database-question database-search database-share database-star database-up database-x
+tabler cloud cloud-bolt cloud-cancel cloud-check cloud-code cloud-cog cloud-dollar cloud-down cloud-download cloud-exclamation cloud-heart cloud-key cloud-lock cloud-minus cloud-off cloud-pause cloud-pin cloud-plus cloud-question cloud-search cloud-share cloud-star cloud-up cloud-upload cloud-x
+tabler git-branch git-commit git-compare git-fork git-merge git-pull-request
+tabler phone phone-call phone-check phone-done phone-off phone-pause phone-pin phone-plus phone-ringing phone-x
+tabler device-mobile device-mobile-bolt device-mobile-cancel device-mobile-check device-mobile-code device-mobile-cog device-mobile-dollar device-mobile-down device-mobile-exclamation device-mobile-heart device-mobile-key device-mobile-minus device-mobile-off device-mobile-pause device-mobile-pin device-mobile-plus device-mobile-question device-mobile-search device-mobile-share device-mobile-star device-mobile-up device-mobile-x
+tabler eye eye-bolt eye-cancel eye-check eye-code eye-cog eye-dollar eye-down eye-edit eye-exclamation eye-heart eye-key eye-minus eye-off eye-pause eye-pin eye-plus eye-question eye-search eye-share eye-star eye-table eye-up eye-x
+tabler table table-bolt table-cancel table-check table-code table-cog table-dollar table-down table-exclamation table-export table-heart table-import table-minus table-off table-options table-pause table-pin table-plus table-question table-search table-share table-star table-up table-x
+tabler layout layout-align-bottom layout-align-center layout-align-left layout-align-right layout-align-top layout-board layout-collage layout-columns layout-distribute-horizontal layout-distribute-vertical layout-grid layout-kanban layout-list layout-navbar layout-off layout-rows layout-sidebar
+tabler list list-check list-details list-letters list-numbers list-search
+tabler zoom zoom-cancel zoom-check zoom-code zoom-exclamation zoom-in zoom-money zoom-out zoom-question zoom-reset
+tabler home home-bolt home-cancel home-check home-cog home-dollar home-down home-edit home-exclamation home-heart home-key home-link home-lock home-minus home-move home-off home-pin home-plus home-question home-search home-share home-shield home-star home-stats home-up home-x
+tabler building building-bolt building-cancel building-check building-code building-cog building-dollar building-down building-exclamation building-heart building-minus building-off building-pause building-pin building-plus building-question building-search building-share building-star building-up building-x
+tabler pencil pencil-bolt pencil-cancel pencil-check pencil-code pencil-cog pencil-dollar pencil-down pencil-exclamation pencil-heart pencil-key pencil-minus pencil-off pencil-pause pencil-pin pencil-plus pencil-question pencil-search pencil-share pencil-star pencil-up pencil-x
+tabler link link-bolt link-cancel link-check link-code link-cog link-dollar link-down link-exclamation link-heart link-minus link-off link-pause link-pin link-plus link-question link-search link-share link-star link-up link-x
+tabler stack stack-check stack-forward stack-minus stack-plus stack-x
+tabler music music-bolt music-cancel music-check music-code music-cog music-dollar music-down music-exclamation music-heart music-key music-minus music-off music-pause music-pin music-plus music-question music-search music-share music-star music-up music-x
+tabler camera camera-bolt camera-cancel camera-check camera-code camera-cog camera-dollar camera-down camera-exclamation camera-heart camera-key camera-minus camera-off camera-pause camera-pin camera-plus camera-question camera-search camera-share camera-star camera-up camera-x
+tabler map map-bolt map-cancel map-check map-code map-cog map-dollar map-down map-exclamation map-heart map-key map-lock map-minus map-off map-pause map-pin map-plus map-question map-search map-share map-shield map-star map-up map-x
+tabler arrows-cross arrows-diff arrows-down arrows-left arrows-move arrows-right arrows-up
+tabler circle circle-arrow-down circle-arrow-left circle-arrow-right circle-arrow-up circle-check circle-half circle-heart circle-key circle-minus circle-off circle-pause circle-play circle-plus circle-stop circle-x
+tabler square square-arrow-down square-arrow-left square-arrow-right square-arrow-up square-check square-half square-key square-minus square-off square-plus square-x
+tabler align-left align-center align-right align-justified align-box-left-middle align-box-center-middle align-box-right-middle
+tabler bold italic underline strikethrough highlight subscript superscript overline
+tabler sort-ascending sort-descending sort-ascending-letters sort-descending-letters sort-ascending-numbers sort-descending-numbers arrows-sort
+tabler player-play player-pause player-stop player-record player-skip-back player-skip-forward player-track-prev player-track-next
+tabler rotate rotate-clockwise rotate-2 refresh reload flip-horizontal flip-vertical
+tabler column-insert-left column-insert-right row-insert-top row-insert-bottom column-remove row-remove table-row table-column
+tabler indent-increase indent-decrease list-tree line-height separator text-wrap
+tabler pin pinned pinned-off flag-2 flag-3
+tabler battery battery-1 battery-2 battery-3 battery-4 battery-charging battery-off
+tabler temperature temperature-minus temperature-plus thermometer snowflake sun
+tabler truck truck-delivery truck-loading truck-return truck-off
+tabler note notes notebook report report-analytics report-money report-search report-off
+tabler cash coin coins wallet credit-card credit-card-pay credit-card-refund credit-card-off
+tabler layers-union layers-subtract layers-intersect layers-difference layers-linked
+tabler chart-bar chart-line chart-pie chart-dots chart-area chart-donut chart-histogram
+tabler arrow-bar-up arrow-bar-down arrow-bar-left arrow-bar-right arrow-bar-to-up arrow-bar-to-down
+tabler chevron-up chevron-down chevrons-up chevrons-down chevron-left chevron-right chevrons-left chevrons-right
+tabler book book-2 book-download book-upload book-off books bookmarks vocabulary
+tabler star star-half star-off stars award medal trophy
+tabler hourglass hourglass-empty hourglass-low hourglass-high hourglass-off
+tabler device-desktop device-laptop device-tablet device-watch device-tv device-speaker
+tabler droplet droplet-half droplet-off droplets drop-circle
+tabler edit edit-circle edit-off writing writing-off signature
+tabler microphone microphone-2 microphone-off headphones headset headphones-off
+tabler door door-enter door-exit door-off lock-access
+tabler bulb bulb-off lamp lamp-off plug plug-connected plug-off
+phosphor calendar calendar-blank calendar-check calendar-dots calendar-heart calendar-minus calendar-plus calendar-slash calendar-star calendar-x
+phosphor file file-arrow-down file-arrow-up file-code file-image file-lock file-minus file-plus file-text file-x file-zip
+phosphor folder folder-lock folder-minus folder-open folder-plus folder-star folder-user
+phosphor user user-check user-circle user-focus user-gear user-list user-minus user-plus user-switch
+phosphor chat chat-circle chat-dots chat-slash chat-text
+phosphor shield shield-check shield-plus shield-slash shield-star shield-warning
+phosphor cloud cloud-arrow-down cloud-arrow-up cloud-check cloud-lightning cloud-slash cloud-warning cloud-x
+phosphor git-branch git-commit git-diff git-fork git-merge git-pull-request
+phosphor phone phone-call phone-list phone-pause phone-plus phone-slash phone-transfer phone-x
+phosphor list list-checks list-heart list-numbers list-plus list-star
+phosphor text-align-left text-align-center text-align-right text-align-justify text-indent text-outdent
+phosphor text-b text-italic text-underline text-strikethrough text-superscript text-subscript
+phosphor bell bell-ringing bell-slash bell-z bell-simple
+phosphor clock clock-clockwise clock-counter-clockwise clock-countdown clock-afternoon clock-user
+phosphor align-left align-right align-top align-bottom align-center-horizontal align-center-vertical
+phosphor arrow-bend-up-left arrow-bend-up-right arrow-bend-double-up-left arrow-bend-double-up-right arrow-u-up-left arrow-u-up-right
+phosphor arrow-line-up arrow-line-down arrow-line-left arrow-line-right arrows-in arrows-out
+phosphor flag flag-banner flag-checkered flag-pennant flag-banner-fold
+phosphor map-pin map-pin-line map-pin-area map-pin-plus map-trifold
+phosphor note note-blank note-pencil notebook notepad
+phosphor seal seal-check seal-percent seal-question seal-warning
+phosphor speaker-high speaker-low speaker-none speaker-slash speaker-x
+phosphor book book-bookmark book-open book-open-text bookmarks books
+phosphor hand-coins hand-heart hand-palm hand-pointing hand-tap handshake
+phosphor push-pin push-pin-slash bookmark-simple tag-simple tag-chevron
+phosphor battery-charging battery-empty battery-low battery-medium battery-high battery-full
+phosphor rows columns square-split-horizontal square-split-vertical squares-four grid-nine
+phosphor plus-circle minus-circle check-circle x-circle pause-circle play-circle stop-circle question warning-circle
+phosphor play pause stop skip-back skip-forward record rewind fast-forward
+phosphor package archive truck tray tray-arrow-down tray-arrow-up
+phosphor lock lock-open lock-key lock-key-open key
+phosphor users users-three users-four user-circle-plus user-circle-minus user-circle-check
+phosphor chat-centered chat-centered-dots chat-centered-text chat-centered-slash chats chats-circle
+phosphor list-bullets list-numbers list-checks list-dashes list-plus list-star list-magnifying-glass
+phosphor file-magnifying-glass file-dashed file-audio file-video file-csv files
+phosphor envelope envelope-open envelope-simple paper-plane paper-plane-tilt mailbox
+phosphor shopping-cart shopping-bag basket handbag storefront
+phosphor plus-square minus-square check-square x-square arrow-square-up arrow-square-down arrow-square-in arrow-square-out
+phosphor identification-card identification-badge user-rectangle address-book contactless-payment
+phosphor sun sun-dim sun-horizon moon moon-stars cloud-sun
+phosphor thermometer thermometer-cold thermometer-hot thermometer-simple drop drop-half
+phosphor selection selection-all selection-plus selection-slash selection-inverse selection-background
+phosphor pencil pencil-line pencil-simple pencil-slash pencil-circle pencil-ruler
+phosphor chart-bar chart-line chart-line-up chart-line-down chart-pie chart-donut chart-pie-slice
+phosphor sort-ascending sort-descending funnel funnel-x funnel-simple funnel-simple-x
+fluent calendar calendar-add calendar-arrow-down calendar-arrow-right calendar-cancel calendar-chat calendar-checkmark calendar-clock calendar-edit calendar-error calendar-eye calendar-info calendar-lock calendar-mention calendar-month calendar-multiple calendar-person calendar-phone calendar-play calendar-question-mark calendar-record calendar-reply calendar-search calendar-settings calendar-shield calendar-sparkle calendar-star calendar-sync calendar-template calendar-today calendar-toolbox calendar-week
+fluent document document-add document-arrow-down document-arrow-left document-arrow-right document-arrow-up document-briefcase document-broken document-checkmark document-code document-copy document-data document-dismiss document-edit document-error document-folder document-globe document-heart document-heart-pulse document-image document-key document-lightning document-link document-lock document-mention document-multiple document-percent document-person document-prohibited document-question-mark document-save document-search document-settings document-sparkle document-sync document-table document-target document-text document-toolbox
+fluent folder folder-add folder-arrow-left folder-arrow-right folder-arrow-up folder-briefcase folder-dismiss folder-globe folder-lightning folder-link folder-list folder-multiple folder-open folder-person folder-prohibited folder-search folder-sync folder-warning folder-zip
+fluent person person-add person-alert person-arrow-back person-arrow-left person-arrow-right person-board person-briefcase person-call person-chat person-circle person-clock person-edit person-error person-heart person-home person-info person-key person-lightning person-link person-lock person-money person-prohibited person-question-mark person-search person-settings person-shield person-star person-subtract person-sync person-tag person-warning
+fluent people people-add people-call people-chat people-checkmark people-edit people-error people-eye people-link people-list people-lock people-money people-prohibited people-search people-settings people-star people-subtract people-sync people-toolbox
+fluent clipboard clipboard-arrow-right clipboard-checkmark clipboard-clock clipboard-code clipboard-edit clipboard-error clipboard-heart clipboard-image clipboard-link clipboard-month clipboard-off clipboard-pulse clipboard-search clipboard-settings
+fluent chat chat-add chat-arrow-back chat-checkmark chat-dismiss chat-history chat-lock chat-multiple chat-off chat-person chat-settings chat-sparkle chat-warning
+fluent comment comment-add comment-arrow-left comment-arrow-right comment-checkmark comment-dismiss comment-edit comment-error comment-lightning comment-link comment-mention comment-multiple comment-off comment-quote comment-text
+fluent mail mail-add mail-alert mail-arrow-down mail-arrow-forward mail-arrow-up mail-attach mail-checkmark mail-clock mail-copy mail-dismiss mail-edit mail-error mail-inbox-all mail-link mail-list mail-multiple mail-off mail-pause mail-prohibited mail-read mail-settings mail-shield mail-template mail-unread mail-warning
+fluent clock clock-dismiss clock-lock clock-pause clock-sparkle clock-toolbox clock-warning
+fluent alert alert-off alert-settings alert-snooze alert-urgent
+fluent bookmark bookmark-add bookmark-multiple bookmark-off bookmark-search
+fluent star star-add star-arrow-back star-checkmark star-dismiss star-edit star-half star-off star-prohibited star-settings
+fluent heart heart-broken heart-circle heart-off heart-pulse
+fluent shield shield-add shield-arrow-right shield-checkmark shield-dismiss shield-error shield-globe shield-keyhole shield-lock shield-person shield-person-add shield-prohibited shield-question shield-settings
+fluent tag tag-add tag-circle tag-dismiss tag-edit tag-error tag-lock tag-multiple tag-off tag-percent tag-question-mark tag-reset tag-search
+fluent location location-add location-arrow-left location-arrow-right location-arrow-up location-checkmark location-dismiss location-off location-settings
+fluent shopping-bag shopping-bag-add shopping-bag-arrow-left shopping-bag-checkmark shopping-bag-dismiss shopping-bag-pause shopping-bag-percent shopping-bag-play shopping-bag-tag
+fluent box box-arrow-left box-arrow-up box-checkmark box-dismiss box-edit box-multiple box-question-mark box-search box-toolbox
+fluent archive archive-arrow-back archive-clock archive-multiple archive-settings
+fluent receipt receipt-add receipt-money receipt-play receipt-search
+fluent notebook notebook-add notebook-error notebook-eye notebook-lightning notebook-question-mark notebook-sync
+fluent book book-add book-clock book-compass book-dismiss book-globe book-number book-open book-pulse book-question-mark book-search book-star book-template book-toolbox
+fluent image image-add image-arrow-back image-arrow-forward image-circle image-copy image-dismiss image-edit image-globe image-multiple image-off image-prohibited image-search image-sparkle image-table
+fluent database database-arrow-down database-arrow-right database-arrow-up database-checkmark database-lightning database-link database-multiple database-person database-search database-settings database-switch database-warning
+fluent cloud cloud-add cloud-arrow-down cloud-arrow-right cloud-arrow-up cloud-checkmark cloud-dismiss cloud-edit cloud-error cloud-flow cloud-link cloud-off cloud-sync
+fluent phone phone-add phone-arrow-right phone-chat phone-checkmark phone-dismiss phone-edit phone-key phone-laptop phone-lock
+fluent table table-add table-arrow-up table-copy table-dismiss table-edit table-image table-lightning table-link table-lock table-multiple table-search table-settings table-sparkle table-switch
+fluent home home-add home-checkmark home-heart home-money home-person
+fluent pen pen-dismiss pen-off pen-prohibited pen-sparkle pen-sync
+fluent link link-add link-dismiss link-edit link-multiple link-off link-person link-settings link-toolbox
+fluent stack stack-add stack-arrow-forward stack-off stack-star
+fluent mic mic-link mic-off mic-prohibited mic-pulse mic-record mic-settings mic-sparkle mic-sync
+fluent video video-add video-chat video-multiple video-off video-person video-prohibited video-settings video-switch video-sync
+fluent camera camera-add camera-arrow-up camera-edit camera-off camera-switch
+fluent circle circle-edit circle-image circle-off circle-small circle-sparkle
+fluent square square-add square-arrow-forward square-dismiss square-multiple
+fluent scan scan-dash scan-person scan-table scan-text
+fluent text-add text-align-center text-align-left text-align-right text-font text-percent text-quote text-sort-ascending text-sort-descending
+fluent textbox textbox-align-bottom textbox-align-center textbox-align-top textbox-checkmark textbox-settings
+fluent text-bold text-italic text-underline text-strikethrough text-subscript text-superscript
+fluent text-align-left text-align-center text-align-right text-align-justify text-indent-increase text-indent-decrease
+fluent align-left align-right align-top align-bottom align-center-horizontal align-center-vertical
+fluent panel-left panel-right panel-bottom panel-left-contract panel-right-contract panel-left-expand
+fluent play pause stop record previous next rewind fast-forward
+fluent eye eye-off eye-tracking glasses glasses-off
+fluent arrow-up arrow-down arrow-sort arrow-sort-up arrow-sort-down arrow-swap
+fluent arrow-undo arrow-redo arrow-reset arrow-sync arrow-counterclockwise arrow-clockwise
+fluent arrow-import arrow-export arrow-download arrow-upload arrow-enter arrow-exit
+fluent arrow-circle-up arrow-circle-down arrow-circle-left arrow-circle-right add-circle subtract-circle
+fluent checkmark-circle dismiss-circle error-circle question-circle info record-stop
+fluent note note-add note-edit note-pin notepad notepad-edit
+fluent task-list-ltr text-bullet-list-ltr text-number-list-ltr apps-list list grid
+fluent speaker-0 speaker-1 speaker-2 speaker-mute speaker-off speaker-settings
+fluent battery-0 battery-2 battery-5 battery-8 battery-10 battery-charge battery-saver
+fluent vehicle-car vehicle-truck vehicle-truck-profile vehicle-bus vehicle-bicycle vehicle-ship
+fluent money money-calculator money-hand money-off money-dismiss money-settings wallet
+fluent cart payment payment-wireless receipt-bag gift gift-card gift-card-add
+fluent data-bar-vertical data-line data-pie data-area data-histogram data-trending data-scatter
+fluent layer layer-diagonal layer-diagonal-add stack-vertical square-multiple position-forward position-backward
+fluent table-freeze-row table-freeze-column table-insert-row table-insert-column table-delete-row table-delete-column table-move-left table-move-right
+fluent column-triple column-edit column-arrow-right row-triple row-child
+fluent temperature weather-sunny weather-cloudy weather-rain weather-snowflake weather-moon
+fluent beaker beaker-add beaker-edit beaker-off beaker-settings beaker-dismiss
+fluent building building-home building-shop building-factory building-multiple building-people
+fluent call call-add call-dismiss call-end call-forward call-inbound call-missed call-outbound call-park
+bootstrap calendar calendar-check calendar-event calendar-heart calendar-minus calendar-month calendar-plus calendar-week calendar-x
+bootstrap file file-arrow-down file-arrow-up file-binary file-break file-check file-code file-diff file-font file-image file-lock file-medical file-minus file-music file-person file-play file-plus file-post file-richtext file-ruled file-slides file-spreadsheet file-text file-x file-zip
+bootstrap file-earmark file-earmark-arrow-down file-earmark-arrow-up file-earmark-binary file-earmark-break file-earmark-check file-earmark-code file-earmark-diff file-earmark-font file-earmark-image file-earmark-lock file-earmark-medical file-earmark-minus file-earmark-music file-earmark-person file-earmark-play file-earmark-plus file-earmark-post file-earmark-richtext file-earmark-ruled file-earmark-slides file-earmark-spreadsheet file-earmark-text file-earmark-x file-earmark-zip
+bootstrap folder folder-check folder-minus folder-plus folder-symlink folder-x
+bootstrap person person-add person-check person-circle person-dash person-down person-exclamation person-gear person-heart person-lock person-plus person-slash person-up person-x
+bootstrap clipboard clipboard-check clipboard-data clipboard-heart clipboard-minus clipboard-plus clipboard-pulse clipboard-x
+bootstrap chat chat-dots chat-heart chat-left chat-quote chat-right chat-text
+bootstrap envelope envelope-arrow-down envelope-arrow-up envelope-check envelope-dash envelope-exclamation envelope-heart envelope-open envelope-plus envelope-slash envelope-x
+bootstrap bookmark bookmark-check bookmark-dash bookmark-heart bookmark-plus bookmark-star bookmark-x
+bootstrap shield shield-check shield-exclamation shield-lock shield-minus shield-plus shield-slash shield-x
+bootstrap cart cart-check cart-dash cart-plus cart-x
+bootstrap bag bag-check bag-dash bag-heart bag-plus bag-x
+bootstrap box box-arrow-down box-arrow-left box-arrow-right box-arrow-up
+bootstrap journal journal-arrow-down journal-arrow-up journal-bookmark journal-check journal-code journal-medical journal-minus journal-plus journal-richtext journal-text journal-x
+bootstrap database database-add database-check database-dash database-down database-exclamation database-gear database-lock database-slash database-up database-x
+bootstrap cloud cloud-arrow-down cloud-arrow-up cloud-check cloud-download cloud-lightning cloud-minus cloud-plus cloud-slash cloud-upload
+bootstrap house house-add house-check house-dash house-down house-exclamation house-gear house-heart house-lock house-slash house-up house-x
+bootstrap building building-add building-check building-dash building-down building-exclamation building-gear building-lock building-slash building-up building-x
+bootstrap text-left text-center text-right justify text-indent-left text-indent-right
+bootstrap type-bold type-italic type-underline type-strikethrough type-h1 type-h2 type-h3
+bootstrap align-start align-center align-end align-top align-middle align-bottom
+bootstrap layout-sidebar layout-sidebar-reverse layout-split layout-three-columns layout-text-sidebar layout-text-window
+bootstrap sort-up sort-down sort-alpha-up sort-alpha-down sort-numeric-up sort-numeric-down
+bootstrap play pause stop skip-start skip-end skip-backward skip-forward record
+bootstrap plus-circle dash-circle check-circle x-circle question-circle exclamation-circle info-circle slash-circle
+bootstrap plus-square dash-square check-square x-square question-square exclamation-square slash-square
+bootstrap arrow-up-circle arrow-down-circle arrow-left-circle arrow-right-circle arrow-clockwise arrow-counterclockwise
+bootstrap arrow-up-square arrow-down-square arrow-left-square arrow-right-square arrow-up-right-square
+bootstrap list-ul list-ol list-check list-task list-nested list-stars list-columns
+bootstrap grid grid-3x3 grid-3x3-gap grid-1x2 view-list view-stacked kanban
+bootstrap clock clock-history alarm stopwatch hourglass hourglass-split
+bootstrap bell bell-slash volume-up volume-down volume-mute volume-off
+bootstrap star star-half heart heart-half award trophy
+bootstrap pin pin-angle pin-map geo geo-alt flag
+bootstrap telephone telephone-plus telephone-minus telephone-x telephone-forward telephone-inbound telephone-outbound
+bootstrap cash cash-coin cash-stack coin credit-card credit-card-2-front wallet wallet2
+bootstrap battery battery-half battery-full battery-charging battery-low plug
+bootstrap thermometer thermometer-low thermometer-half thermometer-high thermometer-sun thermometer-snow
+bootstrap sun moon cloud-sun cloud-moon cloud-rain cloud-snow cloud-fog
+bootstrap truck truck-flatbed box-seam box2 boxes
+bootstrap people person-badge person-vcard person-workspace person-video person-walking
+bootstrap book bookshelf book-half bookmarks journals journal-album
+bootstrap sticky stickies clipboard2 clipboard2-check clipboard2-plus clipboard2-x clipboard2-pulse
+bootstrap chat-dots chat-left-dots chat-right-dots chat-square chat-square-dots chat-square-text chat-square-quote
+bootstrap zoom-in zoom-out fullscreen fullscreen-exit arrows-angle-expand arrows-angle-contract
+bootstrap arrow-bar-up arrow-bar-down arrow-bar-left arrow-bar-right chevron-bar-up chevron-bar-down
+bootstrap file-earmark-bar-graph file-earmark-easel file-earmark-image file-earmark-pdf file-earmark-word
+bootstrap camera camera-video camera-video-off mic mic-mute webcam
+bootstrap folder2 folder2-open folder-symlink archive inbox inboxes
+bootstrap pencil pencil-square pen eraser brush highlighter
+bootstrap unlock lock key shield-lock door-open door-closed
+bootstrap patch-check patch-exclamation patch-minus patch-plus patch-question
+bootstrap toggle-on toggle-off ui-checks ui-radios input-cursor input-cursor-text
+bootstrap basket basket2 basket3 cart2 cart3 shop

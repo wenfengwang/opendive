@@ -12,7 +12,9 @@ import sys
 import tarfile
 from pathlib import Path
 
-NAMES = [line.split() for line in (Path(__file__).parent / "icons.txt").read_text(encoding="utf-8").splitlines()]
+HERE = Path(__file__).parent
+NAMES = [line.split() for line in (HERE / "icons.txt").read_text(encoding="utf-8").splitlines()]
+ROWS = [line.split() for line in (HERE / "rows.txt").read_text(encoding="utf-8").splitlines()]
 # set: (package, version, license, file name of an icon)
 SETS = {
     "lucide": ("lucide-static", "1.96.0", "ISC", "package/icons/{}.svg"),
@@ -49,12 +51,12 @@ def drawn(svg: str) -> str:
     return " ".join(f"<svg{head}>{body}</svg>".split())
 
 
-def from_archive(folder: Path, name: str) -> dict[str, str]:
+def from_archive(folder: Path, name: str, names: list[list[str]]) -> dict[str, str]:
     package, version, _, place = SETS[name]
     found = {}
     with tarfile.open(folder / archive(package, version)) as packed:
         files = {member.name: member for member in packed.getmembers() if member.isfile()}
-        for first, *others in NAMES:
+        for first, *others in names:
             for word in (first, *others):
                 if member := next((files[place.format(w)] for w in (word, word.replace("-", "_"), word.replace("_", "-")) if place.format(w) in files), None):
                     data = packed.extractfile(member).read()
@@ -78,11 +80,13 @@ def main() -> None:
     archives, tango, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
     for name in (*SETS, "tango"):
-        icons = from_tango(tango) if name == "tango" else from_archive(archives, name)
+        icons = from_tango(tango) if name == "tango" else from_archive(archives, name, NAMES)
+        alike = sorted({word for base, *group in ROWS if base == name.split("-")[0] for word in group})
+        rows = from_archive(archives, name, [[word] for word in alike]) if alike else {}
         source = TANGO if name == "tango" else SETS[name][:3]
-        (out / f"{name}.json").write_text(json.dumps({"source": dict(zip(("name", "version", "license"), source)), "icons": icons}), encoding="utf-8")
-        missing = [first for first, *_ in NAMES if first not in icons]
-        print(f"{name}: {len(icons)} of {len(NAMES)}, {sum(len(str(v)) for v in icons.values()) // 1024} KB, without {' '.join(missing)}")
+        (out / f"{name}.json").write_text(json.dumps({"source": dict(zip(("name", "version", "license"), source)), "icons": icons, "rows": rows}), encoding="utf-8")
+        missing = [first for first, *_ in NAMES if first not in icons] + [word for word in alike if word not in rows]
+        print(f"{name}: {len(icons)} of {len(NAMES)}, {sum(len(str(v)) for v in icons.values()) // 1024} KB, {len(rows)} more for rows, without {' '.join(missing)}")
 
 
 if __name__ == "__main__":
