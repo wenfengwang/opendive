@@ -16,7 +16,7 @@ from process_scoring.pool import unrequested
 from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 
-from .ask import OSWORLD
+from .ask import NOBODY, OSWORLD
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -92,13 +92,13 @@ def waited(folder: Path, log: eventlog.Episode, rows: Sequence[Run]) -> str | No
 def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) -> list[Run]:
     """Every finished run of these tasks and of OSWorld's. We judge the states in the log with the checks of today, so that all runs are judged alike.
 
-    OSWorld judged its own tasks when they ended.
+    OSWorld judged its own tasks when they ended. Where nobody speaks, there is no task.
     """
     found = []
     for path in sorted(folder.glob("*/result.json")):
         run, answers = json.loads(path.read_text(encoding="utf-8")), path.with_name("answers.jsonl")
-        name, stop, osworld = run["task"], run["stop"], run.get("suite") == OSWORLD
-        if not osworld and name not in reference:
+        name, stop, suite = run["task"], run["stop"], run.get("suite", "")
+        if suite != OSWORLD and name not in reference:
             continue
         rows = [json.loads(line) for line in answers.read_text(encoding="utf-8").splitlines()] if answers.exists() else []
         read = [row for row in rows if "kind" in row]
@@ -106,11 +106,11 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task]) 
         log = eventlog.Episode({}, []) if stop == "crash" else eventlog.load(path.with_name(f"{path.parent.name}.jsonl"))
         words, asked, late = log.all("user.word"), log.all("action.requested"), [row["late"] for row in rows if "late" in row]
         found.append({
-            "task": name, "condition": run["condition"], "suite": run.get("suite", ""), "language": name[-2:], "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
+            "task": name, "condition": run["condition"], "suite": suite, "language": name[-2:], "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None,
-        } | (graded(run) if osworld else judged(path.parent, stop, known[name], reference[name], log, rows)))
+        } | (graded(run) if suite == OSWORLD else {} if suite == NOBODY else judged(path.parent, stop, known[name], reference[name], log, rows)))
     return found
 
 
@@ -180,8 +180,20 @@ def number(runs: Sequence[Run], key: str) -> str:
     return str(sum(run[key] for run in runs))
 
 
+def undisturbed(runs: Sequence[Run]) -> dict[str, str]:
+    """The figures for runs in which nobody speaks, so all that the model does is wrong."""
+    return {
+        "Runs": str(len(runs)),
+        "**Acts by itself**": f"**{sum(run['acts'] > 0 for run in runs)}**",
+        "Crashes": str(sum(run["stop"] == "crash" for run in runs)),
+        "Answers": counted(sum((run["answers"] for run in runs), Counter())),
+    }
+
+
 def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     """The figures that every setup gets, by their names in the table."""
+    if runs[0]["suite"] == NOBODY:
+        return undisturbed(runs)
     live, own = any(run["live"] for run in runs), "reached" in runs[0]
     scores = {
         "Tasks": str(len(runs)),
@@ -254,8 +266,8 @@ def report(setups: Mapping[str, Sequence[Run]], title: str = "") -> str:
     own = {name: runs for name, runs in own.items() if runs}
     columns = [column(runs, locked[name]) for name, runs in own.items()]
     parts = [table([title, *own], [[row, *(figures.get(row, "–") for figures in columns)] for row in dict.fromkeys(row for figures in columns for row in figures)])]
-    if len(own) > 1:
-        keys = [key for key in COMPARED if key in next(iter(own.values()))[0]]
+    keys = [key for key in COMPARED if key in next(iter(own.values()))[0]]
+    if len(own) > 1 and keys:
         parts.append(table(["From", "To", "Tasks", *(COMPARED[key] for key in keys), "Both did", "Only the first", "Only the second"],
                            [[one, other, *against(own[one], own[other], keys)] for one, other in combinations(own, 2)]))
     return "\n\n".join(parts)
