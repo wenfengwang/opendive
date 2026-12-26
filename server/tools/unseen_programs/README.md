@@ -59,6 +59,8 @@ The second image adds the applications to the first and takes 0.7 GB more. The t
 
 ## The list
 
+The list that counts has the SHA-256 `b78c2c717b991fc86bb11d0e6a6c2d3da5ac412fd3cec5c452f0a9d006ec788c`. The first two models ran with an earlier one, in which the check of one task refused a right result. [Their results](https://github.com/wenfengwang/opendive/issues/60#issuecomment-8098077596) give both counts. Later models are compared with the corrected ones, 10 and 13 of 110.
+
 Each line is a task.
 
 | Field | What it says |

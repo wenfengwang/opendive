@@ -127,11 +127,32 @@ def test_a_batch_has_equal_views_once_and_learns_from_the_position_before():
     assert batch([Example(0, [5], [IGNORE], [1], [0], [wide], sound)])["rows"].tolist() == []
 
 
-def test_every_token_has_the_weight_of_its_unit_and_unwanted_ones_are_counted_apart(monkeypatch):
-    codec, session = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), next(read(EXAMPLES / "train.jsonl"))
+@pytest.fixture
+def one_view(monkeypatch):
     monkeypatch.setattr(train, "outline", lambda picture, **_: (((picture, 0, 0),), ()))
     monkeypatch.setattr(train, "cut", lambda picture, **_: ((np.zeros((1, 1, 14, 14, 3), np.uint8),), ()))
     monkeypatch.setattr(train, "spectrogram", lambda sound, processor: sound[:, :80, None].repeat(104, 2))
+
+
+def test_what_comes_after_the_last_learned_token_is_left_out(monkeypatch, one_view):
+    codec, session = Codec(ByteTokenizer(), Settings(max_output=170, max_speech=40, context=1350, drop_screens_before=1000)), next(read(EXAMPLES / "train.jsonl"))
+
+    def taken(weights):
+        units = tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True))
+        parts = Updates([replace(session, units=units)], EXAMPLES, [np.arange(1)], 5000, codec, SimpleNamespace(image_processor=None), write_session)[0]
+        learned = [(part["ids"][row, :column + 1].tolist(), target) for part in parts for row, column, target in zip(part["rows"], part["columns"], part["targets"].tolist())]
+        return sorted(learned), sorted(seconds for part in parts for seconds in part["seconds"])
+
+    some = [1, 1, 1, 1, 1, 1], [1, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0]
+    learned, seconds = zip(*map(taken, some))
+    assert seconds == ([5, 6], [2], [3]) and taken([0] * 6) == ([], [])
+    monkeypatch.setattr(train, "until_learned", lambda spans, labels: (tuple(spans), list(labels)))
+    whole, longer = zip(*map(taken, some))
+    assert learned == whole and longer == ([5, 6],) * 3
+
+
+def test_every_token_has_the_weight_of_its_unit_and_unwanted_ones_are_counted_apart(one_view):
+    codec, session = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), next(read(EXAMPLES / "train.jsonl"))
 
     def learned(weights):
         units = tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True))

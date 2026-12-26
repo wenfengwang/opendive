@@ -65,6 +65,14 @@ def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
     return [GROUPS.index(name) for name in names]
 
 
+def until_learned(spans: Sequence[Span], labels: Sequence[int]) -> tuple[tuple[Span, ...], list[int]]:
+    """A sequence without the spans behind its last learned token, because they don't change what is learned. Nothing is left if it has no learned token."""
+    spans, labels = list(spans), list(labels)
+    while spans and all(label == IGNORE for label in labels[len(labels) - len(spans[-1].ids):]):
+        del labels[len(labels) - len(spans.pop().ids):]
+    return tuple(spans), labels
+
+
 @dataclass(frozen=True)
 class Example:
     """Session number k of an update, or a stretch of it, as the model takes it. views and mel fill the slots in ids, in order."""
@@ -162,9 +170,10 @@ class Updates:
 
     def _sequences(self, session: Session, where: Views) -> list[tuple[tuple[Span, ...], list[int]]]:
         try:
-            return [(tuple(spans), list(labels)) for spans, labels in self.write(session, self.folder, self.codec, where)]
+            sequences = [until_learned(*sequence) for sequence in self.write(session, self.folder, self.codec, where)]
         except ValueError as error:
             raise ValueError(f"session {session.id}: {error}") from error
+        return [sequence for sequence in sequences if sequence[0]]
 
     def _example(self, number: int, spans: Sequence[Span], labels: list[int], views: Views) -> Example:
         sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])

@@ -6,18 +6,18 @@ Runs tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) in real application
 
 ## The tasks
 
-268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups, whose results belong in separate tables. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which our own training desktops do not have. So we have recorded no sessions of our own in these programs, but a model has still seen them: they appear in about 2,000 of the 18,600 sessions in the latest training list, all of them public recordings of people at work. **So the second group does not show how a model does in a program that is new to it.** `Task.needs_test_desktop` says which group a task is in.
+268 of OSWorld's 368 tasks can be used here, each in English and in Chinese. They are in two groups. Tasks of the second group need VS Code, GIMP, VLC or Thunderbird, which the [desktop for training](../desktops/README.md#the-ubuntu-desktop) does not have. `Task.needs_test_desktop` says which group a task is in. **Neither group shows how a model does in a program that is new to it.** We train on public recordings that show these four, and since the fourth main training also on 1,886 sessions of our own ([#116](https://github.com/wenfengwang/opendive/issues/116)). For new programs, there is [an exam of its own](../unseen_programs/README.md).
 
 | Application | Tasks | OSWorld's answer passes | Done with mouse and keyboard, it passes | To test with |
 | --- | --- | --- | --- | --- |
-| **Our training desktops have these programs** | | | | **173** |
+| **The desktop for training has these programs** | | | | **173** |
 | LibreOffice Calc | 47 | 44 | 3 | 47 |
 | LibreOffice Impress | 47 | 30 | 15 | 45 |
 | LibreOffice Writer | 23 | 17 | 5 | 21 |
 | Chromium | 45 | 3 | 11 | 14 |
 | Files, settings and the terminal | 24 | 5 | 16 | 21 |
 | Several of these | 66 | 16 | 9 | 25 |
-| **Our training desktops do not have these** | | | | **95** |
+| **Only the desktop for testing has these** | | | | **95** |
 | VS Code | 23 | 6 | 12 | 18 |
 | GIMP | 26 | 11 | 14 | 25 |
 | VLC | 17 | 4 | 11 | 15 |
@@ -96,6 +96,30 @@ python -m osworld prove libreoffice_calc --code OSWORLD_CODE --files OSWORLD_FIL
 This scores each task twice, on two new desktops. Nothing is done on the first, so the score must be 0. The second gets the right answer and must score 1. The right answer is OSWorld's own correct file in place of the one to change, or `impossible` for a task that cannot be done. `PROOF` gets a picture of every start and end, what OSWorld's code reported, and `results.jsonl`.
 
 LibreOffice opens the correct file and saves it again before the check looks at it, as it does with the user's file. So this also shows that the check accepts what our version of LibreOffice writes.
+
+## Keep training tasks away from the tests
+
+A task for training must not be one of the tests in other words. `near` compares a list that [`ubuntu_tasks`](../ubuntu_tasks) has made with the tests and says which tasks to leave out:
+
+```bash
+python -m osworld near TASKS TESTS OUT --others EARLIER_TASKS
+```
+
+A program decides this, so that every list is treated alike. A task goes if one of these holds:
+
+- **It calculates the same as a test, or as a part of one.** The formulas are compared by their form: the functions, whether they take a cell, a row, a column or a block, and how they are put together. So `=C2*D2/E2` and `=H9/L9*K9` are the same. The sum of one column doesn't count, because everybody who uses tables needs it.
+- **It says the same as a test about the same program.** What many requests have in common, such as "add a column to the right and call it", is taken out first. Otherwise it would hide the rest.
+- **Another change it asks for is described like a test**, or it is of a kind that nearly always is. The meaning is compared with [the model and the limits](../../../docs/research/public-data.md#anything-close-to-osworld) that we use for public recordings.
+
+**How well it finds them.** Claude read 104 tasks with formulas and found 15 that were too close to a test. The program was written with these in view. It finds all of them, and 12 more. In a second list of 113, it takes out 28. Claude read the other 85 and found none that should have gone, too.
+
+**It only keeps out what repeats a test.** A task that practises something a test needs too, such as making a heading bold, may stay.
+
+`OUT/drop.txt` has only the ids of the tasks, so it can go to whoever makes them. `OUT/why.jsonl` names the tests, so it can't. Nor can `TESTS`, which is why it is not in this repository. It is a JSON file with
+
+- `texts`: the `id`, the `app` (such as `libreoffice_calc`) and a `text` for every wording of every test
+- `formulas`: for each test the formulas that its right result has and its start file doesn't. Where the right result has only numbers, somebody who tests writes down the formula
+- `kinds`: the kinds of change that are nearly always too close, each as `[program, command, language]`
 
 ## What runs where
 
