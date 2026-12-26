@@ -288,6 +288,7 @@ python -m clear_moments show requests.jsonl marks.jsonl
 - In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
 - The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. A request takes about 10,000 tokens.
 - `early(session, sound, marks)` in [`early.py`](tools/clear_moments/early.py) moves the actions of a [session](../docs/design/session-file.md). An action goes into the second in which its word ends, and what follows it stays as far behind it as before. The task never ends before the user has finished.
+- The first action never comes before a screen that changed by itself. On a desktop where that's only a message or the clock, pass the `folder` with the screens as well. The action then only waits for a change where it goes. Don't do that for apps that open something while the user is speaking.
 - English and Mandarin have [different](../docs/design/clear-moments-mandarin.md) rules, chosen by the `language` of a request. Both passed a test in which three models marked the same requests ([#59](https://github.com/wenfengwang/opendive/issues/59)). No person has checked the marks yet.
 
 ### Closed-loop desktop evaluation
