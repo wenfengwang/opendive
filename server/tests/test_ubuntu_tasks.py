@@ -294,6 +294,17 @@ def test_empty_cells_are_filled_and_the_others_stay_as_they_are():
     assert make.same_value(f, value, "0") and make.same_value(f, value, "zero") and not make.same_value(f, value, "None")
 
 
+def test_a_row_far_down_is_asked_for_with_its_number():
+    file = {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Who", "Boxes"], "rows": [[f"Farm {n}", "" if n in (5, 190) else n] for n in range(200)]}]}
+    known, places = {"lang": "en", "files": {"a.xlsx": file}}, functions.calc_places(file)
+    assert not any(p["kind"] == "empty cells" for p in places)
+    task = lambda kind, **at: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "Bold", "place": {"kind": kind, "at": [{"sheet": "Orders"} | at]}}]}
+    far = task("some rows", rows=[173, 180])
+    assert make.far_down(far, known) == [173] and make.far_down(task("row", rows=[12, 12]), known) == make.far_down(task("column", columns=["B", "B"]), known) == []
+    assert "number of the row" in make.slip(far, known, "make the rows from farm one seven one to farm one seven eight bold")
+    assert not make.slip(far, known, "make rows one hundred and seventy-three to one hundred and eighty bold") and not make.slip(far, known | {"lang": "zh"}, "把第一百七十三行到第一百八十行加粗")
+
+
 def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch):
     some = just(picker(person), "formulas", 40, monkeypatch)
     assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 15
@@ -304,7 +315,7 @@ def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch
 
 
 def test_a_box_goes_to_the_middle_only_for_those_who_say_in_which_direction():
-    task = {"changes": [{"function": "AlignMiddle", "place": {"kind": "slide title box"}}]}
+    task = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "AlignMiddle", "place": {"kind": "slide title box"}}]}
     assert make.slip(task, {}, "把标题框移到幻灯片正中间") and not make.slip(task, {}, "把标题框上下居中") and not make.slip(task, {}, "move the title box down to the middle of the slide")
 
 

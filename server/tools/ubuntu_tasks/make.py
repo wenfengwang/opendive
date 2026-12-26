@@ -23,7 +23,7 @@ from .contents import LANGUAGES
 from .desk import Office
 from .files import letter
 from .formulas import FORMULAS
-from .functions import APPS, CALC, FONTS, IMPRESS, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths
+from .functions import APPS, CALC, FAR_DOWN, FONTS, IMPRESS, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 # The share of the tasks with up to so many steps.
@@ -932,6 +932,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it says how it is meant to sound"
     if "asked" in task and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
         return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
+    if any(not spoken.says(said, r, known["lang"]) and not re.search(rf"(?<!\d){r}(?!\d)", said) for r in far_down(task, known)):
+        return "it does not say the number of the row, which is far down in the table"
     for c in task["changes"]:
         place = c["place"]
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
@@ -947,6 +949,12 @@ def slip(task: Row, known: Row, said: str) -> str:
             if slides_in(said, known["lang"], len(titles)) - {here, here + (-1 if c["function"] == "MoveSlideUp" else 1)} or re.search(r"\b(before|after|above|below) (the current|this) slide|当前[这那]?一?[张页]幻?灯?片?的?[前后上下]", said, re.IGNORECASE):
                 return "the slide only moves by one place, and not to where this says"
     return ""
+
+
+def far_down(task: Row, known: Row) -> list[int]:
+    """The first rows of the places that nobody finds without a number."""
+    some = [(known["files"][path], c["place"]) for c in task["changes"] if (path := about(task, c)[1]) and path.endswith(".xlsx") and c["place"]["kind"] != "under a column"]
+    return [row for file, place in some if (cells := cells_of(file, place["at"][0])) and (row := min(r for r, _ in cells)) > FAR_DOWN]
 
 
 def slides_in(said: str, lang: str, count: int) -> set[int]:
@@ -1025,6 +1033,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else ""))
     if any(known["files"][path].get("names") for c in changes if (path := about(task, c)[1])):
         rules.append(SAY["no_people"])
+    rules += [SAY["far_down"].format(row=r) for r in far_down(task, known)]
     if typed := task["goal"].get("typed", []):
         rules.append(SAY["exact"].format(words=", ".join(typed)))
     problems: list[str] = []

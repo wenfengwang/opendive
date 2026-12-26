@@ -174,6 +174,8 @@ def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
 
 
 CELLS = ("header", "row", "column", "cell", "some rows")
+# Nobody finds a row below this one without its number.
+FAR_DOWN = 150
 NUMBER = "the number there is the {which} one, which stands in the file “{file}”"
 LOOKS = {"clicks": 1, "looks": True}
 CALC = [
@@ -441,7 +443,7 @@ def calc_places(file: Row) -> list[Place]:
             if any(v == "" for v in values):
                 place("notes", [{"cells": f"{col}{first}:{col}{last}"}], f"the cells under the heading “{head}”, {col}{first} to {col}{last}, in", shown)
                 empty, full = [f"{col}{r}" for r, v in enumerate(values, first) if v == ""], [v for v in values if v != ""]
-                if 2 <= len(empty) <= 5 and full:
+                if 2 <= len(empty) <= 5 and full and int(empty[-1].removeprefix(col)) <= FAR_DOWN:
                     place("empty cells", [{"cells": empty[0]}], f"the {len(empty)} cells under the heading “{head}” in which nothing stands yet, {', '.join(empty)}, in", shown, empty=empty, numbers=all(isinstance(v, int | float) for v in full))
             if c and all(isinstance(v, int | float) for v in values):
                 place("under a column", [{"cells": f"{col}{last + 1}"}], f"the empty cell right under the column “{head}” in", shown, column=c)
