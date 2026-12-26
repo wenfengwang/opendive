@@ -185,7 +185,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             clip, speech = read_clip(clips, clip_name)
             first = next(word["t"] for word in clip["words"] if word["role"] != "other")
             start = round((words[0]["t"] - first - zero) * SAMPLE_RATE)
-            speech = speech[: len(sound) - start]
+            speech, start = speech[max(0, -start) : len(sound) - start], max(0, start)
             sound[start : start + len(speech)] = speech
             spoken.append(clip)
             aside = [word["role"] == "aside" for word in clip["words"] if word["role"] != "other"]

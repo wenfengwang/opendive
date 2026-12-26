@@ -343,15 +343,15 @@ def test_a_model_is_asked_over_a_socket_or_a_port(tmp_path, by_port):
         def server_bind(self):
             self.socket.bind(self.server_address)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler) if by_port else Unix(str(tmp_path / "qwen.sock"), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler) if by_port else Unix(str(tmp_path / "qwen3.6.sock"), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        model = Model(f"{server.server_address[1]}/qwen", priority=3) if by_port else Model(tmp_path / "qwen.sock")
+        model = Model(f"{server.server_address[1]}/qwen/qwen3.6", priority=3) if by_port else Model(tmp_path / "qwen3.6.sock")
         assert model.ask("a", "b", {}, temperature=0, seed=1) == {"a": 1}
     finally:
         server.shutdown()
         server.server_close()
-    assert asked[0]["model"] == "qwen" and asked[0].get("priority") == (3 if by_port else None)
+    assert asked[0]["model"] == ("qwen/qwen3.6" if by_port else "qwen3.6") and asked[0].get("priority") == (3 if by_port else None)
 
 
 def test_contents_that_are_kept_for_exams_are_left_out(tmp_path):

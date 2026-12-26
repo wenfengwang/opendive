@@ -664,17 +664,20 @@ def test_the_clock_of_the_pages_moves_on_after_the_end(codec):
     assert page.clock is None
 
 
-@pytest.mark.parametrize("first", [0.2, 0.45])
-def test_the_user_begins_at_any_time_in_the_first_seconds_and_does_not_end_with_a_unit(first):
-    clip = Clip(np.ones(RATE, np.float32), ({"t": first, "end": 0.5, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
+@pytest.mark.parametrize("first", [0.2, 0.45, 3.0])
+def test_a_third_of_the_users_begin_within_the_first_half_second_whatever_comes_before_them_in_the_clip(first):
+    sound = np.linspace(0.1, 1, round((first + 0.7) * RATE), dtype=np.float32)
+    clip = Clip(sound, ({"t": first, "end": first + 0.3, "text": "Go"}, {"t": first + 0.3, "end": first + 0.7, "text": "on"}))
     begins = []
-    for seed in range(200):
+    for seed in range(600):
         moved = record.later(clip, random.Random(seed))
         begins.append(moved.words[0]["t"])
-        wait = begins[-1] - first
-        assert wait >= 0 and moved.end == pytest.approx(0.9 + wait) and 0.1 <= moved.end % 1 <= 0.85
-        assert np.array_equal(moved.sound[round(wait * RATE):], clip.sound) and np.abs(moved.sound[:round(wait * RATE)]).max(initial=0) < 0.01
-    assert min(begins) < 0.7 and max(begins) > 5.5 and sum(t < 1 for t in begins) > 10
+        assert moved.end == pytest.approx(begins[-1] + 0.7) and 0.1 <= moved.end % 1 <= 0.85
+        added = round((begins[-1] - first) * RATE)
+        assert np.array_equal(moved.sound[max(0, added):], sound[max(0, -added):]) and np.abs(moved.sound[:max(0, added)]).max(initial=0) < 0.01
+    assert min(begins) >= 0.2 and max(begins) > 5.5 and sum(t <= 0.5 for t in begins) / 600 == pytest.approx(1 / 3, abs=0.05)
+    others = [t for t in begins if t > 0.5]
+    assert all(sum(low < t <= low + 1.1 for t in others) / len(others) == pytest.approx(0.2, abs=0.07) for low in (0.5, 1.6, 2.7, 3.8, 4.9))
 
 
 def test_things_happen_at_random_times_unless_the_task_sets_them():
@@ -799,6 +802,15 @@ def test_a_run_becomes_a_session_with_the_times_at_which_everything_happened(ran
     assert (loud[0], loud[-1]) == (round(0.9 * RATE), round(1.4 * RATE) - 1)
     levels = [np.sqrt((sound[a : a + 800] ** 2).mean()) for a in range(0, len(sound), 800) if not loud[0] - 800 < a <= loud[-1]]
     assert min(levels) > 0.0008 and max(levels) < 0.0012
+
+
+def test_a_clip_that_was_cut_begins_with_the_session(ran, tmp_path, codec):
+    log = ran[0] / "log.jsonl"
+    log.write_text(log.read_text().replace('"t": 1.6, "end": 1.7', '"t": 0.6, "end": 0.7'))
+    out = convert("a-1", *ran, tmp_path, codec, {})
+    assert out.info["words"] == [{"t": 0.1, "end": 0.2, "text": "Click"}]
+    loud = np.flatnonzero(np.abs(read_audio(out, tmp_path).reshape(-1)) > 0.1)
+    assert (loud[0], loud[-1]) == (0, round(0.4 * RATE) - 1)
 
 
 def test_nobody_learns_to_wait_once_the_user_has_finished_unless_something_loads():

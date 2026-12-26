@@ -30,8 +30,8 @@ from task_maker.play import QUIET
 from .alone import address, never
 from .program import ARRIVALS, LOOK_SECONDS, PAGE, PHASE, Program, known
 
-# If nobody ever spoke within the first second, a model would learn to take whoever does for somebody else.
-BEFORE_SECONDS = (0.2, 6.0)
+# When the user begins to speak: for this share within the first half second. If nobody ever did, a model would learn to take whoever speaks then for somebody else.
+AT_ONCE, AT_ONCE_SECONDS, BEFORE_SECONDS = 1 / 3, (0.2, 0.5), (0.5, 6.0)
 AFTER_ALONE = (4, 15)
 LATEST_ARRIVAL = 60.0
 LIMIT_SECONDS = 120.0
@@ -41,15 +41,17 @@ def can_record(task: Task) -> bool:
     return isinstance(task.app, WebApp) and task.app.page == WEB_DESKTOP
 
 
-def later(clip: Clip, rng: random.Random, before: tuple[float, float] = BEFORE_SECONDS) -> Clip:
-    """The clip after a while of quiet. The request then ends neither at the very start nor at the very end of a unit."""
+def later(clip: Clip, rng: random.Random, before: tuple[float, float] | None = None) -> Clip:
+    """The clip with as much quiet added or as much of its beginning cut off as it takes for the user to begin at a random time. The request then ends neither at the very start nor at the very end of a unit."""
+    before = before or (AT_ONCE_SECONDS if rng.random() < AT_ONCE else BEFORE_SECONDS)
     while True:
         wait = rng.uniform(*before) - clip.words[0]["t"]
-        if wait >= 0 and PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
+        if PHASE[0] <= (wait + clip.asked) % 1 <= PHASE[1]:
             break
-    hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), round(wait * RATE)).astype(np.float32)
+    samples = round(wait * RATE)
+    hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), max(0, samples)).astype(np.float32)
     words = tuple(word | {"t": word["t"] + wait, "end": word["end"] + wait} for word in clip.words)
-    return Clip(np.concatenate([hiss, clip.sound]), words)
+    return Clip(np.concatenate([hiss, clip.sound[max(0, -samples):]]), words)
 
 
 def arrivals(app: WebApp, first: float, rng: random.Random, quiet: bool = False) -> dict[str, str]:
@@ -111,7 +113,7 @@ def record(task: Task, folder: Path, clips: Mapping[str, Clip], codec: Codec, se
     if alone and alone["asks"] is None:
         request, limit = never(alone["ends"]), alone["ends"]
     else:
-        request = later(clips[task.utterance], rng, (alone["asks"], alone["asks"] + 1) if alone else BEFORE_SECONDS)
+        request = later(clips[task.utterance], rng, (alone["asks"], alone["asks"] + 1) if alone else None)
         limit = LIMIT_SECONDS * len(lines(task)) + (alone["asks"] if alone else 0)
     comes = address(alone["comes"], begins.uniform(0, 60), request.end) if alone else arrivals(task.app, -request.end, rng, quiet)
     query = {"late": f"{late:g}", "still": int(still), **comes}
