@@ -75,7 +75,8 @@ python -m sd_server.native.train my-data/pairs.jsonl runs/second ... --adapter r
 - **What counts is how much likelier an answer has become since the start of the training.** The gain is the rise of its log-probability. The loss of a pair is −log σ(`--beta` × (gain in the first − gain in the second)). It gets close to zero once the first has gained far more than the second.
 - **The answer may not get less likely in the first session.** Whatever it loses there for each token is added to the loss, `--hold` times. Otherwise the model could make the answer less likely everywhere, only faster in the second.
 - **What to do instead isn't taught.** The second session only shows what's wrong there.
-- **It takes about 1.7 times as long as imitating the same list.** Before the first update, the whole list goes through the model once, to measure the start. And in each update, the sessions go through it once without a gradient before they are learned.
+- **It takes about 1.7 times as long as imitating.** Before the first update, the whole list goes through the model once, to measure the start. And in each update, the sessions go through it once without a gradient before they are learned. On eight 96 GB GPUs, 5,052 sessions of 6,000 positions on average took 26 minutes, 19 of them for the updates.
+- **It can go too far.** In our first training of this kind, most pairs were about saying that the task is finished. With 165 other pairs, the model then said or did the same on the wrong picture in 35 cases, and not in all 165 as before. But in 99 recordings of other tasks, it also said less often that it had finished when it really had, 85 times instead of 95. So check both.
 
 The log has the mean `gains` of the first and the second sessions. The second sessions are its group `unwanted`, whose `loss` should rise.
 
