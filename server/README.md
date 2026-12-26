@@ -83,7 +83,7 @@ python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl 
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
 - `--app photos` makes tasks that all change something in the photos, which are only for training: a photo opens with a double click, and it goes into an album by dragging.
 - A request is kept only if the second model names exactly the same changes when it sees nothing but the contents and the request. Otherwise the request is written again, and dropped after four tries.
-- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them.
+- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them. Only the batch `late` may send, answer and invite, because it teaches to wait before what cannot be taken back. The 18 of our own tasks that resemble it are named there and reported on their own.
 - `task_maker.tasks.build(row, Path("worlds"))` turns a row of the list into a task like any other. It fails if anything else has changed as well.
 - The reference can take over at any point, also after stray clicks or when a field has lost the focus. It closes what was opened by accident and makes undone changes again.
 - A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.

@@ -15,7 +15,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
 from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
-from task_maker.kinds import held_out, kinds  # noqa: E402
+from task_maker.kinds import apart, held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
 from task_maker.tasks import APPS, after, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
@@ -76,6 +76,12 @@ def test_no_task_has_a_kind_of_our_practice_and_test_tasks(world):
     for row in rows:
         assert row["kinds"] == sorted(kinds(row["goal"])) and not {*row["kinds"]} & held_out().keys()
     assert kinds({"set": {"calendar.e_1.when": "2026-12-18 10:00-11:00"}}) & held_out().keys()
+
+
+def test_only_one_named_batch_may_send_and_invite():
+    assert held_out().keys() - held_out("late").keys() == {"message: sent", "mail: sent", "event: guests"} and held_out("early") == held_out()
+    exam = [line.split("\t")[0] for line in (TOOLS / "realtime_cost/first_batch.tsv").read_text(encoding="utf-8").splitlines()]
+    assert len(apart("late")) == 9 and sum(name.rsplit("_", 1)[0] in apart("late") for name in exam) == 18
 
 
 def test_short_and_long_tasks_are_picked_as_often_as_wanted(world):
