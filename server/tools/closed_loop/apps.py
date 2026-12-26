@@ -1,5 +1,6 @@
 """The applications tasks run in: what each one shows, how it is opened, and how its state is read."""
 
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -73,6 +74,12 @@ class AppObserver(threading.Thread):
             time.sleep(0.1)
 
 
+def names(folder: Path) -> list[str]:
+    """What is in `folder`. That is nothing once somebody has renamed or deleted it."""
+    _, folders, files = next(os.walk(folder), ("", [], []))
+    return sorted(folders + files)
+
+
 def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver | None:
     if isinstance(app, WebApp):
         d.launch_chrome(f"http://127.0.0.1:{world.port}/static/{app.page}?{app.query}")
@@ -110,7 +117,7 @@ def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver |
             title = next((t for t in titles if t in known), "")
             steps = ("fm",) + app.path
             target = steps[steps.index(title) + 1] if title in steps[:-1] else ""
-            return {"title": title, "target": target, "root": sorted(e.name for e in root.iterdir()), "dialogs": sorted(t for t in titles if t and t not in known)}
+            return {"title": title, "target": target, "root": names(root), "dialogs": sorted(t for t in titles if t and t not in known)}
 
         observer = AppObserver(world, read_files)
     else:
