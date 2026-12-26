@@ -4,6 +4,7 @@ import json
 import math
 import time
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from hashlib import sha1
 from itertools import count
@@ -273,8 +274,8 @@ class Watched:
 
 
 def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
-            background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending) -> dict[str, Any]:
-    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over."""
+            background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
+    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over, and `turn` is for office.run."""
     about = {}
 
     def act(session: Session) -> None:
@@ -293,7 +294,7 @@ def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task, limits:
     if isinstance(task, Task):
         result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
     elif isinstance(task, office.Task):
-        result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
+        result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, turn=turn)
     elif isinstance(task, unseen.Task):
         result = unseen.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
     else:

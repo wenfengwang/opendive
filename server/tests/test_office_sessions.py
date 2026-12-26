@@ -11,16 +11,17 @@ import pytest
 from PIL import Image
 from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, to_commands
 from desktops.episode import User
-from desktops.voice import Clip
-from sd_server.native.session_file import StoredUnit
+from desktops.voice import Clip, clip_id
+from sd_server.native.session_file import StoredUnit, check, write
 from small_office import SmallOffice, catalog
+from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 from ubuntu_tasks.compare import differences
 
 from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
-from office_sessions.convert import after_failing, idle, in_vain, prompt, said_midway, say, without_waiting
+from office_sessions.convert import after_failing, convert, idle, in_vain, prompt, said_midway, say, without_waiting
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
@@ -640,6 +641,19 @@ def test_nobody_learns_the_wait_after_a_click_that_did_nothing_or_after_the_step
     assert [one.learn for one in without_waiting(some)] == [False, False, True, True, False, True, True, True]
     after = after_failing(some, "nothing there")
     assert [one.learn for one in after[4:]] == [False, False, True, True] and after[4].info["failed"] == "nothing there" and after[5].info == {"quiet": True} and after[7].info == {}
+
+
+def test_a_run_becomes_a_session(ran, codec, tmp_path):  # noqa: F811
+    run, clips = ran
+    for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
+        Image.new("RGB", (64, 72), colour).save(run / f"{number}.png")
+    (run / "result.json").write_text(json.dumps({"notes": {"1": {"slip": "missed", "what": "menu: Format"}}, "seed": 1, "pointer": False, "slips": ["missed"], "clothes": "maximized"}))
+    row = task(step(".uno:Bold", {"cells": "B2"}), request="Click.", lang="en", functions=[".uno:Bold"], sources={"contents": "a program", "license": "Apache-2.0"})
+    out = convert("office-1", run, row, [(clips, clip_id("Click."))], tmp_path, codec)
+    assert [(unit.reply.action, unit.learn) for unit in out.units if unit.reply.action] == [(Click((100, 100)), False), (Click((120, 100)), True), (Status("finish"), True)]
+    assert (out.info["request"], out.info["words"], out.info["window"]) == ("Click.", [{"t": 1.1, "end": 1.2, "text": "Click"}], "maximized")
+    write(tmp_path / "office.jsonl", [out])
+    assert check([tmp_path / "office.jsonl"], codec) == []
 
 
 def test_a_session_says_what_was_tried_in_vain_and_what_helped():
