@@ -17,6 +17,8 @@ from voices.acoustics import SPEECH_DBFS, to_level
 from voices.audio import RATE, read_wav
 from voices.fetch import download
 
+from .nearby import talks
+
 SOURCE = "https://raw.githubusercontent.com/microsoft/MS-SNSD/fe61c4ba0d9ac8dd7e23d719cc79f8947e1dc742/noise_test"
 FADE_SECONDS = 0.5
 
@@ -68,18 +70,19 @@ def track(path: Path) -> np.ndarray:
     return to_level(loop(read_wav(path)[0]), SPEECH_DBFS)
 
 
-def background(folder: Path, task: str, scene: str, below: float) -> tuple[np.ndarray, dict[str, Any]]:
+def background(folder: Path, task: str, scene: str, below: float, same_language: bool = False) -> tuple[np.ndarray, dict[str, Any]]:
     """What can be heard while this task is done, `below` dB quieter than the user's voice, and what to write down about it.
 
-    One recording of each sort plays, from a moment that differs from task to task. Both languages of a task get the same.
+    One recording of each sort plays, from a moment that differs from task to task. Both languages of a task get the same, so people
+    nearby speak English, unless they are to speak the `same_language` as the user.
     """
+    language = {"language": task[-2:] if same_language else "en"} if scene == "talk" else {}
     sorts: dict[str, list[str]] = defaultdict(list)
-    for where, name, _ in listed():
-        if where == scene:
-            sorts[name.split("_")[0]].append(name)
+    for name in talks() if language.get("language") == "zh" else [name for where, name, _ in listed() if where == scene]:
+        sorts[name.split("_")[0]].append(name)
     chosen = [names[number(kind(task), sort) % len(names)] for sort, names in sorts.items()]
     tracks = [track(folder / f"{name}.wav") for name in chosen]
     length = max(map(len, tracks))
     sound = to_level(np.sum([np.resize(one, length) for one in tracks], axis=0), SPEECH_DBFS - below)
     start = number(kind(task), "start") % length
-    return np.roll(sound, -start), {"scene": scene, "recordings": chosen, "start": round(start / RATE, 1), "below": below}
+    return np.roll(sound, -start), {"scene": scene, "recordings": chosen, "start": round(start / RATE, 1), "below": below} | language

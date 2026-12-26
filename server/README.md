@@ -145,7 +145,14 @@ python -m realtime_cost score runs/base runs/trained
 - `--made LIST` gives a trained model the exam tasks of a list from [`task_maker`](tools/task_maker/) instead. `CLIPS` has each request under the name `TASK.0`. The table is the same as for our own tasks, and `score` needs `--made` for it, too. In some lists the user changes their mind half-way, with a second sentence named `TASK.1`. It comes once a certain part is done. The user doesn't wait for that any longer when the model says that it is finished or can't do it, or when half of its actions or five seconds without one are over. Such a run counts as done if everything is as the user wants it now, and if nothing was done for the old wish more than a second after it was taken back. It may take three times as many actions as the reference solution, at least 12 and at most 60 instead of 6 and 24, and these runs get a table of their own.
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
+- In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) were written by Claude, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
+  ```sh
+  python -m realtime_cost lines --nearby > nearby.jsonl
+  python -m voices.speak nearby.jsonl NEARBY
+  python -m realtime_cost noise FOLDER --nearby NEARBY
+  ```
 - With `--nobody` nobody speaks for a minute, and a model should do nothing, whether there is noise or not. It sees the first screens of 24 tasks, or those that `--task` names. These runs get a table of their own, too.
+- `--popups` gives it 12 more such minutes. In each, one thing comes up by itself, such as an incoming call, a survey or a website that wants to know where the user is. A model that leaves the usual notifications alone may only know them from training, and this shows whether it does so with new ones as well. The 12 are in [`popups.json`](tools/closed_loop/static/world/popups.json). **They are for tests only.**
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
@@ -168,7 +175,36 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, but a closed model wrote those, and they are there to measure ours.
 - `--round 2` records the same tasks and voices once more, from another first screen and with other loads, messages and slips. A session's `info` has the `task` and the `round`. All sessions of a task have to stay in the same split.
 - The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
-- In up to one of ten sessions (`--slips`) a click misses its target or is ignored, and the next one puts it right. The click that misses has `"learn": false`.
+- **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. One to three seconds after the result the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
+- **The user can say more after the request.** In a list with `lines`, they change their mind, add something or call everything off while the task is under way. What they add doesn't stop the work. Any other line stops it as soon as a word tells that the old task is off, not when somebody begins to speak. An open action is then interrupted unless the new task needs it too. Once the line is over, the work goes on from what is on the screen. A run counts only if nothing was still done for the old wish later than a second after the line. `info.midway` has what was said and when, the unit in which it was clear that the old task is off (`stops`), and the one in which the model can go on.
+- `series` writes a list in which two or three tasks follow each other in one run. The user asks for the next one 3 to 8 seconds after the end of the one before:
+
+  ```sh
+  python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
+  ```
+
+  With `--soon 1` the next request follows after 0.2 to 1 second instead. The work on the first one begins in this pause and goes on while the user speaks, and nothing is called done before all of it is.
+
+- Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
+- What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
+- The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
+
+  ```sh
+  python -m teacher solve tasks.jsonl SOLVED --worlds worlds --url http://127.0.0.1:8000 --model NAME --source '{"name": ..., "version": ..., "license": ...}' --at-once 20
+  python -m desktop_sessions record tasks.jsonl RUNS --again SOLVED --worlds worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+  ```
+
+  `solve` shows it one still screen at a time, and it may think as long as it likes before each action. `record --again` does its good runs once more at the pace of the model. Steps that brought nothing have `"learn": false`. `info` keeps the sentence that the teacher wrote before each step (`about`). Any OpenAI-compatible server with tool calls and pictures will do, such as vLLM.
+- A trained model can do the tasks itself, in real time, and the program takes over once it goes wrong. These sessions show what to do in the very places where the model fails:
+
+  ```sh
+  # The desktops, one for each socket file. They wait for the model.
+  python -m desktop_sessions record tasks.jsonl RUNS --sockets runs/a/link runs/b/link --worlds worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json"
+  # The model, in another terminal.
+  python -m native_eval model "$MODEL_DIR" runs/a/link runs/b/link --checkpoint runs/first/final --realtime
+  ```
+
+  In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 

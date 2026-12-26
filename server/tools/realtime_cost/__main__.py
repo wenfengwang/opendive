@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, NOBODY, OSWORLD, TURNS, seed_for
+from .ask import CONDITIONS, NOBODY, OSWORLD, POPUPS, TURNS, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -46,6 +46,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
     if args.made:
         rows = made(args.made)
         return {name: (made_task(rows[name]), Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ()))) for name in args.task or rows}
+    if args.popups:
+        from .popups import popups
+
+        minutes = popups()
+        return {name: (minutes[name], NOBODY_LIMITS) for name in args.task or minutes}
     if args.nobody:
         from .noise import alone, scenes
         from .score import LOCKED
@@ -111,6 +116,12 @@ def live(base: Any, tokenizer: Any) -> Callable[..., dict[str, Any]]:
 
 
 def lines(args: argparse.Namespace) -> None:
+    from .nearby import requests
+
+    if args.nearby:
+        for request in requests():
+            print(json.dumps(request, ensure_ascii=False))
+        return
     import desktops
     from desktops.episode import lines as said_in
     from desktops.voice import clip_id
@@ -122,9 +133,12 @@ def lines(args: argparse.Namespace) -> None:
 
 
 def noise(args: argparse.Namespace) -> None:
+    from .nearby import save
     from .noise import fetch
 
     fetch(args.folder)
+    if args.nearby:
+        save(args.nearby, args.folder)
 
 
 @contextmanager
@@ -155,10 +169,15 @@ def tasks(args: argparse.Namespace) -> None:
 
     if len({CONDITIONS[name].trained for name in args.condition}) > 1:
         raise SystemExit("a trained model answers in its own form, so it needs a run of its own")
-    if (args.osworld or args.made or args.noise or args.nobody) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --made, --noise and --nobody are only for a trained model")
-    if (args.osworld or args.made) and (args.noise or args.nobody):
-        raise SystemExit("--noise and --nobody go only with our own tasks")
+    alone = args.nobody or args.popups
+    if (args.osworld or args.made or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
+        raise SystemExit("--osworld, --made, --noise, --nobody and --popups are only for a trained model")
+    if (args.osworld or args.made) and (args.noise or alone):
+        raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
+    if args.popups and args.noise:
+        raise SystemExit("--popups goes without --noise")
+    if args.same_language and not args.noise:
+        raise SystemExit("--same-language is about the people nearby, who only talk with --noise")
     where = scenes(reference())
     if args.noise and (others := [name for name in args.task or () if kind(name) not in where]):
         raise SystemExit(f"only the tasks of the first batch have a scene with noise, not {', '.join(others)}")
@@ -175,8 +194,8 @@ def tasks(args: argparse.Namespace) -> None:
                     continue
                 listed = made(args.made)[name] if args.made else {}
                 said = {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
-                clips = dict.fromkeys(said_in(task), SILENT) if args.nobody else spoken(args.clips, said) if c.sound else {}
-                sound, about = background(args.noise, name, where[kind(name)], args.below) if args.noise else (None, {})
+                clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
+                sound, about = background(args.noise, name, where[kind(name)], args.below, args.same_language) if args.noise else (None, {})
                 try:
                     if c.trained:
                         row = trained(task, limits, asked, clips, folder, agent, args.pointer, sound)
@@ -194,7 +213,7 @@ def tasks(args: argparse.Namespace) -> None:
                     row["language"] = listed["lang"]
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else NOBODY if args.nobody else TURNS if listed.get("lines") else None
+                suite = OSWORLD if args.osworld else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -225,7 +244,8 @@ def attempt(args: argparse.Namespace) -> bool:
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
     options += ["--made", str(args.made)] if args.made else []
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
-    options += [f"--{name}" for name in ("pointer", "nobody") if getattr(args, name)]
+    options += ["--same-language"] if args.same_language else []
+    options += [f"--{name}" for name in ("pointer", "nobody", "popups") if getattr(args, name)]
     sockets, sessions = [links / f"{os.getpid()}-{n}" for n in range(args.sessions)], []
     try:
         for socket in sockets:
@@ -284,15 +304,19 @@ def main() -> None:
     desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
     desktops.add_argument("--noise", type=Path, metavar="FOLDER", help="background noise from the first to the last second, from the recordings that `noise` has put there")
     desktops.add_argument("--below", type=float, default=15, metavar="DB", help="how much quieter than the user's voice the noise is")
+    desktops.add_argument("--same-language", action="store_true", help="with --noise, people nearby speak the language of the request. Without this, they always speak English")
     desktops.add_argument("--nobody", action="store_true", help="nobody speaks for a minute, so the model should do nothing")
+    desktops.add_argument("--popups", action="store_true", help="the same with 12 things that come up by themselves and that training must never show")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
+    p.add_argument("--nearby", action="store_true", help="what people nearby say in Mandarin instead, for noise --nearby")
     p.set_defaults(run=lines)
 
     p = parts.add_parser("noise", help="download the recordings for --noise")
     p.add_argument("folder", type=Path)
+    p.add_argument("--nearby", type=Path, metavar="CLIPS", help="also put the conversations in Mandarin there that --same-language needs, from what python -m voices.speak made of lines --nearby")
     p.set_defaults(run=noise)
 
     p = parts.add_parser("model", help="load the model and answer the questions that come through a socket file")

@@ -64,17 +64,18 @@ This is the desktop of Ubuntu 22.04 with its dock. The click opens the file mana
 | --- | --- |
 | Files, Settings, Terminal, LibreOffice Calc, Impress and Writer, a text editor, and viewers for documents, pictures, videos and archives | Ubuntu's archive as it was on 2026-12-20 |
 | Chromium 156 | Debian's archive as it was on 2026-12-24. Ubuntu has Chromium only as a snap, which does not run in a container. |
-| Only for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
-| Only for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
+| Only on the desktop for testing: Thunderbird, GIMP and VLC | Ubuntu's archive as it was on 2026-12-20 |
+| Only on the desktop for testing: VSCodium 1.91.1, which is VS Code without Microsoft's additions | its own releases on GitHub |
 
 The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
 
-How a model does with the last four shows what it can do in programs that it has never seen. So record training data on `Ubuntu(for_training=True)`, which does not have them. Even their icons are missing, so most of the others are higher up in the dock.
+Record training data on `Ubuntu(for_training=True)`. It does not have the last four, which we only test with. Even their icons are missing, so most of the others are higher up in the dock.
 
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
+- GIMP sizes itself by the whole machine: one thread for each processor, and half of all memory for pictures. Some filters then take more memory than a desktop may use, and GIMP is killed. So the image sets it to 4 threads and 1 GB.
 - One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands
@@ -187,21 +188,23 @@ Our own applications, with each desktop doing one spoken task after another, on 
 | Desktops at once | 16 | 32 | 64 |
 | --- | --- | --- | --- |
 | Tasks done | 446 of 446 | 446 of 446 | 446 of 446 |
-| Episodes a minute | 115 | 227 | 438 |
-| CPU cores for one desktop | 0.40 | 0.44 | 0.50 |
-| Memory for one desktop, median and most | 300 and 371 MB | 298 and 367 MB | 297 and 366 MB |
+| Episodes a minute | 114 | 217 | 443 |
+| CPU cores for one desktop | 0.37 | 0.46 | 0.42 |
+| Memory for one desktop, median and most | 299 and 366 MB | 298 and 367 MB | 298 and 366 MB |
 
 Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one action and two screenshots a second:
 
 | Desktops at once | 12 | 24 | 48 |
 | --- | --- | --- | --- |
 | Starts that worked | 120 of 120 | 240 of 240 | 240 of 240 |
-| Time to start, median and longest | 2.1 and 2.7 s | 2.4 and 3.3 s | 3.7 and 6.3 s |
-| Time for a screenshot, median and longest | 9 and 20 ms | 10 and 36 ms | 15 and 254 ms |
-| CPU cores for one desktop, left alone and in use | 0.17 and 0.21 | 0.21 and 0.27 | 0.31 and 0.39 |
-| Memory for one desktop, median and most | 575 and 590 MB | 584 and 591 MB | 583 and 599 MB |
+| Time to start, median and longest | 2.3 and 3.0 s | 2.7 and 4.2 s | 5.3 and 8.9 s |
+| Time for a screenshot, median and longest | 6 and 17 ms | 7 and 66 ms | 6 and 77 ms |
+| CPU cores for one desktop, left alone and in use | 0.02 and 0.09 | 0.01 and 0.11 | 0.02 and 0.10 |
+| Memory for one desktop, median and most | 583 and 590 MB | 584 and 593 MB | 583 and 591 MB |
 
-To notice every change, a desktop copies its whole screen up to 100 times a second, 8 MB each time. That takes most of its CPU time, and it is why screenshots take longer when many desktops run.
+Other jobs ran on the machine at the same time.
+
+Up to 100 times a second, a desktop asks the X server whether a program has painted anything, and copies its screen only then. So a desktop on which nothing moves costs almost nothing.
 
 ## Run the tests
 

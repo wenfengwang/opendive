@@ -62,10 +62,34 @@ def learned_units(session: Session, folder: Path) -> Iterator[tuple[str, dict[st
             last["action"], before, actions = k, action, actions + 1
 
 
+def habits(session: Session) -> Iterator[tuple[str, int, bool]]:
+    """Two questions that only the screen should answer, how far the task is, and the right answer.
+
+    If one answer is right nearly always, or much more often at one point than at the others, a model learns that and doesn't look at the screen.
+    """
+    screen, actions, result, shown = None, 0, None, False
+    for k, unit in enumerate(session.units):
+        action = unit.reply.action
+        if unit.screen not in (None, screen):
+            screen, shown = unit.screen, True
+        if unit.result:
+            result = k
+        if unit.learn and action and actions:
+            yield "finish and not act again, by the number of actions in the task", actions, isinstance(action, Status)
+        if unit.learn and result is not None and not shown:
+            yield "go on and not wait, by the units since a result without a new screen", k - result, action is not None
+        if action:
+            actions = 0 if isinstance(action, Status) else actions + 1
+            result, shown = None, False
+
+
 def report(sessions: Iterable[Session], folder: Path) -> str:
-    """The answers in each situation, and every cue that leads to a clearly better guess than always giving the most common one."""
+    """The answers in each situation, every cue that leads to a clearly better guess than always giving the most common one, and the habits."""
     tables: dict[str, dict[str, dict[str, Counter]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(Counter)))
+    shares: dict[str, dict[int, Counter]] = defaultdict(lambda: defaultdict(Counter))
     for session in sessions:
+        for question, number, yes in habits(session):
+            shares[question][number][yes] += 1
         for situation, cues, answer in learned_units(session, folder):
             for cue, value in {"": "", **cues}.items():
                 tables[situation][cue][value][answer] += 1
@@ -80,4 +104,7 @@ def report(sessions: Iterable[Session], folder: Path) -> str:
             if gain >= CLEARLY * units:
                 told = ", ".join(f"{value}: {counts.most_common(1)[0][0]} {max(counts.values()) / counts.total():.0%}" for value, counts in better.items())
                 lines.append(f"  the {cue} alone raises a guess from {right / units:.0%} to {(right + gain) / units:.0%} ({told})")
+    for question, numbers in sorted(shares.items()):
+        if told := ", ".join(f"{number}: {counts[True] / counts.total():.0%}" for number, counts in sorted(numbers.items()) if counts.total() >= ENOUGH):
+            lines.append(f"{question}: {told}")
     return "\n".join(lines)

@@ -2,7 +2,9 @@ import json
 import threading
 import time
 import wave
+from dataclasses import replace
 from itertools import pairwise
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import numpy as np
@@ -12,7 +14,8 @@ from closed_loop.tasks import TASKS, Click, Obs, Task, Type
 from sd_server import eventlog
 
 from desktops.episode import PAUSE_SECONDS, User, lines, nothing, opened, reference, run, said
-from desktops.voice import RATE, Clip, Voice, clip_id, load
+from desktops.voice import RATE, SILENT, Clip, Voice, clip_id, load
+from realtime_cost.popups import POPUPS, popups
 
 TEXT = "The quick brown fox jumps over the lazy dog. " * 8
 STOPPED = Task(
@@ -136,6 +139,18 @@ def test_words_the_end_cut_off_are_not_logged(user):
     assert words(user) == [("1", "Count")]
 
 
+def test_the_request_is_over_although_the_user_still_talks_to_somebody_else(tmp_path):
+    spoken, task, now = clip("Count to three"), TASKS["form_send_en"], time.monotonic()
+    spoken = Clip(spoken.sound, (*spoken.words[:2], spoken.words[2] | {"role": "aside"}))
+    log = eventlog.Recorder(tmp_path / "log.jsonl", episode="1", task="count", agent="test", err=0.001)
+    user = User(task, Page(), SimpleNamespace(say=lambda clip: now), {task.utterance: spoken}, log, threading.Event())
+    assert user.heard(now + 9) == 0
+    user.talk()
+    log.close()
+    assert [user.heard(now + t) for t in (0.05, 0.3, 0.6)] == [0, None, 1]
+    assert [user.words(now + t) for t in (0.05, 0.45, 0.65, 0.85)] == [0, 1, 2, 3]
+
+
 @pytest.mark.container
 @pytest.mark.parametrize("task, agent, limit, done", [(TASKS["form_send_en"], reference, 60, True), (TASKS["form_send_en"], nothing, 3, False), (STOPPED, reference, 60, True), (STOPPED, nothing, 3, False)])
 def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, agent, limit, done):
@@ -147,6 +162,21 @@ def test_the_reference_does_a_task_and_doing_nothing_does_not(tmp_path, task, ag
     assert bool(log.actions()) == done
     assert all(action["requested"]["t"] > log.all("user.word")[len(task.utterance.split()) - 1]["end"] + PAUSE_SECONDS for action in log.actions().values())
     assert not any("cue" in state["value"] for state in log.all("state"))
+
+
+@pytest.mark.container
+@pytest.mark.parametrize("name, button, does", [("popup_tour_en", "next", None), ("popup_helper_zh", "yes", "sent")])
+def test_something_new_comes_up_at_its_second_and_goes_when_a_button_is_pressed(tmp_path, name, button, does):
+    task = popups()[name]
+    press = replace(task, next_actions=lambda obs: [Click((f"os.popup_{button}",))] if obs.state["os"].get("popup", {}).get("open") else [])
+    run(press, reference, tmp_path / "log.jsonl", clips={"": SILENT}, limit=20)
+    log = eventlog.load(tmp_path / "log.jsonl")
+    seen = {json.dumps(state["value"]["os"].get("popup")): state["t"] for state in reversed(log.all("state"))}
+    came = next(popup["at"] for popup in json.loads(POPUPS.read_text()) if name == f"popup_{popup['id']}_{popup['lang']}")
+    id = name.split("_")[1]
+    assert [*reversed(seen)] == [json.dumps(value) for value in (None, {"id": id, "open": True, "pressed": None, "does": None}, {"id": id, "open": False, "pressed": button, "does": does})]
+    assert seen[json.dumps({"id": id, "open": True, "pressed": None, "does": None})] == pytest.approx(came, abs=0.5)
+    assert not log.all("user.word") and not any(state["value"]["os"]["notes"] or state["value"]["os"]["blockers"] for state in log.all("state"))
 
 
 @pytest.mark.container

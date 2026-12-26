@@ -9,6 +9,7 @@ from closed_loop.apps import Ubuntu
 
 EXAMPLES = "evaluation_examples"
 REQUESTS = Path(__file__).parent / "requests.json"
+ONLY_ON_TEST_DESKTOP = {"gimp", "thunderbird", "vlc", "vs_code", "vscode"}
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,11 @@ class Task:
     @property
     def app(self) -> Ubuntu:
         return Ubuntu(folders=((str(self.copies.code / "desktop_env" / "server"), "/osworld"),))
+
+    @property
+    def needs_test_desktop(self) -> bool:
+        """Whether it needs one of the applications that no training desktop has. OSWorld names Thunderbird for `multi_apps-e135df7c`, which does without."""
+        return not ONLY_ON_TEST_DESKTOP.isdisjoint(self.spec["related_apps"]) and not self.spec["id"].startswith("e135df7c")
 
     def cues(self) -> tuple[()]:
         return ()

@@ -3,45 +3,68 @@
 It sees the state of the application, but it acts only when the model could know what to do. The rules are those of
 public_data/sessions.py, except that here nobody makes up how long anything takes:
 - The first action goes out in the unit in which the request ends.
-- The next one goes out in the unit that brings the result and the changed screen, or one unit after the result if nothing has changed.
+- The next one goes out in the unit that brings the result and the changed screen, or one to three units after the result if nothing
+  has changed, or only a little and not what was wanted.
 - As long as the screen moves or something is loading, no action goes out.
 - It uses only what the screen shows. If a button appears only under the pointer, the pointer goes there first.
 - Text that is too long for one unit is typed in several actions.
 
-A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, or one that the
-application ignores. The program finds out the way the model does: nothing changes. After an ignored click it takes another way.
+The user can say more after the request, also while the program is at work. It learns of this no sooner than the model does. A line that
+only adds something does not disturb it. Any other line calls off what it does as soon as a word tells so. From then on no new action goes
+out, and one that is still going on is interrupted, unless what is wanted now needs it too. Once the user has finished, the program goes on
+from what it finds. As long as somebody speaks, it does not say that the task is over. If the next request follows at once, the work on the
+one before begins in the pause between them and goes on while the user speaks.
+
+A reference solution never goes wrong, so a slip can be put into its work: a click that lands beside its target, one that does not even
+reach the application, or one on another element that does no harm. The program finds out the way the model does: nothing changes, or
+not what was wanted. After a click that did not reach the application it takes another way.
 """
 
+import math
 import random
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from itertools import chain
 from typing import Any, Literal
 from urllib.parse import parse_qs
 
 import numpy as np
 from closed_loop import tasks
 from closed_loop.tasks import Obs
-from desktops.episode import Session, said
+from desktops.episode import Session, lines, said
 from PIL import Image
 from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, to_grid
 from sd_server.native.stream import Step
 
+from .made import ADDING, Talk, turning
+
 SCREEN = (1280, 720)
 PAGE = (0, 88, 1280, 720)
-# Nine of ten actions of a trained model left this long after the end of their unit. It ran on one 96 GB GPU and made 151 actions.
-DELAY = (0.36, 0.88)
+# Nine of ten actions of a trained model left this long after the end of their unit. It served six desktops on one 96 GB GPU and made 1,997 actions.
+DELAY = (0.18, 0.44)
 LOOK_SECONDS = 0.3
 CARET_PIXELS = 80
 SPARE = 22
-FINISH, STUCK = Status("finish"), Status("impossible")
+FINISH, STUCK, INTERRUPT = Status("finish"), Status("impossible"), Status("interrupt")
 STIR_SECONDS = (0.3, 3.0)
+# When the user goes on: after an action has had its effect, after a task is over, and after the line before. Where in a unit somebody may stop speaking.
+AMID_SECONDS, BETWEEN_SECONDS, PAUSE_SECONDS, PHASE = (0.0, 1.5), (3.0, 8.0), (0.2, 0.9), (0.1, 0.85)
 # What the pages can do by themselves at a time that their address sets, and where it shows if not everywhere.
 ARRIVALS = {"popat": "shop", "docpop": "docs", "updnote": None, "chatin": None, "newmail": None}
 MISS_PIXELS = (6, 10, 14)
+# How many units after a result that has changed nothing the next action goes out, and how often. It is the same if a step has gone
+# wrong and changed only this share of the screen.
+WAITS, LITTLE = {1: 2, 2: 6, 3: 2}, 0.05
+# The chance that a slip happens at a click where it can, and the largest element that may light up under the pointer.
+SLIP_NOW, LARGEST = 0.7, 0.25
 LAST_WAY = 0.3
 MOST_TRIES = 4
-Slip = Literal["missed", "ignored"]
+# Elements that a wrong click can hit without changing any data: it ticks or selects something, puts the cursor into a field, or opens a small menu.
+HARMLESS = re.compile(r"mail\.(cb_.+|search|selmenu|more|tb_label|m_more)|calendar\.(view_btn|ev_.+|search_btn)|chat\.(composer|search|emoji_btn)|"
+                      r"shop\.(search|sort_btn|qty_btn)|sheet\.(c_.+|col_.+|row_.+|fx|namebox|menu_.+)|settings\.search")
+NEAREST = 6
+Slip = Literal["missed", "ignored", "wrong"]
 Point = tuple[float, float]
 HAN = "\u3400-\u9fff"
 WORD = re.compile(rf"\s*(?:[{HAN}]|[^\W{HAN}]+(?:[^\w\s]+[^\W{HAN}]+)*|[^\w\s])[^\w\s]*")
@@ -97,13 +120,22 @@ def coming(query: str, active: str) -> list[float]:
 
 
 def beside(name: str, rects: Mapping[str, tasks.Box], rng: random.Random) -> tuple[int, int] | None:
-    """A point of the page just outside the element that is not on any other one."""
+    """A point of the page just outside the element with nothing under it that could light up."""
     left, top, right, bottom = rects[name]
-    others = [box for other, box in rects.items() if other != name and not (box[0] <= left and box[1] <= top and box[2] >= right and box[3] >= bottom)]
+    small = [box for box in rects.values() if (box[2] - box[0]) * (box[3] - box[1]) < LARGEST * (PAGE[2] - PAGE[0]) * (PAGE[3] - PAGE[1])]
     x, y = rng.uniform(left, right), rng.uniform(top, bottom)
     points = [point for d in MISS_PIXELS for point in ((x, top - d), (x, bottom + d), (left - d, y), (right + d, y))]
-    free = [point for point in points if tasks.contains(PAGE, point) and not any(tasks.contains(box, point) for box in others)]
-    return tuple(round(value) for value in rng.choice(free)) if free else None
+    blank = [point for point in points if tasks.contains(PAGE, point) and not any(tasks.contains(box, point) for box in small)]
+    return tuple(round(value) for value in rng.choice(blank)) if blank else None
+
+
+def stray(name: str, ways: Sequence[tasks.Action], obs: Obs, rng: random.Random) -> str | None:
+    """Another element not far from this one that does no harm."""
+    wanted = {each for way in ways if isinstance(way, tasks.Click | tasks.MoveTo) for each in way.names}
+    x, y = middle(obs.rects[name])
+    others = [other for other in obs.rects if HARMLESS.fullmatch(other) and other not in wanted and other != name and other not in unseen(obs)]
+    others.sort(key=lambda other: (middle(obs.rects[other])[0] - x) ** 2 + (middle(obs.rects[other])[1] - y) ** 2)
+    return rng.choice(others[:NEAREST]) if others else None
 
 
 def press(keys: str) -> Press:
@@ -118,50 +150,148 @@ class Program:
     Changing between them for no reason would lead back and forth.
     """
 
-    def __init__(self, session: Session, codec: Codec, rng: random.Random, pointer: Point, slip: Slip | None = None, stir: bool = False):
-        self.session, self.codec, self.settings, self.rng, self.pointer, self.slip, self.stir = session, codec, codec.settings, rng, pointer, slip, stir
+    def __init__(self, session: Session, codec: Codec, rng: random.Random, pointer: Point, slips: Sequence[Slip] = (), stir: bool = False):
+        self.session, self.codec, self.settings, self.rng, self.pointer, self.slips, self.stir = session, codec, codec.settings, rng, pointer, [*slips], stir
         self.choice = -1 if rng.random() < LAST_WAY else 0
         self.notes: dict[int, dict[str, Any]] = {}
 
+    def summary(self) -> dict[str, Any]:
+        """What else is to be known about the run."""
+        return {}
+
     def start(self) -> None:
-        self.unit, self.open, self.over, self.waited, self.ignored = -1, False, False, False, False
+        self.unit, self.line, self.part, self.acts, self.asked, self.clear = -1, 0, 0, 0, 0, 0
+        self.open, self.over, self.off, self.speaking, self.failed, self.counted, self.waits = False, False, False, False, False, True, 0
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
         self.tried: list[tasks.Action | str] = []
 
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
         begun = time.monotonic()
+        self.see(screen, result)
+        return self.act(self.answer(), begun, send)
+
+    def see(self, screen: Image.Image | None, result: Result | None) -> None:
         self.unit += 1
         if screen is not None:
             self.screen = np.asarray(screen)
         if result:
             self.open = False
-        reply = Reply() if self.open or self.over else self.next()
+
+    def answer(self) -> Reply:
+        if self.listen() and self.open and not self.still_wanted():
+            return Reply(action=INTERRUPT)
+        return self.next() if self.free() else Reply()
+
+    def free(self) -> bool:
+        return bool(self.line) and not (self.off or self.open or self.over)
+
+    def listen(self) -> bool:
+        """Takes in what the user has said by now. Returns whether this calls off the old task."""
+        user, until, off, calls_off = self.session.user, self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds, self.off, False
+        self.let_go_on()
+        self.speaking = user.heard(until) is None
+        heard = user.complete(until)
+        if heard != self.line:
+            calls_off = bool(self.line) and not off and self.clear < math.inf
+            self.take_in(heard)
+        if self.speaking:
+            self.off = self.off or bool(self.line) and user.words(until) >= self.clear
+        return calls_off or self.off and not off
+
+    def act(self, reply: Reply, begun: float, send: Callable[[Action], bool]) -> Step:
         if reply.action:
             time.sleep(max(0.0, begun + self.rng.uniform(*DELAY) - time.monotonic()))
-            self.ignored = self.notes.get(self.unit, {}).get("slip") == "ignored"
-            send(Hover(reply.action.point) if self.ignored else reply.action)
-            self.open, self.over, self.waited = not isinstance(reply.action, Status), isinstance(reply.action, Status), False
-            if self.over and self.stir:
-                self.hurry()
+            slip = self.notes.get(self.unit, {}).get("slip")
+            send(Hover((to_grid(self.pointer[0], SCREEN[0]), to_grid(self.pointer[1], SCREEN[1]))) if slip == "ignored" else reply.action)
+            self.went(reply.action)
+            self.failed = slip is not None
         return Step(reply, self.codec.show(self.codec.encode_reply(reply)), None)
+
+    def went(self, action: Action) -> None:
+        self.open, self.over = action not in (FINISH, STUCK), action in (FINISH, STUCK)
+        self.waits, self.failed, self.shown = self.rng.choices([*WAITS], [*WAITS.values()])[0], False, self.screen
+        self.counted = isinstance(action, Hover | Status)
+        if self.over:
+            self.let_speak()
+            if self.stir:
+                self.hurry()
+
+    def take_in(self, heard: int) -> None:
+        """The user has said another line."""
+        if self.clear < math.inf:
+            self.left = []
+        self.line, self.acts, self.over, self.off, self.counted, self.before, self.tried = heard, 0, False, False, True, None, []
+        task, clips = self.session.task, self.session.user.clips
+        if not (isinstance(task, Talk) and heard > 1 and task.more[heard - 2].soon):
+            self.part = heard - 1
+        self.clear = math.inf
+        if isinstance(task, Talk) and heard <= len(task.more) and (kind := task.more[heard - 1].kind) not in ADDING:
+            *before, line = (["" if word.get("role") == "aside" else word["text"] for word in clips[each].words] if clips else [] for each in lines(task)[: heard + 1])
+            self.clear = turning(kind, line, chain(*before))
+
+    def still_wanted(self) -> bool:
+        """Whether the action that is going on is also a step of the task as it is wanted now."""
+        task = self.session.task.parts[self.line if self.speaking else self.line - 1]
+        return self.aimed in [aim(way, self.obs) for way in self.steps(task, self.obs)]
+
+    def let_go_on(self) -> None:
+        """Settles when the user says the next line, if that follows the one that is being said now at once."""
+        task, user, unit = self.session.task, self.session.user, self.settings.unit_seconds
+        begun, quiet = user.last()
+        if isinstance(task, Talk) and self.asked < begun <= len(task.more) and task.more[begun - 1].soon:
+            clip = user.clips[lines(task)[begun]]
+            while True:
+                at = quiet + self.rng.uniform(*PAUSE_SECONDS) - clip.words[0]["t"]
+                if PHASE[0] <= (at + clip.asked - self.session.voice.zero) / unit % 1 <= PHASE[1]:
+                    break
+            self.asked = begun
+            self.session.desktop.annotate(next_line=(begun, at))
+
+    def let_speak(self) -> None:
+        """Settles when the user says the next line, if it is time for it. Like the request, it ends neither at the very start nor at the very end of a unit."""
+        task, user, unit = self.session.task, self.session.user, self.settings.unit_seconds
+        if self.asked == self.line or not isinstance(task, Talk) or self.line > len(task.more):
+            return
+        acts = task.more[self.line - 1].acts
+        if self.over or acts is not None and self.acts >= acts:
+            end = user.clips[lines(task)[self.line]].asked if user.clips else 0.0
+            while True:
+                at = time.monotonic() + self.rng.uniform(*(BETWEEN_SECONDS if acts is None else AMID_SECONDS))
+                if PHASE[0] <= (at + end - self.session.voice.zero) / unit % 1 <= PHASE[1]:
+                    break
+            self.asked = self.line
+            self.session.desktop.annotate(next_line=(self.line, at))
 
     def next(self) -> Reply:
         """What the model should write now. Nothing, as long as it can't know the request or the outcome of the last action."""
         if self.left and self.left[0].speech:
             return self.left.pop(0)
-        if self.session.user.quiet() is None:
-            return Reply()
+        obs = self.outcome()
+        return self.choose(obs) if obs else Reply()
+
+    def outcome(self) -> Obs | None:
+        """The state, once the screen shows what the last action has brought."""
         # The state may reach the program a moment later than the screen. If the screen is still the same then, the two belong together.
         time.sleep(LOOK_SECONDS)
-        obs = self.session.user.quiet()
-        if obs is None or obs.state["os"]["loading"] or moved(self.screen, self.session.desktop.screen().pixels):
-            return Reply()
-        if self.before != known(obs) and not self.ignored:
+        self.obs = obs = self.session.desktop.observe()
+        if obs.state["os"]["loading"] or moved(self.screen, self.session.desktop.screen().pixels):
+            return None
+        if self.before != known(obs) and not (self.failed and self.looks_the_same()):
             self.tried = []
-        elif not self.waited:
-            self.waited = True
-            return Reply()
+            if not self.counted and not self.left:
+                self.acts, self.counted = self.acts + 1, True
+            self.let_speak()
+        elif self.waits:
+            self.waits -= 1
+            return None
+        return obs
+
+    def looks_the_same(self) -> bool:
+        """Whether the screen has changed at most a little since the last action went out."""
+        return (self.screen != self.shown).any(axis=2).mean() < LITTLE
+
+    def choose(self, obs: Obs) -> Reply:
         if not self.left:
             self.left = self.plan(obs)
         if not self.left:
@@ -171,10 +301,15 @@ class Program:
         return reply
 
     def plan(self, obs: Obs) -> list[Reply]:
-        task = self.session.task
-        if said(obs) == len(task.cues()) and task.done(obs):
-            return [Reply(action=FINISH)]
-        ways = self.best(task.next_actions(obs), obs)
+        whole, more = self.session.task, False
+        task = whole
+        if isinstance(whole, Talk):
+            while self.part < self.line - 1 and whole.parts[self.part].done(obs):
+                self.part += 1
+            task, more = whole.parts[self.part], any(line.soon for line in whole.more[self.line - 1 : self.line])
+        if task.done(obs) and (task is not whole or said(obs) == len(whole.cues())):
+            return [] if self.speaking or more else [Reply(action=FINISH)]
+        ways = self.best(self.steps(task, obs), obs)
         if not ways:
             return []
         if self.tried:
@@ -182,7 +317,8 @@ class Program:
         wanted = ways[self.choice]
         if aim(wanted, obs) in self.tried or len(self.tried) == MOST_TRIES:
             return [Reply(action=STUCK)]
-        self.tried.append(aim(wanted, obs))
+        self.aimed = aim(wanted, obs)
+        self.tried.append(self.aimed)
         if isinstance(wanted, tasks.Say):
             *pieces, last = spoken(wanted.text)
             return [*(Reply(speech=piece) for piece in pieces), Reply(action=FINISH, speech=last, speech_ends=True)]
@@ -202,16 +338,27 @@ class Program:
                 name, click = around(name, obs), False
             at = middle(obs.rects[name])
             note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]}
-            if click and self.slip == "missed" and (miss := beside(name, obs.rects, self.rng)):
-                self.slip, self.tried, at = None, [], miss
-                note["slip"] = "missed"
-            elif click and self.slip == "ignored" and len({aim(way, obs) for way in ways if isinstance(way, tasks.Click)}) > 1:
-                self.slip = None
-                note["slip"] = "ignored"
-            self.notes[self.unit], self.pointer = note, at
+            slips = self.slips if click and not self.failed and self.rng.random() < SLIP_NOW else []
+            for slip in self.rng.sample(slips, len(slips)):
+                if slip == "missed" and (miss := beside(name, obs.rects, self.rng)):
+                    self.tried, at = [], miss
+                elif slip == "wrong" and (other := stray(name, ways, obs, self.rng)):
+                    self.tried, at, wanted = [], middle(obs.rects[other]), tasks.Click((other,))
+                    note["hit"] = other
+                elif slip != "ignored" or len({aim(way, obs) for way in ways if isinstance(way, tasks.Click)}) < 2:
+                    continue
+                self.slips.remove(slip)
+                note |= {"slip": slip, "learn": False}
+                break
+            self.notes[self.unit] = note
+            if "ignored" not in note.values():
+                self.pointer = at
             point = to_grid(at[0], SCREEN[0]), to_grid(at[1], SCREEN[1])
             return [Reply(action=Click(point, count=wanted.count) if click else Hover(point))]
         raise ValueError(f"no way to write {wanted}")
+
+    def steps(self, task: tasks.Task, obs: Obs) -> list[tasks.Action]:
+        return task.next_actions(obs)
 
     def best(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """The ways that are equally good. Best is what the screen shows and what has not been tried in vain, and worst a shortcut that nobody can know."""

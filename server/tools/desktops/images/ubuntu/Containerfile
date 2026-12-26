@@ -75,7 +75,7 @@ RUN xdg-user-dirs-update \
  && ln -s google-chrome ~/.config/chromium && ln -s ~/.config/google-chrome ~/snap/chromium/common/chromium
 ENTRYPOINT ["tini", "-s", "--"]
 
-# The desktop for testing also has the programs that a model never meets in training.
+# The desktop for testing also has the programs that we record no training sessions in.
 FROM training AS testing
 USER root
 RUN set -eu; \
@@ -87,6 +87,7 @@ RUN set -eu; \
     rm /tmp/codium.deb; \
     ln -s codium /usr/bin/code; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+COPY gimprc /etc/gimp/2.0/
 
 USER user
 ENV ELECTRON_DISABLE_SANDBOX=1

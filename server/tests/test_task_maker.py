@@ -321,6 +321,13 @@ def test_every_task_can_be_in_one_application(world):
     assert all(r["start"]["apps"].split(",") == [*APPS] for r in rows)
 
 
+def test_a_task_shows_every_next_step_that_is_equally_good_if_asked_to(world, monkeypatch):
+    ways = [Key(("enter",)), Click(("shop.search_btn",))]
+    monkeypatch.setattr("task_maker.tasks.step", lambda *_: ways)
+    row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {}}
+    assert [build(row, world.folder.parent, every).next_actions(store(world, ["search_btn"])) for every in (False, True)] == [ways[:1], ways]
+
+
 def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):
     row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {"app": "mail"}, "request": "x"}
     query = build(row, world.folder.parent).app.query

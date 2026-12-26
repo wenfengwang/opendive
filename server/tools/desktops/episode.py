@@ -47,6 +47,8 @@ class User:
         self.task, self.desktop, self.voice, self.clips, self.log, self.over = task, desktop, voice, clips, log, over
         self._lock = threading.Lock()
         self._speaking = True
+        self._times: list[tuple[float, float]] = []
+        self._ends: list[float] = []
         self.quiet_since = 0.0
 
     def talk(self) -> None:
@@ -64,6 +66,23 @@ class User:
             obs = self.desktop.observe()
             return None if self._speaking or due(self.task, obs) else obs
 
+    def heard(self, until: float) -> int | None:
+        """How many lines somebody has heard to the end who knows the sound up to this monotonic time, or None in the middle of one."""
+        ends = [end for begin, end in [*self._times] if begin + WORD_ERR_SECONDS <= until]
+        return None if ends and ends[-1] > until else len(ends)
+
+    def complete(self, until: float) -> int:
+        """How many lines the same person has heard to the end, also in the middle of the next one."""
+        return sum(end <= until for _, end in [*self._times])
+
+    def last(self) -> tuple[int, float]:
+        """How many lines have begun, and when the last word of the last one is over."""
+        return len(self._times), self._ends[-1] if self._ends else 0.0
+
+    def words(self, until: float) -> int:
+        """How many words of the last line the same person has heard to the end."""
+        return sum(end + WORD_ERR_SECONDS <= until for end in self._ends)
+
     def _begins(self) -> bool:
         with self._lock:
             self._speaking = due(self.task, self.desktop.observe())
@@ -74,6 +93,8 @@ class User:
             return
         clip = SILENT if self.clips is None else self.clips[line]
         start = self.voice.say(clip)
+        self._ends = [start + word["end"] for word in clip.words]
+        self._times.append((start + (clip.words[0]["t"] if clip.words else 0.0), start + clip.asked))
         if number == 0:
             self.desktop.start_clock(start + clip.end)
         for word in clip.words:
