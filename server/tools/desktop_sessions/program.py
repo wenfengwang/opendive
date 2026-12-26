@@ -24,7 +24,7 @@ from closed_loop import tasks
 from closed_loop.tasks import Obs
 from desktops.episode import Session, said
 from PIL import Image
-from sd_server.native.format import MODIFIERS, Action, Click, Codec, Hover, Press, Reply, Result, Scroll, Status, to_grid
+from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, to_grid
 from sd_server.native.stream import Step
 
 SCREEN = (1280, 720)
@@ -33,7 +33,6 @@ PAGE = (0, 88, 1280, 720)
 DELAY = (0.36, 0.88)
 LOOK_SECONDS = 0.3
 CARET_PIXELS = 80
-SCROLL_TICKS = 3
 SPARE = 22
 FINISH, STUCK = Status("finish"), Status("impossible")
 STIR_SECONDS = (0.3, 3.0)
@@ -192,7 +191,11 @@ class Program:
         if isinstance(wanted, tasks.Key):
             return [Reply(action=press(wanted.keys[0]))]
         if isinstance(wanted, tasks.Scroll):
-            return [Reply(action=Scroll("y", -wanted.sign * SCROLL_TICKS))]
+            return [Reply(action=Scroll("y", -wanted.sign * max(1, round(wanted.pixels / SCROLL_PIXELS_PER_TICK))))]
+        if isinstance(wanted, tasks.Drag):
+            start, end = (middle(next(obs.rects[name] for name in names if name in obs.rects)) for names in (wanted.names, wanted.to))
+            self.pointer = end
+            return [Reply(action=Drag(*((to_grid(x, SCREEN[0]), to_grid(y, SCREEN[1])) for x, y in (start, end))))]
         if isinstance(wanted, tasks.Click | tasks.MoveTo):
             name, click = aim(wanted, obs), isinstance(wanted, tasks.Click)
             if name in unseen(obs):
