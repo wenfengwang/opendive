@@ -105,6 +105,28 @@ def test_a_request_can_be_about_what_has_just_come_up(made):
             assert row["changes"][0]["op"] == f"{what['app']}_open" and row["request"].endswith("?") and "{" not in row["request"]
 
 
+def test_the_screens_tell_which_message_a_request_is_about_and_where_it_is(world, made):  # noqa: F811
+    folder, phrases = made[2] / world.folder.name, {app: ["{person}?", "That one?", "That notification?"] for app in ("chat", "mail")}
+    settings, chat = (json.loads((folder / f"{name}.json").read_text(encoding="utf-8")) for name in ("settings", "chat"))
+    channels = {each["id"] for each in chat["convs"] if each["kind"] == "channel"}
+    windows = {pop["id"]: {"requests": []} for pop in made[1]}
+    seen = Counter()
+    for seed in range(600):
+        quiet = seed % 2 == 0
+        settings["values"] |= {"dnd": quiet, "notif": {app: {"allow": True} for app in ("chat", "mail")}}
+        (folder / "settings.json").write_text(json.dumps(settings))
+        plan = alone.draw(folder, start := {"app": "shop"}, random.Random(seed))
+        if not (row := alone.ask_about({"id": "a", "start": start}, folder, plan, windows, phrases, random.Random(seed))):
+            continue
+        app, named, where = row["about"]["app"], not row["request"].startswith("That"), [*row["changes"][0]["args"].values()][0]
+        seen[quiet, app, row["request"] if not named else "named"] += 1
+        assert app == "mail" or where != "ch_general" and not (quiet and (where in channels or not named))
+        assert not quiet or row["request"] != "That notification?"
+        [at] = [at for name, thing, at, _ in plan if name == ("chatin" if app == "chat" else "newmail") and where in (thing, *(m["conv"] for m in chat["incoming"] if m["id"] == thing)) and at < row["alone"]["asks"] < at + 5]
+        assert named or not [each for each in plan if at - 8 < each[2] < row["alone"]["asks"] + 8 and each[2] != at]
+    assert {*seen} == {(quiet, app, said) for quiet in (False, True) for app in ("chat", "mail") for said in ("named", "That one?", "That notification?") if not quiet or said == "named" or (app, said) == ("mail", "That one?")}
+
+
 def test_a_request_about_a_window_is_done_once_its_button_is_pressed():
     obs = lambda how, *rects: Obs({"os": {"pops": {"w": how}, "notes": []}}, {name: (0, 0, 9, 9) for name in rects}, vt=0, t=0)
     task = Task("a", "a", "en", "single", "Go", WebApp("world/os.html", ""), lambda obs: True, lambda obs: [])

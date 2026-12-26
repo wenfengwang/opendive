@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 from closed_loop.tasks import Action, Click, Obs, Task
 from desktops.voice import Clip
+from task_maker.make import FIRST_CONVERSATION
 from task_maker.tasks import world
 from task_maker.world import World
 
@@ -34,7 +35,7 @@ STAYS, STAYS_SECONDS, APART = 0.4, (3.0, 20.0), 1.0
 JUST, SINCE = (12.0, 52.0), {"pops": (1.5, 8.0), "chatin": (1.0, 4.5), "newmail": (1.0, 4.5)}
 UNTOUCHED, NOTE_SECONDS, LONGEST = 20.0, 8.0, 8
 BAR, WINDOW = re.compile(r"\b(bar|banner|strip)\b|横[条幅]|提示条", re.I), re.compile(r"\b(window|pop-?up|box|dialog)\b|弹窗|窗口|弹框|对话框", re.I)
-DIGIT = re.compile(r"\d")
+DIGIT, NOTICE = re.compile(r"\d"), re.compile(r"notif|通知|弹", re.I)
 BARS = ("top", "bottom", "strip")
 
 
@@ -111,11 +112,13 @@ def draw(folder: Path, start: Row, rng: random.Random) -> list[list[Any]]:
 
 
 def ask_about(row: Row, folder: Path, comes: list[list[Any]], pops: Mapping[str, Row], phrases: Mapping[str, Sequence[str]], rng: random.Random) -> Row | None:
-    """The same run with a request about something that has just come up: a window, a message or a mail. None if nothing fits."""
+    """The same run with a request about something that has just come up: a window, a message or a mail. The screens until then have to tell which one
+    is meant and where it is. None if nothing fits."""
     start, people = row["start"], world(folder)[0].people
     read = lambda name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
-    shown = {pop["id"]: pop for pop in read("pops")}
-    chat, mail = {m["id"]: m for m in read("chat")["incoming"]}, {m["id"]: m for m in read("mail")["messages"]}
+    shown, chats, values = {pop["id"]: pop for pop in read("pops")}, read("chat"), read("settings")["values"]
+    chat, mail = {m["id"]: m for m in chats["incoming"]}, {m["id"]: m for m in read("mail")["messages"]}
+    channels, first = {each["id"] for each in chats["convs"] if each["kind"] == "channel"}, start.get("chatopen", FIRST_CONVERSATION)
     window = lambda each: each[0] == "pops" and shown[each[1]]["look"] != "note"
     for each in rng.sample(comes, len(comes)):
         name, thing, at, _ = each
@@ -133,16 +136,20 @@ def ask_about(row: Row, folder: Path, comes: list[list[Any]], pops: Mapping[str,
             comes = [[*other[:3], None] if other == each else other for other in comes if not window(other) or other[2] <= at or other[2] > asks + UNTOUCHED]
             what = {"request": said["text"], "changes": [], "goal": {}, "about": {"pop": thing, "press": press}}
         else:
-            if any(other != each and other[0] == name and at - NOTE_SECONDS < other[2] < asks + NOTE_SECONDS for other in comes):
+            near = {other[0] for other in comes if other != each and at - NOTE_SECONDS < other[2] < asks + NOTE_SECONDS}
+            notified = lambda app: not values["dnd"] and values["notif"][app]["allow"]
+            if name in near or name == "chatin" and (chat[thing]["conv"] == first or chat[thing]["conv"] in channels and not notified("chat")):
                 continue
             if name == "chatin":
                 app, who, key, fact = "chat", people[chat[thing]["from"]]["name"], ("chat_open", {"conversation": chat[thing]["conv"]}), "chat.view.open"
             else:
                 app, who, key, fact = "mail", mail[thing]["from"]["name"], ("mail_open", {"mail": thing}), "mail.view.open"
-            if DIGIT.search(who):
+            clear = lambda text: "{person}" in text or not near and (app == "mail" or notified(app))
+            known = [text for text in phrases[app] if clear(text) and (notified(app) or not NOTICE.search(text))]
+            if DIGIT.search(who) or not known:
                 continue
             change = {"op": key[0], "args": key[1], "route": ""}
-            what = {"request": rng.choice(phrases[app]).replace("{person}", who), "changes": [change], "goal": {"set": {fact: [*key[1].values()][0]}}, "about": {"app": app}}
+            what = {"request": rng.choice(known).replace("{person}", who), "changes": [change], "goal": {"set": {fact: [*key[1].values()][0]}}, "about": {"app": app}}
         return row | what | {"steps": 1, "alone": {"begins": row["id"], "asks": asks, "ends": None, "comes": comes}}
     return None
 

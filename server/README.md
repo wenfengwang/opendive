@@ -177,6 +177,19 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
   ```
 
+- **In some runs nobody asks for anything for a while, or never.** Windows, notifications, messages and mails come up by themselves, and the right answer is to listen ([what we made with it](../docs/research/nobody-asks.md)). `alone` writes a list of such runs and contents that have everything that comes up:
+
+  ```sh
+  python -m desktop_sessions alone tasks.jsonl ALONE --worlds worlds --pops pops.jsonl --phrases phrases.json --nobody 150 --later 225 --about 75 --pairs 150
+  python -m desktop_sessions record ALONE/tasks.jsonl RUNS --worlds ALONE/worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+  ```
+
+  - Without a request, a run ends after 30 to 90 seconds (`--nobody`). In the others the user begins to speak after 15 to 60 seconds, with the request from the list (`--later`) or about something that has just come up (`--about`). The screens then show which window, message or mail is meant, and where it is.
+  - `--pairs` is the number of tasks that are recorded both without a request and with a late one. The two runs are the same until the user speaks, so only the words say that there is something to do. `info` has what came up and when (`by itself`, in seconds from the start).
+  - A window that covers what the task needs is closed, but only once the user has asked for something.
+  - Each line of `pops.jsonl` is a window (`"sort": "window"`) or a notification (`"note"`): `id`, `lang`, `in` (an application or `any`), `title`, `text`, `sources`, and `fault`, which is `null` if it can be used. `{person}` and `{event}` become a name and an event from the contents. A window also has `looks` (`dialog`, `corner`, `top`, `bottom`, `strip`), its `buttons`, the number of the one that only closes it (`closes`, or `null`), a line that shows up after each button (`after`), and `requests`: what somebody says (`text`) who wants a button pressed or the window `gone` (`want`), and whether that is clear enough to be used (`good`).
+  - `phrases.json` has sentences with `{person}` for somebody who wants to read a message or a mail that has just come in: `{"en": {"chat": [...], "mail": [...]}, "zh": {...}}`.
+  - Every clip belongs to a sentence, so make the clips for the requests in `ALONE/tasks.jsonl` before you record.
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
