@@ -1,6 +1,7 @@
 import json
 import random
 import shutil
+from datetime import timedelta
 from functools import reduce
 
 import pytest
@@ -215,6 +216,8 @@ def test_a_slip_changes_one_detail(world):
                 assert merged(world, [c]) != merged(world, [{"op": name, "args": other}]), (name, args, other)
                 assert sum(other[k] != args[k] for k in args) == 1 or name == "event_new" or args.get("value", "").startswith("="), (name, args, other)
     assert count > 50
+    whole = turns.slips(world, change(world, "event_new", {"title": "Tax return", "date": (world.today + timedelta(days=5)).isoformat(), "start": "", "end": ""}), random.Random(1))
+    assert len(whole) > 2 and all(x["start"] == x["end"] == "" for x in whole)
 
 
 def test_the_combinations_of_our_own_tests_are_kept_out(world):

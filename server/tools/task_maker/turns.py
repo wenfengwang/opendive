@@ -62,7 +62,7 @@ def slips(w: World, c: Row, rng: random.Random) -> list[Row]:
     if c["op"] == "event_new":
         day = date.fromisoformat(a["date"])
         out = [a | {"date": (day + timedelta(days=n)).isoformat()} for n in (-2, -1, 1, 2, 3, 7) if day + timedelta(days=n) > w.today]
-        for later in (-120, -60, -30, 30, 60, 90, 120):
+        for later in (-120, -60, -30, 30, 60, 90, 120) if a["start"] else ():
             start, end = (cal.minutes(a[k]) + later for k in ("start", "end"))
             if 7 * 60 <= start and end <= 22 * 60 and (day > w.today or start > 60 * w.now.hour + 90):
                 out.append(a | {k: f"{m // 60:02d}:{m % 60:02d}" for k, m in (("start", start), ("end", end))})
@@ -204,7 +204,7 @@ def parts(row: Row, line: Row) -> tuple[list[Row], list[Row]]:
 def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list[str]) -> str:
     rng, kind = random.Random(f"{row['id']} {line['kind']} {seed}"), line["kind"]
     gone, come = parts(row, line)
-    known_numbers = [row["request"], far(w, row, line), *(note(w, c, True) for c in [*gone, *come]), str(len(row["changes"])), *(spoken.time(c["args"][k][:3] + "00", w.lang) for c in [*gone, *come] for k in ("start", "end") if k in c["args"])]
+    known_numbers = [row["request"], far(w, row, line), *(note(w, c, True) for c in [*gone, *come]), str(len(row["changes"])), *(spoken.time(c["args"][k][:3] + "00", w.lang) for c in [*gone, *come] for k in ("start", "end") if c["args"].get(k))]
     say, w = SAY[w.lang], copy(w)
     w.brief, w.called = rng, {}
     notes = lambda changes: w.say("; ", "；").join(note(w, c) for c in changes)

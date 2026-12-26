@@ -520,11 +520,11 @@ class EventNew(Operation):
         new, pop = c["editor"], c["pop"]
         if new is not None and new["id"] is None:
             r = cal.edit_fields(o, title=title, day=date, start=start or None, end=end or None)
-            if not start and not c.get("menu") and not new["allDay"] and new["title"] == title:
-                return [Click(("calendar.ed_allday",))]
+            if not start and not new["allDay"] and new["title"] == title:
+                return [Key(("escape",)) if c.get("menu") else Click(("calendar.ed_allday",))]
             # The list of times is so low that a usual scroll can jump over the one that is wanted.
             there = [cal.minutes(x.split("_")[-1]) for x in o.rects if x.startswith("calendar.st_")]
-            far = bool(there) and min(abs(cal.minutes(start) - t) for t in there) > 180
+            far = bool(there and start) and min(abs(cal.minutes(start) - t) for t in there) > 180
             return [Scroll(a.sign, 300 if far else 100) if isinstance(a, Scroll) else a for a in r] if r is not None else [Click(("calendar.ed_save",))]
         if new is not None:
             return [Click(("calendar.ed_close",))]

@@ -362,6 +362,14 @@ def test_an_event_is_found_from_every_view(world):
     assert OPERATIONS["event_open"].step(world, page(hidden=[home], view="week"), "", event=event) == [Click((f"calendar.cal_{home}",))]
 
 
+def test_an_event_for_the_whole_day_is_made_while_the_list_of_times_is_open(world):
+    event = {"title": "Tax return", "date": "2026-12-18", "start": "", "end": ""}
+    editor = {"id": None, "title": "Tax return", "date": "2026-12-18", "allDay": False, "start": "09:00", "end": "10:00", "typed": "", "guests": [], "ac": []}
+    page = lambda **change: Obs({"os": {"active": "calendar", "focus": None, "field": None}, "calendar": {"pop": None, "menu": "st_menu", "editor": editor | change}}, {f"calendar.st_{h:02d}:00": [0, 0, 9, 9] for h in range(8, 12)})
+    step = lambda o: OPERATIONS["event_new"].step(world, o, "button", **event)
+    assert step(page()) == [Key(("escape",))] and step(page(title="Tax")) and step(page(allDay=True)) == [Click(("calendar.ed_save",))]
+
+
 def test_filters_nobody_asked_for_are_taken_off(world):
     kind = next(iter(world.kinds))
     seen = [f"f_{x}" for x in ("rating4", "free", "brand_A", "brand_B")]
