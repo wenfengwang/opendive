@@ -3,7 +3,9 @@ import os
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import replace
+from itertools import groupby
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +15,7 @@ import pytest
 from sd_server.native import train
 from sd_server.native.format import IGNORE, Codec, History, Settings
 from sd_server.native.session_file import read, replay
-from sd_server.native.train import GROUPS, Example, Updates, batch, begin, groups, load, options, plan, rate, share, split, write_session
+from sd_server.native.train import GROUPS, Example, Updates, batch, begin, groups, load, objective, options, plan, rate, share, split, write_session
 from test_native_format import ByteTokenizer
 
 ROOT = Path(__file__).parents[2]
@@ -110,8 +112,8 @@ def test_a_batch_has_equal_views_once_and_learns_from_the_position_before():
     wide, tall = np.full((2, 3, 14, 14, 3), 7, np.uint8), np.full((4, 2, 14, 14, 3), 9, np.uint8)
     sound = np.zeros((2, 80, 104), np.float32)
     made = batch([
-        Example(3, [5, 6, 7, 8], [IGNORE, IGNORE, 7, 8], [0, 0, 1, 2], [wide, tall], sound),
-        Example(1, [5, 6], [IGNORE, 6], [0, 5], [wide.copy()], sound[:1]),
+        Example(3, [5, 6, 7, 8], [IGNORE, IGNORE, 7, 8], [1, 1, 1, -0.5], [0, 0, 1, 2], [wide, tall], sound),
+        Example(1, [5, 6], [IGNORE, 6], [1, 2], [0, 5], [wide.copy()], sound[:1]),
     ])
     assert made["sessions"] == [3, 1]
     assert made["ids"].tolist() == [[5, 6, 7, 8], [5, 6, 0, 0]]
@@ -121,7 +123,56 @@ def test_a_batch_has_equal_views_once_and_learns_from_the_position_before():
     assert made["mel"].shape == (3, 80, 104) and made["seconds"] == [2, 1]
     learned = zip(made["rows"], made["columns"], made["targets"], made["groups"], strict=True)
     assert [tuple(map(int, token)) for token in learned] == [(0, 1, 7, 1), (0, 2, 8, 2), (1, 0, 6, 5)]
-    assert batch([Example(0, [5], [IGNORE], [0], [wide], sound)])["rows"].tolist() == []
+    assert made["weights"].dtype == np.float32 and made["weights"].tolist() == [1, -0.5, 2]
+    assert batch([Example(0, [5], [IGNORE], [1], [0], [wide], sound)])["rows"].tolist() == []
+
+
+def test_every_token_has_the_weight_of_its_unit_and_unwanted_ones_are_counted_apart(monkeypatch):
+    codec, session = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), next(read(EXAMPLES / "train.jsonl"))
+    monkeypatch.setattr(train, "outline", lambda picture, **_: (((picture, 0, 0),), ()))
+    monkeypatch.setattr(train, "cut", lambda picture, **_: ((np.zeros((1, 1, 14, 14, 3), np.uint8),), ()))
+    monkeypatch.setattr(train, "spectrogram", lambda sound, processor: sound[:, :80, None].repeat(104, 2))
+
+    def learned(weights):
+        units = tuple(replace(unit, learn=weight) for unit, weight in zip(session.units, weights, strict=True))
+        part, = Updates([replace(session, units=units)], EXAMPLES, [np.arange(1)], 5000, codec, SimpleNamespace(image_processor=None), write_session)[0]
+        return [(weight, GROUPS[group], codec.text((token,))) for weight, group, token in zip(part["weights"].tolist(), part["groups"], part["targets"].tolist(), strict=True)]
+
+    def lengths(weights):
+        return [(weight, sum(1 for _ in some)) for weight, some in groupby(weight for weight, *_ in learned(weights))]
+
+    plain = learned([True] * 6)
+    assert {weight for weight, *_ in plain} == {1} and "unwanted" not in {group for _, group, _ in plain}
+    first, click, typed, enter, wait, done = (length for _, length in lengths([1, 2, 3, 4, 5, 6]))
+    assert lengths([0.5, -0.25, False, 2, 0, True]) == [(0.5, first), (-0.25, click), (2, enter), (1, done)]
+    mixed = learned([0.5, -0.25, True, 2, 1, True])
+    assert [text for *_, text in mixed] == [text for *_, text in plain]
+    assert Counter(group == "unwanted" for _, group, _ in mixed)[True] == click and all((weight < 0) == (group == "unwanted") for weight, group, _ in mixed)
+
+
+def test_weights_of_one_change_nothing_and_others_are_divided_by_the_number_of_tokens():
+    torch = pytest.importorskip("torch")
+    scores = torch.randn(5000, 11, generator=torch.Generator().manual_seed(0), requires_grad=True)
+    loss = torch.nn.functional.cross_entropy(scores, torch.arange(5000) % 11, reduction="none")
+    tokens, ones = torch.tensor(7001), torch.from_numpy(np.ones(5000, np.float32))
+    before, after = loss.sum() / tokens, objective(loss, ones, tokens)
+    assert torch.equal(before, after)
+    assert torch.equal(*(torch.autograd.grad(value, scores, retain_graph=True)[0] for value in (before, after)))
+    weights = torch.linspace(-1, 2, 5000)
+    assert objective(loss, weights, tokens).item() == pytest.approx(sum(w * l for w, l in zip(weights.tolist(), loss.tolist())) / 7001, abs=1e-6)
+
+
+def test_opposite_weights_give_the_difference_of_two_gradients():
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(0)
+    layer, inputs = torch.nn.Linear(7, 11), torch.randn(2, 7)
+
+    def gradient(*weights):
+        loss = torch.nn.functional.cross_entropy(layer(inputs), torch.tensor([3, 5]), reduction="none")
+        return torch.autograd.grad(objective(loss, torch.tensor(weights), torch.tensor(2)), layer.weight)[0]
+
+    assert torch.allclose(gradient(1.0, -1.0), gradient(1.0, 0.0) - gradient(0.0, 1.0))
+    assert gradient(1.0, -1.0).abs().max() > 0.01
 
 
 def test_a_run_goes_on_only_with_the_same_settings(tmp_path):

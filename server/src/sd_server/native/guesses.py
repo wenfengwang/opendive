@@ -49,7 +49,7 @@ def learned_units(session: Session, folder: Path) -> Iterator[tuple[str, dict[st
         screen = unit.screen or screen
         if unit.result:
             last["result"] = k
-        if unit.learn:
+        if unit.learn > 0:
             yield (
                 "before the first action" if not before else "later, with a new screen" if new else "later, without a new screen",
                 {"last action": _kind(before) if before else "none", "number of actions": _bin(actions), "loudness": _loudness(sound), "size of the screen": _size(folder / screen), "time since the start": _bin(k)}
@@ -74,9 +74,9 @@ def habits(session: Session) -> Iterator[tuple[str, int, bool]]:
             screen, shown = unit.screen, True
         if unit.result:
             result = k
-        if unit.learn and action and actions:
+        if unit.learn > 0 and action and actions:
             yield "finish and not act again, by the number of actions in the task", actions, isinstance(action, Status)
-        if unit.learn and result is not None and not shown:
+        if unit.learn > 0 and result is not None and not shown:
             yield "go on and not wait, by the units since a result without a new screen", k - result, action is not None
         if action:
             actions = 0 if isinstance(action, Status) else actions + 1
