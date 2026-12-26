@@ -53,14 +53,17 @@ def at_once(monkeypatch):
 class Page:
     """An application that shows a number. `steps` says for each number what can be done next, and `react` what an action does.
 
-    `heard` has for each unit how many lines have been heard by then, and `words` how many words of the last one. The last of them stays."""
+    `heard` has for each unit how many lines have been heard by then, and `words` how many words of the last one. The last of them stays.
+    `whole` has the number of whole lines for the units in which the user speaks, if that is not the last one in `heard`."""
 
-    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), heard=(1,), words=(0,), query=""):
+    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), heard=(1,), words=(0,), whole=(), query=""):
         self.steps, self.react, self.rects, self.unseen = steps, react, rects, unseen
         self.number, self.loading, self.unit, self.clock, self.blockers, self.notes, self.busy = 0, 0, 0, None, [], {}, ()
         app = WebApp("world/os.html", query)
         self.task = Task("a", "a", "en", "single", "Go", app, lambda obs: obs.state["app"] == last, lambda obs: self.steps[obs.state["app"]])
-        self.user = SimpleNamespace(heard=lambda until: heard[min(self.unit, len(heard) - 1)], words=lambda until: words[min(self.unit, len(words) - 1)], clips=None)
+        now = lambda values: values[min(self.unit, len(values) - 1)]
+        complete = lambda until: now(whole) if whole else max(number or 0 for number in heard[: self.unit + 1])
+        self.user = SimpleNamespace(heard=lambda until: now(heard), words=lambda until: now(words), complete=complete, last=lambda: (0, 0.0), clips=None)
         self.voice, self.desktop = SimpleNamespace(zero=0), self
 
     def observe(self):
@@ -295,6 +298,18 @@ def test_the_old_task_goes_on_while_the_user_adds_something_and_is_not_over_befo
     assert page.do(model(page, codec), 7) == [ONE, ONE, WAIT, WAIT, THREE, FINISH, WAIT]
 
 
+def test_the_work_on_a_request_goes_on_while_the_next_one_follows_and_nothing_is_over_in_between(codec):
+    at_once = Line("ask", "And three.", None, soon=True)
+    page = Page([[click("app.one")], [click("app.one")], []], go_on, last=2, heard=(None,) * 6 + (2,), whole=(0, 1, 1, 1, 1, 1, 2)).then(at_once, 3, [click("app.three")])
+    assert page.do(model(page, codec), 9) == [WAIT, ONE, ONE, WAIT, WAIT, WAIT, THREE, FINISH, WAIT]
+    # Between the two requests nobody speaks for a moment.
+    page = Page([[click("app.one")], []], go_on, last=1, heard=(1, 1, None, 2)).then(at_once, 2, [click("app.three")])
+    assert page.do(model(page, codec), 5) == [ONE, WAIT, WAIT, THREE, FINISH]
+    # The first task takes longer than the second request.
+    page = Page([[click("app.one")]] * 3 + [[]], go_on, last=3, heard=(None, 2), whole=(1, 2)).then(at_once, 4, [click("app.three")])
+    assert page.do(model(page, codec), 6) == [ONE, ONE, ONE, THREE, FINISH, WAIT]
+
+
 @pytest.mark.parametrize("kind, before, line, clear", [
     ("correct", "Set the volume to twenty percent", "Uh wait make it ten", 2),
     ("correct", "Set the volume to twenty percent", "Make it ten percent", 2),
@@ -371,6 +386,19 @@ def test_the_user_goes_on_after_so_many_actions_or_when_the_task_is_over(codec, 
     assert made.due(1, page.observe())
 
 
+def test_the_next_request_can_follow_after_less_than_a_second(codec):
+    page = Page([[click("app.one")], []], go_on, last=1, heard=(0,)).then(Line("ask", "Two.", None, soon=True), 2, [click("app.two")])
+    page.user.clips = {"Go": SILENT, "Two.": Clip(np.zeros(0), ({"t": 0.25, "end": 0.75, "text": "Two"},))}
+    page.user.last, begins = lambda: (1, 3.5), set()
+    for seed in range(40):
+        ran = Program(page, codec, random.Random(seed), (0, 0))
+        page.do(ran, 2)
+        number, begins_at = page.notes["next_line"]
+        begins.add(begins_at + 0.25)
+        assert number == 1 and program.PHASE[0] <= (begins_at + 0.75) % 1 <= program.PHASE[1]
+    assert len(begins) == 40 and 3.7 <= min(begins) < max(begins) <= 4.4
+
+
 def test_a_line_has_been_heard_once_its_last_word_is_over():
     clip = Clip(np.zeros(RATE // 2, np.float32), ({"t": 0.05, "end": 0.3, "text": "Go"},))
     desktop = SimpleNamespace(start_clock=lambda t: None, annotate=lambda **notes: None)
@@ -380,6 +408,11 @@ def test_a_line_has_been_heard_once_its_last_word_is_over():
     user._say(0, "Go")
     assert [user.heard(begun + t) for t in (0, 0.1, 0.2, 0.28, 0.4)] == [0, 0, None, None, 1]
     assert [user.words(begun + t) for t in (0, 0.28, 0.45)] == [0, 0, 1]
+    assert user.last() == (1, pytest.approx(begun + 0.3, abs=0.05))
+    user.clips["Go on"] = replace(clip, words=(clip.words[0] | {"t": 0.0, "end": 5.0},))
+    threading.Timer(0.02, user.over.set).start()
+    user._say(1, "Go on")
+    assert (user.heard(begun + 1), user.complete(begun + 1), user.last()[0]) == (None, 1, 2)
 
 
 def test_a_click_that_missed_is_made_again(codec):
@@ -721,6 +754,14 @@ def test_a_series_asks_for_one_task_after_the_other(world):  # noqa: F811
         # What was asked for before has to stay.
         assert row["lines"][-1]["goal"] == made.merged(world, row["lines"][-1]["changes"])
         assert all(change in row["lines"][-1]["changes"] for each in (first, *more) for change in each["changes"] if not made.OPERATIONS[change["op"]].look)
+
+
+def test_the_requests_of_a_series_can_follow_each_other_at_once(world):  # noqa: F811
+    rows = [row | {"id": f"t{number}", "request": f"Do {number}.", "sources": []} for number, row in enumerate(Picker(world, 1).tasks(40))]
+    series = made.in_series(rows, world.folder.parent, 10, random.Random(1), soon=0.5)
+    assert {line.get("when", {}).get("soon", False) for row in series for line in row["lines"]} == {False, True}
+    for row in series:
+        assert [line.soon for line in made.made_task(row, world.folder.parent, False).more] == ["when" in line for line in row["lines"]]
 
 
 def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811

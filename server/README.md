@@ -177,6 +177,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions series tasks.jsonl series.jsonl --worlds worlds --count 300
   ```
 
+  With `--soon 1` the next request follows after 0.2 to 1 second instead. The work on the first one begins in this pause and goes on while the user speaks, and nothing is called done before all of it is.
+
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
