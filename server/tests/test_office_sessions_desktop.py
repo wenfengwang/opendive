@@ -1,0 +1,74 @@
+"""What only LibreOffice itself can show: whole tasks on a real desktop."""
+
+import json
+import wave
+
+import numpy as np
+import pytest
+from desktops.voice import Clip
+from office_sessions.convert import convert
+from office_sessions.person import WAYS
+from office_sessions.quick import do
+from office_sessions.record import read_catalog, record
+from PIL import Image
+from sd_server.native import session_file
+from sd_server.native.format import Click, Codec, Settings, Status
+from test_native_format import ByteTokenizer
+from test_ubuntu_tasks import ada, of_kind  # noqa: F401
+
+pytestmark = pytest.mark.container
+APPS = {"supplier orders": "scalc", "warehouse report": "swriter", "safety talk": "simpress"}
+ORDERS, TALK = {"sheet": "Orders", "cells": "A1", "row": 0}, {"slide": 0}
+
+
+def step(at, name, **args):
+    return {"at": at, "args": args, "command" if name[0].isupper() else "name": name}
+
+
+def task(home, name, begin, *steps):
+    file = of_kind(home, name)
+    changes = [{"function": one.get("command") or one["name"], "place": {"kind": "", "at": [one["at"]], "says": "", "holds": ""}} for one in steps]
+    return {
+        "id": "en000-1", "contents": "en000", "lang": "en", "app": APPS[name], "request": "Do it now", "begins": "shown", "functions": [c["function"] for c in changes], "changes": changes,
+        "start": {"open": [{"file": file, "at": begin}]}, "goal": {"file": file, "ways": [[*steps]]}, "sources": {"contents": "a program", "license": "Apache-2.0"},
+    }
+
+
+@pytest.fixture(scope="module")
+def known():
+    return read_catalog()
+
+
+@pytest.mark.parametrize("way, name, begin, steps", [
+    ("menu", "supplier orders", ORDERS, [step({"sheet": "Orders", "cells": "H5"}, "value", value="0042"), step({"sheet": "Orders", "cells": "H6"}, "value", value="2026-03-01")]),
+    ("menu", "supplier orders", ORDERS, [step({"sheet": "Orders", "rows": [40, 40]}, "BackgroundColor", BackgroundColor=0xFFFF00), step({"sheet": "Contacts"}, "rename sheet", to="People")]),
+    ("popup", "supplier orders", ORDERS, [step({"sheet": "Contacts", "columns": ["B", "C"]}, "Bold"), step({"sheet": "Orders", "cells": "A4:B9"}, "Color", Color=0x2A6099)]),
+    ("tool", "supplier orders", ORDERS, [step({"sheet": "Orders", "cells": "H2:H50"}, "formula", formula="=B2*2")]),
+    ("menu", "warehouse report", {"paragraphs": [0, 0]}, [step({"paragraphs": [30, 30]}, "UnderlineSingle"), step({"paragraphs": [2, 2]}, "Color", Color=0xFF0000)]),
+    ("tool", "warehouse report", {"paragraphs": [30, 30]}, [step({"paragraphs": [4, 5]}, "CommonAlignHorizontalCenter"), step({"paragraphs": [4, 4]}, "Bold")]),
+    ("menu", "safety talk", TALK, [step({"slide": 6, "shape": 0}, "Strikeout"), step({"slide": 2}, "delete slide")]),
+])
+def test_it_does_what_is_asked_for_in_every_program(ada, known, way, name, begin, steps):  # noqa: F811
+    out = do(task(ada, name, begin, *steps), ada.parent, known, ways={kind: 1.0 if kind == way else 0.01 for kind in WAYS})
+    assert out["done"] and not out["problem"] and not out["missed"], out
+
+
+def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811
+    codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
+    sound, words = np.zeros(16000, np.int16), [{"t": 0.1, "end": 0.3, "text": "Do"}, {"t": 0.4, "end": 0.6, "text": "it"}, {"t": 0.7, "end": 0.9, "text": "now"}]
+    voice, out = tmp_path / "voice", tmp_path / "sessions"
+    for folder in (voice / "clips", out / "audio", out / "screens"):
+        folder.mkdir(parents=True)
+    source = {"name": "a voice", "version": "1", "license": "CC0-1.0"}
+    (voice / "clips.jsonl").write_text(json.dumps({"id": "en000-1", "words": words, "sources": [source]}) + "\n")
+    with wave.open(str(voice / "clips/en000-1.wav"), "wb") as file:
+        file.setparams((1, 2, 16000, 0, "NONE", ""))
+        file.writeframes(sound.tobytes())
+    row = task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "B4"}, "value", value=17), step({"sheet": "Orders", "rows": [4, 4]}, "Bold"))
+    result = record(row, ada.parent, tmp_path / "run", [Clip(sound.astype("float32"), tuple(words))], codec, known, 1)
+    assert result["right"] and result["ended"] == "finish" and not result["missed"] and not result["problem"] and not result["log"]
+    session = convert("office-1", tmp_path / "run", row, [(voice, "en000-1")], out, codec)
+    acts = [unit.reply.action for unit in session.units if unit.reply.action]
+    assert isinstance(acts[0], Click) and acts[-1] == Status("finish") and Image.open(out / session.units[0].screen).size == (1920, 1080)
+    session_file.write(out / "all.jsonl", [session])
+    assert not session_file.check([out / "all.jsonl"], codec)

@@ -1,0 +1,769 @@
+import json
+import random
+import threading
+from base64 import b64encode
+from collections import Counter
+from hashlib import sha256
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, to_commands
+from desktops.episode import User
+from desktops.voice import Clip
+from sd_server.native.session_file import StoredUnit
+from small_office import SmallOffice, catalog
+from test_native_format import ByteTokenizer
+from ubuntu_tasks.compare import differences
+
+from office_sessions import helper, pace
+from office_sessions import person as person_module
+from office_sessions.commands import Route, at_hand, routes
+from office_sessions.convert import after_failing, idle, in_vain, prompt, said_midway, say, without_waiting
+from office_sessions.finds import misnamed, unspoken, wrong_places
+from office_sessions.helper import Helper, Progress, place_of
+from office_sessions.kept_out import asks_for, draw, groups, read
+from office_sessions.mix import do_in_vain, look_elsewhere, top
+from office_sessions.person import Person, Stuck, can_fail, hurry
+from office_sessions.record import as_expected, later, luck, plan, said_later
+from office_sessions.survey import effect
+
+KNOWN = catalog()
+
+
+@pytest.fixture(autouse=True)
+def at_once(monkeypatch):
+    monkeypatch.setattr(person_module, "settle", lambda eyes, until, limit=0: eyes.look())
+
+
+def step(command, at, **args):
+    return {"at": {"sheet": "One"} | at, "command": command, "args": args}
+
+
+def task(*steps, request="", begins="shown", **more):
+    changes = [{"function": s.get("command") or s["name"], "place": {"at": [s["at"]], "says": "", "holds": ""}} for s in steps]
+    return {"id": "t", "app": "scalc", "request": request, "begins": begins, "changes": changes, "goal": {"file": "Table.xlsx", "ways": [[*steps]]}} | more
+
+
+def work(office, row, seed=1, planned=(), **options):
+    """Does a task and gives back all moves, each with whether it has done what it was for."""
+    person, moves = Person(office, KNOWN, random.Random(seed), **options), []
+    person.planned = [*planned]
+    hurry(office, person, person.task(row), seen=lambda move, look, right: moves.append((move, right)))
+    return moves
+
+
+def what(moves):
+    return [move.what for move, _ in moves]
+
+
+def marked(office, command):
+    return {f"{chr(65 + c)}{r + 1}" for _, c, r, name in office.looks if name == command}
+
+
+def test_the_ways_to_a_command_come_from_the_configuration_of_the_program():
+    known = routes(KNOWN, "scalc")
+    assert known[".uno:Bold"] == [Route("menu", ("Format", "Text", "Bold")), Route("tool", ("Formatting", "Bold"), 0), Route("popup", ("cell", "Bold")), Route("keys", ("ctrl+b",))]
+    assert at_hand(known[".uno:Bold"], "scalc", {"sheet": "One", "columns": ["B", "B"]}) == {"menu", "tool", "keys"}
+    assert at_hand(known[".uno:Strikeout"], "scalc", {"sheet": "One", "cells": "B2"}) == {"menu"}
+
+
+@pytest.mark.parametrize("at, cells", [({"cells": "B2"}, {"B2"}), ({"cells": "B2:C4"}, {"B2", "B3", "B4", "C2", "C3", "C4"})])
+def test_it_selects_the_cells_first_and_then_gives_the_command(at, cells):
+    for seed in range(12):
+        office = SmallOffice()
+        moves = work(office, task(step("Bold", at)), seed)
+        assert marked(office, "Bold") == cells and office.given == ["Bold"] and all(right for _, right in moves)
+
+
+def test_it_mostly_takes_the_button_that_can_be_seen_and_otherwise_the_menu():
+    kinds = Counter(what(work(SmallOffice(), task(step(command, {"cells": "B2"})), seed))[-1].partition(":")[0] for command in ("Italic", "Strikeout") for seed in range(60))
+    assert 45 <= kinds["tool"] <= 58 and kinds["menu"] >= 60
+
+
+def test_what_is_selected_already_is_used_at_once():
+    office = SmallOffice()
+    office.chosen = [(1, 1, 1, 1)]
+    assert len(work(office, task(step("Italic", {"cells": "B2"})), seed=2)) == 1 and marked(office, "Italic") == {"B2"}
+
+
+@pytest.mark.parametrize("slip", ["menu", "dialog"])
+def test_a_wrong_menu_is_never_opened_twice_and_nobody_learns_it(slip):
+    for seed in range(20):
+        office = SmallOffice()
+        moves = work(office, task(step("Strikeout", {"cells": "B2"})), seed, [slip])
+        opened = [move.what for move, _ in moves if move.what.startswith("open the menu")]
+        wrong = [move for move, _ in moves if move.slip]
+        assert wrong and {move.slip for move in wrong} == {slip} and len(opened) == len({*opened}) and opened[-1] == "open the menu Format"
+        assert marked(office, "Strikeout") == {"B2"} and office.given[-1] == "Strikeout" and len(office.undo) == 1
+
+
+def test_it_looks_in_other_places_before_the_right_one_and_changes_nothing_there():
+    places = [{"path": ["Data", "Sort..."], "dialog": True}, {"path": ["Insert"], "dialog": False}, {"deck": "Styles"}]
+    for seed in range(20):
+        office = SmallOffice()
+        moves = work(office, task(step("Italic", {"cells": "B2"}), step("Strikeout", {"cells": "C2"}), looks=places, looks_at=1), seed)
+        looked = [move for move, _ in moves if move.slip]
+        assert {move.slip for move in looked} == {"elsewhere"} and [move.what for move in looked] == ["look in the menu Data", "look in Sort", "look in the menu Insert", "look in the side bar Styles"]
+        assert what(moves).index("look in the menu Data") > next(n for n, name in enumerate(what(moves)) if "Italic" in name)
+        assert marked(office, "Strikeout") == {"C2"} and len(office.undo) == 2 and all(right for _, right in moves) and not isinstance(moves[-1][0].action, Press)
+
+
+def test_nobody_looks_elsewhere_for_a_button_that_can_be_seen():
+    moves = work(SmallOffice(), task(step("Italic", {"cells": "B2"}), looks=[{"path": ["Insert"], "dialog": False}], looks_at=0))
+    assert not any(move.slip for move, _ in moves)
+
+
+@pytest.mark.parametrize("dead, tried", [
+    ({"how": "tab", "times": 2}, "go to the tab, which is open already"), ({"how": "dock", "times": 3}, "go to the program, which is open already"), ({"how": "again", "times": 1}, "click on it, although it is selected already"),
+    ({"how": "beside", "times": 2, "then": "tool"}, "click beside the button"), ({"how": "beside", "times": 2, "then": "menu"}, "click beside the button"),
+])
+def test_after_tries_without_effect_it_does_something_else(dead, tried):
+    for seed in range(10):
+        office = SmallOffice()
+        moves = work(office, task(step("Italic", {"cells": "B2"}), dead=dead, dead_at=0), seed)
+        tries = [n for n, (move, _) in enumerate(moves) if move.slip]
+        assert what(moves)[tries[0] : tries[-1] + 1] == [tried] * dead["times"] and {moves[n][0].slip for n in tries} == {"dead"}
+        assert not moves[tries[-1]][0].action == moves[tries[-1] + 1][0].action and marked(office, "Italic") == {"B2"} and len(office.undo) == 1
+        assert dead.get("then", "") in what(moves)[-1]
+
+
+def test_a_gray_entry_is_clicked_in_vain_but_not_one_that_stays_out_of_training():
+    row = task(step("Strikeout", {"cells": "B2"}), dead={"how": "entry", "times": 1}, dead_at=0)
+    office = SmallOffice(gray=("Italic",))
+    assert "click on Italic beside it, which is gray" in what(work(office, row)) and office.given == ["Strikeout"]
+    with pytest.raises(Stuck, match="nothing gray"):
+        work(SmallOffice(gray=("Italic",)), row, out=[".uno:Italic"])
+
+
+def test_after_a_click_on_a_button_that_does_nothing_it_goes_another_way():
+    for seed in range(20):
+        office = SmallOffice()
+        moves = work(office, task(step("Italic", {"cells": "B2"})), seed, ["ignored"])
+        spots = [move.action.point for move, _ in moves if isinstance(move.action, Click)]
+        assert sum(move.slip == "ignored" for move, _ in moves) == 1 and marked(office, "Italic") == {"B2"} and len(spots) == len({*spots})
+
+
+@pytest.mark.parametrize("slip, given", [("undone", 3), ("short", None)])
+def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given):
+    for seed in range(15):
+        office = SmallOffice()
+        moves = work(office, task(step("Italic", {"cells": "B2:B5"})), seed, [slip])
+        assert marked(office, "Italic") == {"B2", "B3", "B4", "B5"} and any(move.slip == slip for move, _ in moves)
+        assert given is None or len(office.given) == given and office.given[1] == "Undo"
+
+
+def test_it_points_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
+    for seed in range(10):
+        office = SmallOffice(used=(3, 80))
+        moves = [move for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="Make the cell under it italic"), seed, planned=["beside"])]
+        first = next(n for n, move in enumerate(moves) if isinstance(move.action, Scroll))
+        assert isinstance(moves[first - 1].action, Hover) and all(abs(move.action.delta) <= 6 for move in moves if isinstance(move.action, Scroll))
+        assert "write the new value" not in [move.what for move in moves] and marked(office, "Italic") == {"B70"}
+
+
+def test_keys_select_a_part_of_a_table_that_goes_on_for_many_screens():
+    for seed in range(12):
+        office = SmallOffice(used=(3, 400))
+        moves = work(office, task(step("Italic", {"cells": "B3:B401"}), request="Everything below the second line in italics"), seed)
+        assert marked(office, "Italic") == {f"B{n}" for n in range(3, 402)} and len(moves) <= 8 and all(right for _, right in moves)
+
+
+def test_it_only_goes_to_a_cell_by_its_name_when_somebody_has_said_it_or_it_can_be_seen():
+    by_name = lambda request: sum("go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request=request), seed)) for seed in range(30))
+    assert by_name("Make cell B 70 italic") > 5 and by_name("Make the last price italic") == 0
+
+
+def test_a_formula_goes_into_the_first_cell_and_is_copied_down():
+    for seed in range(20):
+        office = SmallOffice()
+        work(office, task({"at": {"sheet": "One", "cells": "E2:E8"}, "name": "formula", "args": {"formula": "=B2*2"}}), seed)
+        assert [office.words["One", 4, row] for row in range(1, 8)] == ["=B2*2"] * 7 and ("One", 4, 8) not in office.words
+
+
+@pytest.mark.parametrize("name, args, cell, keys", [
+    ("value", {"value": "0042"}, "E2", ["'0042"]), ("value", {"value": 42}, "E2", ["42"]), ("value", {"value": "March 2026"}, "E2", ["'March 2026"]), ("value", {"value": "May"}, "E2", ["May"]), ("value", {"value": "0042"}, "G2", ["0042"]),
+    ("typed", {"words": "2026-03-01"}, "E2", ["2026-03-01"]), ("value", {"value": "B1"}, "B12", ["B1", "delete"]), ("value", {"value": "B1"}, "E2", ["B1"]),
+])
+def test_what_is_written_stays_as_it_is_unless_it_is_meant_to_become_a_number_or_a_date(name, args, cell, keys):
+    office = SmallOffice()
+    office.looks["One", 6, 1, "text"] = True
+    moves = [move.action for move, _ in work(office, task({"at": {"sheet": "One", "cells": cell}, "name": name, "args": args}))]
+    assert [a.text if isinstance(a, TypeText) else a.keys for a in moves[-1 - len(keys) :]] == [*keys, "enter"]
+
+
+def test_nobody_writes_the_last_row_into_a_formula_before_having_seen_it():
+    for seed in range(20):
+        office, seen = SmallOffice(used=(3, 80)), []
+        person = Person(office, KNOWN, random.Random(seed))
+        row = task({"at": {"sheet": "One", "cells": "F2"}, "name": "formula", "args": {"formula": "=SUM(B2:B81)"}})
+        hurry(office, person, person.task(row), seen=lambda move, look, right: seen.append((move.what, look["chosen"]["seen"][3])))
+        assert office.words["One", 5, 1] == "=SUM(B2:B81)" and max(row for _, row in seen[: [what for what, _ in seen].index("write into the cell")]) >= 80
+
+
+FILLED = {"at": {"sheet": "One", "cells": "E2:E8"}, "name": "formula", "args": {"formula": "=B2*2"}}
+
+
+@pytest.mark.parametrize("how, then, one", [
+    ("value", "undo", step("Bold", {"cells": "B2"})), ("value", "another way", step("Bold", {"cells": "B2"})), ("value", "at once", {"at": {"sheet": "One", "cells": "E2"}, "name": "value", "args": {"value": "4125"}}), ("value", "undo", FILLED),
+    ("range", "at once", step("Bold", {"cells": "B2:B6"})), ("range", "undo", step("Bold", {"rows": [2, 4]})), ("range", "another way", step("Bold", {"cells": "B2:B6"})), ("range", "at once", FILLED), ("range", "undo", FILLED), ("range", "another way", FILLED),
+    ("dialog", "at once", step("RowHeight", {"rows": [2, 3]}, RowHeight=1000)), ("dialog", "another way", step("RowHeight", {"rows": [2, 3]}, RowHeight=1000)),
+])
+def test_a_last_step_that_fails_is_seen_and_put_right(how, then, one):
+    right = SmallOffice()
+    work(right, task(one))
+    for seed in range(15):
+        office = SmallOffice()
+        moves = work(office, task(one, fails={"how": how, "then": then}), seed)
+        wrong = [n for n, (move, _) in enumerate(moves) if move.slip]
+        assert wrong and {moves[n][0].slip for n in wrong} == {"failed"} and moves[wrong[-1] + 1][0].action != moves[wrong[-1]][0].action
+        assert office.looks == right.looks and office.words == right.words
+        assert then != "undo" or moves[wrong[-1] + 1][0].what == "take it back"
+
+
+def test_only_what_can_be_seen_to_be_wrong_fails():
+    filled = lambda cells: can_fail({"at": {"sheet": "One", "cells": cells}, "name": "formula", "args": {}})
+    assert "range" in filled("E2:E8") and "range" not in filled("E2:E90") and "range" not in filled("E2")
+    assert can_fail(step("Bold", {"cells": "B2"}))["value"] == ("undo", "another way") and can_fail({"at": {"slide": 1, "shape": 0}, "command": "Bold", "args": {}}) == {}
+    assert "range" in can_fail(step("Bold", {"cells": "B2:B6"})) and "range" not in can_fail(step("Bold", {"cells": "B2:B6", "also": {"cells": "D2"}}))
+
+
+def test_two_parts_that_get_the_same_are_selected_together():
+    row = task(step("Italic", {"columns": ["B", "B"]}), step("Italic", {"columns": ["D", "D"]}))
+    some = [work(office := SmallOffice(), row, seed) and office for seed in range(20)]
+    assert all({cell[0] for cell in marked(office, "Italic")} == {"B", "D"} for office in some) and {len(office.undo) for office in some} == {1, 2}
+
+
+def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
+    person = Person(SmallOffice(), KNOWN, random.Random(1))
+    assert not [*person.check_on({"name": "rename sheet", "at": {"sheet": "Old"}, "args": {"to": "One"}})]
+    with pytest.raises(Stuck):
+        [*person.check_on(step("Italic", {"sheet": "Old", "cells": "B2"}))]
+
+
+def test_it_writes_over_what_stands_in_a_field():
+    office = SmallOffice(used=(3, 80))
+    moves = [move.action for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="B 70"), seed=next(s for s in range(50) if "go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), s))))]
+    written = next(n for n, action in enumerate(moves) if isinstance(action, TypeText))
+    assert moves[written - 1] == Press("ctrl+a") or moves[written - 1].count == 3
+
+
+class Begun:
+    """A task in the small program, as ubuntu_tasks would look at it. What a cell without words looks like does not show in `look`, but it does in the file."""
+
+    def __init__(self, office, row, folder, monkeypatch):
+        self.desktop, self.office, self.row, self.home, self.words = office, office, row, folder / "home", []
+        self.home.mkdir()
+        (self.home / "Table.xlsx").write_text(self.copy())
+        monkeypatch.setattr(helper, "Eyes", lambda desktop: desktop)
+        monkeypatch.setattr(helper, "office", lambda: self)
+        monkeypatch.setattr(helper, "untouched", lambda path: self.after(path, []))
+        monkeypatch.setattr(helper, "otherwise", lambda steps: [steps])
+        monkeypatch.setattr(helper, "inside", lambda desktop, command, copy: {"copies": {"Table.xlsx": {"file": b64encode(self.copy().encode()).decode()}}})
+
+    def copy(self):
+        return json.dumps([[[*cell], text] for cell, text in self.office.words.items()] + [[[*look], None] for look in self.office.looks])
+
+    def after(self, path, steps):
+        known = {tuple(name): text for name, text in json.loads(path.read_text())}
+        for one in steps:
+            a, b, c, d = person_module.corners(one["at"])
+            for cell in ((one["at"]["sheet"], column, row) for column in range(a, c + 1) for row in range(b, d + 1)):
+                known |= {(*cell, one["command"]): None} if "command" in one else {cell: one["args"]["value"]}
+        name = lambda sheet, column, row, *look: ".".join((f"sheet {sheet}", f"{person_module.letter(column)}{row + 1}", *look))
+        return {name(*key): text or True for key, text in known.items() if key[:3] in known}
+
+    def look(self):
+        now = self.home / "now"
+        now.write_text(self.copy())
+        both = differences(self.after(self.home / "Table.xlsx", []), self.after(now, []))
+        return {"changed": {f"Table.xlsx: {name}": change for name, change in both.items()}}
+
+    def trail(self):
+        return {"open": {"Table.xlsx": {"undo": [title for title, _ in self.office.undo]}}}
+
+
+def value(cell, text):
+    return {"at": {"sheet": "One", "cells": cell}, "name": "value", "args": {"value": text}}
+
+
+def go_on(begun, *mistakes, seed=1):
+    """Does something else first, step by step or with a function, and lets the helper do the rest. Gives back what it said, why, and its moves."""
+    office, acted, moves = begun.office, [], []
+    for mistake in mistakes:
+        if callable(mistake):
+            mistake(office)
+        else:
+            person = Person(office, KNOWN, random.Random(seed))
+            hurry(office, person, person.task(task(mistake)), seen=lambda move, look, right: acted.append(move.action))
+    with Helper(begun, seed, KNOWN) as own:
+        while not isinstance(action := own.next(acted), Status):
+            moves.append(own.move.what)
+            acted.append(action)
+            for command in to_commands(action, person_module.SIZE):
+                office.act(command)
+    return action.value, own.problem, moves
+
+
+ITALIC, STRUCK = step("Italic", {"cells": "B2"}), step("Strikeout", {"cells": "C3:C4"})
+
+
+@pytest.fixture
+def begin(tmp_path, monkeypatch):
+    monkeypatch.setattr(helper, "settle", lambda eyes, until, limit=0: eyes.look())
+    monkeypatch.setattr(SmallOffice, "__exit__", lambda *_: None, raising=False)
+    return lambda *steps, **more: Begun(SmallOffice(**more), task(*steps), tmp_path, monkeypatch)
+
+
+def test_the_helper_keeps_what_is_right_in_any_order_and_does_the_rest(begin):
+    begun = begin(ITALIC, STRUCK)
+    said, _, moves = go_on(begun, STRUCK)
+    assert said == "finish" and marked(begun.office, "Italic") == {"B2"} and marked(begun.office, "Strikeout") == {"C3", "C4"} and "take it back" not in moves
+    assert go_on(begun) == ("finish", "", [])
+
+
+def test_the_helper_takes_back_what_nobody_has_asked_for(begin):
+    begun = begin(ITALIC)
+    said, _, moves = go_on(begun, step("Italic", {"cells": "B3"}))
+    assert said == "finish" and moves[0] == "take it back" and marked(begun.office, "Italic") == {"B2"}
+
+
+def test_the_helper_first_goes_to_what_is_wrong_if_it_cannot_be_seen(begin):
+    begun = begin(ITALIC, used=(3, 80))
+    said, _, moves = go_on(begun, step("Italic", {"cells": "B70"}), lambda office: setattr(office, "top", 0))
+    assert said == "finish" and moves.index("scroll to the row") < moves.index("take it back")
+
+
+def open_window(office):
+    office.window = "Format Cells"
+
+
+def write_somewhere(office):
+    office.typed = "12"
+
+
+@pytest.mark.parametrize("mistake, first", [(open_window, "close the dialog"), (write_somewhere, "stop writing or drawing"), (lambda office: office.menus.append(("Format",)), "close the menu")])
+def test_the_helper_leaves_what_is_open_and_confirms_nothing(begin, mistake, first):
+    begun = begin(ITALIC)
+    office = begun.office
+    office.look = lambda look=office.look: look() | {"busy": bool(office.typed)}
+    said, _, moves = go_on(begun, mistake)
+    assert said == "finish" and moves[0] == first and office.given == ["Italic"] and len(office.undo) == 1
+
+
+def test_the_helper_takes_back_the_look_of_an_empty_cell_before_it_writes_there(begin):
+    begun = begin(value("E2", "7"))
+    said, _, moves = go_on(begun, step("Italic", {"cells": "E2"}))
+    assert said == "finish" and moves[0] == "take it back" and not begun.office.looks and begun.office.words["One", 4, 1] == "7"
+
+
+def test_the_helper_gives_up_when_it_would_take_back_too_much(begin):
+    begun = begin(ITALIC, STRUCK, step("WrapText", {"cells": "A1"}))
+    said, why, moves = go_on(begun, step("Italic", {"cells": "D9"}), ITALIC, STRUCK)
+    assert said == "impossible" and "too much of what is right" in why
+
+
+def test_the_helper_gives_up_after_six_steps_back(begin):
+    begun = begin(ITALIC)
+    said, why, moves = go_on(begun, *(step("Italic", {"cells": f"D{row}"}) for row in range(2, 9)))
+    assert (said, moves.count("take it back")) == ("impossible", 6) and "too much is different" in why
+
+
+def test_the_helper_knows_where_something_is_from_its_name():
+    assert place_of("sheet My tab.C4.CharWeight") == {"sheet": "My tab", "cells": "C4"} and place_of("sheet One.12.Height") == {"sheet": "One", "rows": [12, 12]}
+    assert place_of("text.7.portions") == {"paragraphs": [7, 7]} and place_of("slide 2.shape 1.line 0.ParaAdjust") == {"slide": 2} and place_of("page Standard.Width") is None
+
+
+@pytest.fixture
+def codec():
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
+
+
+@pytest.fixture(autouse=True)
+def on_time(monkeypatch):
+    for name, value in {"DELAY": (0, 0), "LATE_AT_FIRST": 0, "LATE_LATER": 0, "WAITS": {2: 1}, "QUIET_UNITS": (2, 2)}.items():
+        monkeypatch.setattr(pace, name, value)
+
+
+def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0):
+    """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later."""
+    session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since))
+    hand = pace.Pace(session, codec, random.Random(seed), Person(office, KNOWN, random.Random(seed)), moves, (0, 0))
+    hand.start()
+    wrote, shown, waiting = [], None, []
+
+    def send(action):
+        waiting.append((len(wrote) + slow, action))
+        return True
+
+    for unit in range(units):
+        for due, action in [w for w in waiting if w[0] < unit]:
+            waiting.remove((due, action))
+            for command in to_commands(action, person_module.SIZE):
+                office.act(command)
+        pixels = office.screen().pixels
+        new = shown is None or (pixels != shown).any()
+        wrote.append(hand.step(None, Image.fromarray(pixels) if new else None, Result("succeeded") if wrote and wrote[-1] else None, send).reply.action)
+        shown = pixels
+    return wrote, hand
+
+
+def italic(person):
+    yield from person.task(task(ITALIC))
+
+
+@pytest.mark.parametrize("quiet_since, first", [(2.3, 2), (2.84, 2), (2.9, 3)])
+def test_the_first_action_goes_out_when_the_request_is_over_and_the_last_word_right_after_the_change(codec, quiet_since, first):
+    office = SmallOffice()
+    wrote, hand = perform(office, codec, italic, 9, quiet_since)
+    done = [action for action in wrote if action]
+    assert wrote[:first] == [None] * first and wrote[first : first + len(done)] == done and done[-1] == Status("finish") and len(done) == 3 and not hand.missed
+
+
+def test_when_it_is_late_without_a_reason_nobody_learns_these_seconds(codec, monkeypatch):
+    monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
+    wrote, hand = perform(SmallOffice(), codec, italic, 9)
+    late = next(n for n, action in enumerate(wrote) if action)
+    assert 1 <= late <= 3 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(late))
+
+
+def test_it_waits_for_what_the_last_action_was_for_if_that_can_take_long(codec):
+    def slowly(person):
+        yield from person.click([80, 66, 150, 86], "open the menu Edit", lambda s: s["menus"], patience=5)
+        yield from person.press("escape", "close the menu", lambda s: not s["menus"])
+
+    wrote, hand = perform(SmallOffice(), codec, slowly, 9, slow=3)
+    assert [n for n, action in enumerate(wrote) if action][:2] == [0, 4] and "open the menu Edit" not in hand.missed
+
+
+def test_if_nothing_changes_it_goes_on_after_a_moment_and_nobody_learns_the_click(codec):
+    def nowhere(person):
+        yield from person.click([1500, 900, 1540, 940], "click where nothing is")
+        yield from person.press("ctrl+b", "make it bold", lambda s: s["undo"] != [0])
+
+    wrote, hand = perform(SmallOffice(), codec, nowhere, 9)
+    assert [n for n, action in enumerate(wrote) if action][:2] == [0, 3] and hand.missed == []
+    assert hand.notes[0].items() >= {"what": "click where nothing is", "idle": True, "learn": False}.items() and hand.notes[0]["box"] == pace.on_grid([1500, 900, 1540, 940])
+
+
+def test_a_click_can_wait_until_something_is_drawn_at_its_place():
+    picture = np.zeros((1080, 1920, 3), np.uint8)
+    assert pace.empty(picture, (500, 500))
+    picture[545, 990] = 255
+    assert not pace.empty(picture, (500, 500)) and pace.empty(picture, (100, 500))
+
+
+def test_after_tries_in_vain_there_are_quiet_seconds_that_nobody_learns(codec):
+    office = SmallOffice()
+    wrote, hand = perform(office, codec, lambda person: person.task(task(ITALIC, begins="selected", dead={"how": "tab", "times": 2}, dead_at=0)), 14)
+    first, second = [n for n, note in hand.notes.items() if note.get("slip") == "dead"]
+    assert wrote[first] == wrote[second] and all(hand.notes[n] == {"quiet": True, "learn": False} for n in (second + 1, second + 2)) and marked(office, "Italic") == {"B2"} and wrote[-1] is None
+
+
+def test_what_the_program_cannot_do_ends_the_recording(codec):
+    wrote, hand = perform(SmallOffice(), codec, lambda person: person.command("Nothing"), 3)
+    assert wrote[0] == Status("impossible") and "no way to .uno:Nothing" in hand.problem
+
+
+FIRST, SECOND, OTHER = step("Italic", {"cells": "B2"}), step("Bold", {"cells": "D4"}), step("WrapText", {"cells": "C6"})
+LATER = [
+    ("drop", [SECOND], {"Bold": {"D4"}}, "no not the italics after all"), ("cancel", [], {}, "stop that and leave it as it was"), ("switch", [OTHER, SECOND], {"Bold": {"D4"}, "WrapText": {"C6"}}, "forget the italics wrap C 6 instead"),
+    ("correct", [step("Italic", {"cells": "B3"}), SECOND], {"Italic": {"B3"}, "Bold": {"D4"}}, "wait B 3 is what I meant"), ("add", [FIRST, SECOND, OTHER], {"Italic": {"B2"}, "Bold": {"D4"}, "WrapText": {"C6"}}, "and please wrap the text in C 6 as well"),
+    ("nothing", [FIRST, SECOND], {"Italic": {"B2"}, "Bold": {"D4"}}, "the kettle is boiling over again"),
+]
+
+
+def both(line, steps=(FIRST, SECOND)):
+    """Somebody wants two things, and later says something more."""
+    return task(*steps, request="make B 2 italic and D 4 bold", lines=[line])
+
+
+def talked(codec, monkeypatch, row, seed, units=40):
+    """What is done in each unit while the user says one thing after the other, on a clock that only goes on between units."""
+    office, now = SmallOffice(), SimpleNamespace(t=0.0)
+    monkeypatch.setattr(pace, "time", SimpleNamespace(monotonic=lambda: now.t, sleep=lambda seconds: None))
+    said = [row["request"], *(line["text"] for line in row["lines"])]
+    words = {text: tuple({"t": 0.3 * n, "end": 0.3 * n + 0.2, "text": word} for n, word in enumerate(text.split())) for text in said}
+    user = User(None, office, None, {text: Clip(np.zeros(0, np.float32), some) for text, some in words.items()}, None, threading.Event())
+
+    def say_it(number, start):
+        some = words[said[number]]
+        user._times.append((start + some[0]["t"], start + some[-1]["end"]))
+        user._ends = [start + word["end"] for word in some]
+
+    say_it(0, 0.0)
+    user.quiet_since = user._ends[-1]
+    office.annotate = lambda next_line: say_it(*next_line)
+    session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0.0), user=user, over=threading.Event(), task=SimpleNamespace(utterance=row["request"]))
+    kind, moves, more = (pace.Series, lambda person: person.point(row["points"][0]), {"points": row["points"]}) if "points" in row else (pace.Pace, lambda person: person.talk(row), {})
+    hand = kind(session, codec, random.Random(seed), Person(office, KNOWN, random.Random(seed)), moves, (0, 0), lines=said_later(row, random.Random(seed)), **more)
+    hand.start()
+    wrote, shown = [], None
+
+    def send(action):
+        for command in to_commands(action, person_module.SIZE):
+            office.act(command)
+        return True
+
+    while len(wrote) < units and not session.over.is_set():
+        now.t = len(wrote) + 0.9
+        pixels = office.screen().pixels
+        wrote.append(hand.step(None, Image.fromarray(pixels) if shown is None or (pixels != shown).any() else None, Result("succeeded") if wrote and wrote[-1] else None, send).reply.action)
+        shown = pixels
+    return office, wrote, hand, user
+
+
+@pytest.mark.parametrize("kind, wanted, looks, text", LATER)
+@pytest.mark.parametrize("when", [{"done": 0, "into": True}, {"done": 1, "into": False}, {"done": 2, "into": False}])
+def test_somebody_who_says_more_gets_what_they_want_in_the_end(codec, monkeypatch, kind, wanted, looks, text, when):
+    working, steps = 0, (FIRST, SECOND) if when["done"] < 2 else (SECOND, FIRST)
+    for seed in range(4):
+        line = {"kind": kind, "text": text, "when": when, "changes": [], "goal": {"file": "Table.xlsx", "ways": [wanted]}}
+        office, wrote, hand, user = talked(codec, monkeypatch, both(line, steps), seed)
+        assert {name: marked(office, name) for name in ("Italic", "Bold", "WrapText") if marked(office, name)} == looks and not hand.problem and not hand.missed
+        begin, end = user._times[1]
+        busy = [n for n, action in enumerate(wrote) if action and int(begin) <= n < int(end)]
+        if kind in ("add", "nothing"):
+            working += bool(busy)
+        else:
+            clear = user._ends[pace.turning(kind, text.split(), "make B 2 italic and D 4 bold".split()) - 1]
+            assert not [n for n in busy if n >= int(clear + 0.2)] and wrote[int(end + 0.1)]
+        assert [action for action in wrote if action][-1] == Status("finish")
+    assert working or kind not in ("add", "nothing") or when["done"] == 2
+
+
+def test_it_gives_up_if_something_that_stays_would_be_taken_back_too(codec, monkeypatch):
+    kind, wanted, _, text = LATER[0]
+    office, _, hand, _ = talked(codec, monkeypatch, both({"kind": kind, "text": text, "when": {"done": 2, "into": False}, "changes": [], "goal": {"file": "Table.xlsx", "ways": [wanted]}}), 1)
+    assert "would be taken back too" in hand.problem and marked(office, "Bold") == {"D4"} and "Undo" not in office.given
+
+
+def test_a_remark_after_the_end_of_the_work_ends_the_recording_without_another_word(codec, monkeypatch):
+    line = {"kind": "nothing", "text": "that looks good", "when": {"done": 2, "into": False}, "changes": [], "goal": {"file": "Table.xlsx", "ways": [[FIRST, SECOND]]}}
+    for seed in range(4):
+        _, wrote, hand, user = talked(codec, monkeypatch, both(line), seed)
+        assert wrote.count(Status("finish")) == 1 and hand.session.over.is_set() and len(wrote) <= user._times[1][1] + 6
+
+
+def test_a_formula_with_a_heading_is_one_change_in_two_steps():
+    heading, formula = {"at": {"sheet": "One", "cells": "F1"}, "name": "value", "args": {}}, {"at": {"sheet": "One", "cells": "F2:F9"}, "name": "formula", "args": {}}
+    row = task(heading, formula, FIRST, lines=[{"kind": "drop", "when": {"done": 1, "into": False}}, {"kind": "drop", "when": {"done": 1, "into": True}}]) | {"changes": [{}, {}]}
+    first, second = said_later(row, random.Random(1))
+    assert first["when"] == {"steps": 2, "into": 0} and second["when"]["steps"] == 2 and second["when"]["into"] in (2, 3)
+
+
+def test_what_is_said_second_counts_by_what_was_said_first():
+    heading, formula = {"at": {"sheet": "One", "cells": "F1"}, "name": "value", "args": {}}, {"at": {"sheet": "One", "cells": "F2:F9"}, "name": "formula", "args": {}}
+    first = {"kind": "switch", "when": {"done": 1, "into": False}, "changes": [{}, {}], "goal": {"file": "Table.xlsx", "ways": [[heading, formula, SECOND]]}}
+    row = task(FIRST, SECOND, lines=[first, {"kind": "drop", "when": {"done": 1, "into": False}}])
+    assert [line["when"]["steps"] for line in said_later(row, random.Random(1))] == [1, 2]
+
+
+POINTS = [
+    {"at": {"sheet": "One", "cells": "B2"}, "by": "address"}, {"at": {"sheet": "One", "cells": "B6"}, "first": {"sheet": "One", "cells": "B5"}, "by": "relative"},
+    {"at": {"sheet": "One", "rows": [3, 4]}, "by": "head"}, {"at": {"sheet": "One", "cells": "B2:D4"}, "by": "address"},
+]
+
+
+def test_each_sentence_asks_for_one_place_and_the_next_one_comes_when_it_is_selected(codec, monkeypatch):
+    row = task(request="click on B 2", points=POINTS, lines=[{"kind": "ask", "text": text} for text in ("the fourth cell below that", "both of these rows", "and from B 2 to D 4")])
+    for seed in range(3):
+        office, wrote, hand, user = talked(codec, monkeypatch, row, seed, 60)
+        done = [(n, action) for n, action in enumerate(wrote) if action]
+        assert [hand.notes[n]["points_by"] for n, action in done if not isinstance(action, Status)] == ["address", "relative", "relative", "head", "address"] and not hand.problem and not hand.missed
+        assert [type(action).__name__ for _, action in done] == ["Click", "Status", "Click", "Click", "Status", "Drag", "Status", "Drag", "Status"]
+        assert office.chosen == [(1, 1, 3, 3)] and [n for n, note in hand.notes.items() if note.get("slip")] == [done[2][0]] and hand.notes[done[2][0]]["learn"] is False
+        for n, action in done:
+            box = hand.notes.get(n, {}).get("box")
+            for point, (left, top, right, bottom) in zip([action.point] if isinstance(action, Click) else [action.start, action.end], [box] if isinstance(action, Click) else box) if box else ():
+                assert left <= point[0] <= right and top <= point[1] <= bottom
+        ends = [n for n, action in done if isinstance(action, Status)]
+        assert all(end < start for end, (start, _) in zip(ends, user._times[1:])) and len(user._times) == 4
+
+
+def test_nothing_is_scrolled_to_reach_a_place_that_somebody_points_at(codec, monkeypatch):
+    row = task(request="click on B 90", points=[{"at": {"sheet": "One", "cells": "B90"}, "by": "address"}], lines=[])
+    _, wrote, hand, _ = talked(codec, monkeypatch, row, 1, 6)
+    assert "not on the screen" in hand.problem and [action for action in wrote if action] == [Status("impossible")]
+
+
+def test_a_task_in_which_nothing_is_to_be_done_is_over_at_once():
+    assert work(SmallOffice(), task()) == []
+
+
+def spoken(text, start):
+    return [{"t": start + 0.5 * n, "end": start + 0.5 * n + 0.4, "text": word} for n, word in enumerate(text.split())]
+
+
+def test_a_session_says_when_somebody_has_changed_their_mind(tmp_path):
+    row = {"request": "make it bold", "lines": [{"kind": "drop", "text": "no leave it"}]}
+    said = [word | {"line": "1"} for word in spoken("make it bold", 100.6)] + [word | {"line": "2"} for word in spoken("no leave it", 106.2)]
+    more = said_midway(row, said, 100.0)
+    assert more["midway"]["kind"] == "drop" and more["midway"]["stops"] == 6 and more["midway"]["goes on"] == 7 and [one["text"] for one in more["requests"]] == ["make it bold"]
+    remark = said_midway({"request": "make it bold", "lines": [{"kind": "nothing", "text": "no leave it"}]}, said, 100.0)
+    assert remark["midway"]["kind"] == remark["midway"]["said"][0]["kind"] == "nothing" and "stops" not in remark["midway"] and len(remark["requests"]) == 1 and said_midway({}, said, 100.0) == {}
+
+
+def test_everything_that_was_said_is_in_the_sound_at_its_time():
+    clip = lambda level: ({"words": [{"t": 0.25}]}, np.full(8000, level, "<i2"))
+    sound = say("name", [{"line": "1", "t": 101.0}, {"line": "1", "t": 101.3}, {"line": "2", "t": 104.0}], [clip(5000), clip(-7000)], 6, 100.0)
+    loud = lambda level: np.flatnonzero(sound == level)
+    assert (loud(5000)[0], len(loud(5000)), loud(-7000)[0], len(loud(-7000)), len(sound)) == (12000, 8000, 60000, 8000, 96000) and np.abs(sound[:12000]).max() < 400
+
+
+def unit(action=None, learn=True, screen=None, result=None, **info):
+    return StoredUnit(screen=screen, result=result, reply=Reply(action=action), info=info, learn=learn)
+
+
+def test_seconds_that_were_late_without_a_reason_are_cut_out():
+    late = {"late": True, "learn": False}
+    some = [unit(screen="a"), unit(**late), unit(screen="b", result=Result("succeeded"), **late), unit(Press("enter"), sent=3.2, started=3.3), unit(screen="c", late=True, learn=False), unit(Status("finish"), sent=5.2)]
+    first, second, last = prompt(some)
+    assert (second.reply.action, second.screen, second.result, second.info) == (Press("enter"), "b", Result("succeeded"), {"sent": 1.2, "started": 1.3}) and (last.screen, last.info) == ("c", {"sent": 2.2}) and first == some[0]
+
+
+def test_a_click_after_which_everything_looks_the_same_is_not_learned_unless_something_is_written_then(tmp_path):
+    for name, value in (("a", 0), ("b", 200)):
+        Image.fromarray(np.full((100, 100, 3), value, np.uint8)).save(tmp_path / f"{name}.png")
+    clock = np.zeros((100, 100, 3), np.uint8)
+    clock[:30] = 90
+    Image.fromarray(clock).save(tmp_path / "clock.png")
+    there, other = Click((10, 10)), Click((20, 20))
+    assert idle([unit(there, screen="a.png"), unit(screen="clock.png"), unit(other)], tmp_path) == {0}
+    assert idle([unit(there, screen="a.png"), unit(screen="b.png"), unit(other)], tmp_path) == set()
+    assert idle([unit(there, screen="a.png"), unit(TypeText("x"))], tmp_path) == set()
+
+
+def test_nobody_learns_the_wait_after_a_click_that_did_nothing_or_after_the_step_that_failed():
+    some = [unit(Click((1, 1)), learn=False, idle=True), unit(), unit(Press("enter")), unit(), unit(Press("escape"), learn=False, slip="failed"), unit(screen="a"), unit(Press("ctrl+z"), screen="b"), unit()]
+    assert [one.learn for one in without_waiting(some)] == [False, False, True, True, False, True, True, True]
+    after = after_failing(some, "nothing there")
+    assert [one.learn for one in after[4:]] == [False, False, True, True] and after[4].info["failed"] == "nothing there" and after[5].info == {"quiet": True} and after[7].info == {}
+
+
+def test_a_session_says_what_was_tried_in_vain_and_what_helped():
+    units = [(True, {"slip": "dead", "changed": 0.002}), (False, {"quiet": True}), (True, {"slip": "dead", "changed": 0.0}), (True, {"what": "open the menu Format"})]
+    assert in_vain({"dead": {"how": "beside"}}, units) == {"dead": {"why": "beside", "times": 2, "helps": "the menu", "changed": 0.002}} and in_vain({}, units[3:]) == {}
+
+
+LINKS = "cmd/lc_strikeout.png cmd/lc_italic.png"
+
+
+def test_commands_with_one_picture_or_one_name_of_two_words_belong_together():
+    known = {"scalc": {".uno:Bold": [], ".uno:Italic": [], ".uno:Strikeout": [], ".uno:WrapText": [], ".uno:Folded": []}}
+    labels = {"scalc": {"labels": {".uno:WrapText": {"Label": "Wrap Text"}, ".uno:Folded": {"Label": "~Wrap Text"}}}}
+    assert groups(known, LINKS, labels) == [[".uno:Bold"], [".uno:Folded", ".uno:WrapText"], [".uno:Italic", ".uno:Strikeout"]]
+
+
+def test_the_commands_for_tests_are_drawn_from_those_that_nobody_has_practiced():
+    names = [f".uno:Made{n}" for n in range(40)]
+    apps = {"scalc": dict.fromkeys(names, ()), "swriter": dict.fromkeys([*names[:20], ".uno:Undo"], ())}
+    labels = {app: {"labels": {}} for app in apps}
+    drawn = draw(apps, "", labels, practiced=names[:5], checked={"scalc": {*names[30:33]}}, seed="a")
+    assert len(drawn) == 6 and {*names[30:33]} <= {*drawn} and not {*drawn} & {*names[:5], ".uno:Undo"} and sum(name in apps["swriter"] for name in drawn) <= 3
+    assert drawn == draw(apps, "", labels, names[:5], {"scalc": {*names[30:33]}}, "a") != draw(apps, "", labels, names[:5], {}, "b")
+
+
+def test_the_list_is_only_read_with_the_right_checksum(tmp_path, capsys):
+    text = json.dumps({"commands": {"scalc": [".uno:Made"], "swriter": [".uno:Made", ".uno:Up"]}})
+    (tmp_path / "list.json").write_text(text)
+    assert read(tmp_path / "list.json", sha256(text.encode()).hexdigest()) == {".uno:Made", ".uno:Up"}
+    with pytest.raises(SystemExit, match="SHA-256"):
+        read(tmp_path / "list.json", "0" * 64)
+    assert read(None, None) == frozenset() and "no command is left out" in capsys.readouterr().out
+
+
+def test_what_a_task_needs_can_be_compared_with_that_list():
+    assert asks_for({"effect": "undo", "command": ".uno:Bold"}) == {".uno:Bold"}
+    row = task(ITALIC, value("C3", "7")) | {"functions": ["Italic", "value"]}
+    assert asks_for(row) == {".uno:Italic", ".uno:value"} == asks_for(row | {"goal": {"parts": [{"file": "Table.xlsx", "ways": row["goal"]["ways"]}]}})
+    lines = [{"kind": "add", "goal": {"file": "Table.xlsx", "ways": [[step("WrapText", {"cells": "C6"})]]}}, {"kind": "nothing"}]
+    assert asks_for(row | {"lines": lines}) == {".uno:Italic", ".uno:value", ".uno:WrapText"}
+
+
+def find(n, command="Italic", kind="cell", at=None, **more):
+    at = {"sheet": "One", "cells": "B2"} if at is None else at
+    return {"id": f"find-{n}", "app": "scalc", "command": f".uno:{command}", "path": ["Format", command], "effect": "undo", "title": None, "place": {"kind": kind, "at": [at], "says": "", "holds": ""}, "begins": "shown",
+            "start": {"open": [{"file": "Table.xlsx", "at": {"sheet": "One"}}]}, "goal": {"file": "Table.xlsx", "ways": [[]]}} | more
+
+
+def test_no_wrong_place_comes_up_in_more_than_a_quarter_of_the_cases():
+    near = {"scalc .uno:Strikeout": [{"path": [name], "dialog": False} for name in ("Edit", "View", "Insert", "Data", "Sheet")] + [{"deck": "Styles"}]}
+    rows = look_elsewhere([find(n, "Strikeout") for n in range(400)] + [find(1000 + n) for n in range(100)], near, seed=1)
+    some = [row["looks"] for row in rows if "looks" in row]
+    often = Counter(top(place) for looks in some for place in looks)
+    many = Counter(map(len, some))
+    assert len(some) == 75 and not any("looks" in row for row in rows if row["command"] == ".uno:Italic") and max(often.values()) <= 0.27 * often.total()
+    assert many[1] > many[3] < many[2] and all(len({top(p) for p in looks}) == len(looks) for looks in some)
+
+
+def test_what_is_tried_in_vain_fits_the_task():
+    rows = do_in_vain([find(n, command, at={"sheet": "One", "cells": "B2"} if n % 2 else {"sheet": "One", "columns": ["B", "C"]}) for n, command in enumerate(["Italic", "Strikeout"] * 200)], KNOWN, seed=1)
+    dead = [row for row in rows if "dead" in row]
+    assert len(dead) == 45 and all(row["command"] == ".uno:Italic" and row["dead"]["then"] in ("tool", "menu") for row in dead if row["dead"]["how"] == "beside")
+    assert all("cells" in row["place"]["at"][0] for row in dead if row["dead"]["how"] == "again") and {row["dead"]["times"] for row in dead} == {1, 2, 3}
+
+
+def test_a_mistake_is_only_planned_where_it_can_happen():
+    known = {"scalc": routes(KNOWN, "scalc")}
+    planned = lambda row: {slip for seed in range(80) for slip in plan(random.Random(seed), row, known)[0]}
+    assert planned(task(value("B2", "7")) | {"functions": []}) == {"beside"}
+    assert planned(task(step("RowHeight", {"rows": [2, 5]}))) == {"menu", "dialog", "submenu", "field", "short", "undone", "beside"}
+    assert planned(task(step("Italic", {"cells": "B2"}))) == {"ignored", "undone", "beside"} and planned(task(ITALIC, looks=[{"deck": "Styles"}])) == set()
+
+
+def test_both_halves_of_a_pair_begin_alike():
+    half, first = {"id": "t-b", "pair": "t-a", "look": {"decides": "what"}}, lambda row: luck(row, 1).random()
+    assert first(half) == first(half | {"id": "t-a", "pair": "t-b"}) != first({"id": "t-b"})
+
+
+def test_a_short_task_is_right_when_the_window_has_opened_and_nothing_else_has_changed():
+    dialog = find(1, "DataSort", effect="dialog", title="Sort")
+    assert as_expected(dialog, ["Sort"], {}) and not as_expected(dialog, [], {}) and not as_expected(dialog, ["Sort"], {"Table.xlsx: sheet One.B2": 1})
+    assert as_expected(find(2), [], {}) and not as_expected(find(2), ["Sort"], {}) and not as_expected(find(3, effect="view"), [], {"Table.xlsx: sheet One.B2": 1})
+
+
+def test_the_request_can_end_at_any_moment_of_a_second():
+    clip = Clip(np.zeros(16000, np.float32), ({"t": 0.1, "end": 0.4, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
+    ends = [later(clip, random.Random(seed)).words[-1]["end"] % 1 for seed in range(400)]
+    assert all(70 <= count <= 130 for count in Counter(int(end * 4) for end in ends).values()) and 1 <= later(clip, random.Random(1)).words[0]["t"] <= 4
+
+
+def test_the_survey_tells_what_a_command_has_done():
+    office = SmallOffice()
+    before = office.look()
+    office.run("Italic")
+    assert effect(before, office.look(), 0.1) == {"effect": "undo", "title": None} and effect(before, before, 0.1) == {"effect": "view", "title": None} and effect(before, before, 0) is None
+    office.run("DataSort")
+    assert effect(before, office.look(), 0.1) == {"effect": "dialog", "title": "Sort"}
+
+
+@pytest.mark.parametrize("request_, wrong", [
+    ("Make the words sent on Friday bold", ""), ("Make the sentence about sent on Friday bold", "whole"), ("Make the line with sent on Friday bold", "whole"), ("Make the date bold", "does not say"), ("Make sent on Friday, that line, bold", ""),
+])
+def test_a_request_about_a_few_words_says_these_words(request_, wrong):
+    place = {"at": [{"paragraphs": [1, 1], "words": "sent on Friday"}], "holds": "The parcel was sent on Friday by plane."}
+    got = misnamed(place, request_)
+    assert wrong in got and bool(got) == bool(wrong)
+
+
+def test_a_request_does_not_say_where_to_click_or_what_the_command_is_called():
+    row, need = find(1, "Strikeout", said_by="effect", lang="en"), {"chinese": "删除线"}
+    row["path"] = ["Format", "Text", "Strikethrough"]
+    assert unspoken(row, need, "Put a line through the old price") == "" and "where to click" in unspoken(row, need, "Open the menu and put a line through it")
+    assert "name of the command" in unspoken(row, need, "Give the old price a strikethrough") and unspoken(row | {"said_by": "name"}, need, "Give the old price a strikethrough") == ""
+    assert "wrong language" in unspoken(row, need, "把旧价格划掉") and "names a person" in unspoken(row, need, "Put a line through what Ann wrote", ["Ann"])
+
+
+def test_somebody_only_looks_in_menus_that_do_not_have_the_command():
+    places = [{"path": ["Format", "Text"], "dialog": False}, {"path": ["Insert"], "dialog": False}, {"deck": "Styles"}]
+    assert wrong_places(find(1), places, routes(KNOWN, "scalc")[".uno:Italic"]) == places[1:]
+
+
+def test_letters_are_half_done_when_each_looks_as_before_or_as_in_the_end():
+    runs = lambda *some: [["Text", words, look] for words, look in some]
+    way = lambda now, end: Progress.on_the_way("text.3.portions", runs(("two words", ["plain"])), runs(*now), {"text.3.portions": runs(*end)}, [])
+    bold = [("two words", ["bold"])]
+    assert way([("two ", ["bold"]), ("words", ["plain"])], bold) and not way([("two ", ["red"]), ("words", ["plain"])], bold)
+    assert not way(bold, [("two words and more", ["bold"])]) and not way([("two words more", ["plain"])], bold)
