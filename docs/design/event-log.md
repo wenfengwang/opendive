@@ -22,6 +22,7 @@ A log is a UTF-8 text file with one JSON object per line. The first line describ
 | `agent` | What operates the desktop: a model and its version, a reference solution, or a program that does nothing. The rest of this page calls it the model |
 | `start` | Unix time at the start of the timeline |
 | `err` | Error in seconds for every event that does not give its own |
+| `pointer` | Optional. Whether the screenshots show the mouse pointer |
 
 Every other line is an event, such as `{"event": "action.started", "t": 4.6737, "action": "cmd_1"}`.
 

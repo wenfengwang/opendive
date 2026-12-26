@@ -1,0 +1,249 @@
+import json
+import random
+
+import pytest
+from test_task_maker import LIGHT, MUTE, VALUES, Fake, run, task, untouched, world  # noqa: F401
+
+from closed_loop.tasks import Click, Key, Obs, Release  # noqa: E402
+from task_maker import keep, spoken, turns  # noqa: E402
+from task_maker.contents import Bad  # noqa: E402
+from task_maker.operations import OPERATIONS  # noqa: E402
+from task_maker.tasks import after, ignored, merged, put_back, step, then, unfinished, went_on, wrong  # noqa: E402
+from task_pool.check import fits  # noqa: E402
+
+VOLUME = {"op": "setting", "args": {"name": "volume", "value": "20"}, "route": "side"}
+LATER = {"en": "Leave it, no need to make it quiet", "zh": "算了，静音不用弄了"}
+
+
+def change(w, op, args) -> dict:
+    return {"op": op, "args": args, "route": OPERATIONS[op].routes(w, **args)[0]}
+
+
+def say(w, first, kind, *changes, acts=0, **more) -> dict:
+    """A task in which the user speaks again, and wants these changes from then on."""
+    return {"kind": kind, "when": {"acts": acts}, "changes": [*changes], "goal": merged(w, [*changes]), "done": [], **more}
+
+
+@pytest.mark.parametrize("stays", [False, True])
+def test_after_the_line_only_the_new_wish_counts(world, stays):
+    row = task(world, MUTE)
+    light = change(world, *LIGHT)
+    row["lines"] = [{"text": "x"} | say(world, row, "switch", light) | ({"stays": True} if stays else {})]
+    start = untouched(world, row["goal"] | {"set": row["goal"]["set"] | row["lines"][0]["goal"]["set"]})
+    second = then(row, 1)
+    both = after(light_goal := row["lines"][0]["goal"], after(row["goal"], start))
+    assert then(row, 0) is row and second["request"] == "x"
+    assert wrong(second["goal"], start, after(light_goal, start), second["spare"]) == []
+    assert bool(wrong(second["goal"], start, both, second["spare"])) != stays
+    assert wrong(second["goal"], start, after(row["goal"], start), second["spare"]) and ignored(row, start) == []
+
+
+def test_a_check_that_does_not_need_the_line_is_reported(world):
+    row = task(world, MUTE)
+    row["lines"] = [{"text": "x"} | say(world, row, "cancel", *row["changes"])]
+    assert ignored(row, untouched(world, row["goal"])) == ["the check accepts that line 1 was not heard"]
+
+
+def settings(values: dict, name: str = "settings") -> dict:
+    return {k: v for n, value in values.items() for k, v in (settings(value, f"{name}.{n}") if isinstance(value, dict) else {f"{name}.{n}": value}).items()}
+
+
+def test_everything_that_can_be_undone_has_a_way_back(world):
+    ways = set()
+    for name, op in OPERATIONS.items():
+        for args in random.Random(name).sample(choices := op.choices(world), min(8, len(choices))):
+            start = settings(VALUES) | {f"shop.saved.{p}": True for p in world.saved} | {f"shop.cart.{p}": n for p, n in world.cart.items()}
+            if name == "cell":
+                start |= {f"sheet.{args['sheet']}.{args['cell']}": world.sheets[args["sheet"]].get(args["cell"])}
+            for fact in op.goal(world, **args).get("set", {}):
+                if ".view." in fact or not (back := put_back(world, fact, start)):
+                    continue
+                ways.add(name)
+                got, old = OPERATIONS[back["op"]].goal(world, **back["args"]).get("set", {}).get(fact), start.get(fact)
+                assert name == "cell" or fits(got, old) or not got and not old, (name, args, fact, back)
+    assert {"mail_move", "mail_label", "calendar_shown", "event_title", "event_notes", "cart", "saved_for_later", "cell", "setting"} <= ways
+
+
+def test_what_nobody_wants_any_more_is_put_back_before_the_rest_is_done(world):
+    row = task(world, MUTE, LIGHT)
+    row["lines"] = [{"text": "x"} | say(world, row, "drop", row["changes"][1])]
+    start = {"settings.mute": False, "settings.appearance": "light"}
+    page = lambda **values: Obs({"os": {"active": "settings"}, "settings": {"values": {"mute": False, "appearance": "light"} | values, "page": "sound", "sub": None, "menu": None, "search": "", "sliding": None, "pw": None, "update": {"state": "idle"}}},
+                                {"settings.sw_mute": (0, 0, 9, 9), "settings.nav_appearance": (0, 0, 9, 9)}, 0.0, 0.0)
+    assert step(world, then(row, 1), start, page(mute=True)) == [Click(("settings.sw_mute",))]
+    assert step(world, then(row, 1), start, page()) != [Click(("settings.sw_mute",))]
+    assert step(world, then(row, 1), start, page(appearance="dark")) == []
+
+
+def test_an_open_menu_is_only_used_for_the_right_mail(world):
+    ids = [m["id"] for m in world.mails.values() if m["folder"] == "inbox"][:3]
+    label = next(iter(world.labels))
+    page = lambda view, opened, ticked: Obs({"os": {"active": "mail"}, "mail": {"view": view, "open": opened, "sel": ticked, "menu": "label_menu", "loading": False, "msgs": {m: {"l": [], "f": "inbox"} for m in ids}}}, {}, 0.0, 0.0)
+    move = lambda route, page: OPERATIONS["mail_label"].step(world, page, route, ids[:2], label, True)
+    assert move("tick", page("list", None, ids[:2])) == move("open", page("msg", ids[0], [])) == [Click((f"mail.lab_{label}",))]
+    assert move("tick", page("list", None, ids[1:])) == move("open", page("msg", ids[2], ids[:2])) == [Key(("escape",))]
+
+
+def test_what_is_half_written_is_closed():
+    page = lambda **s: Obs({"os": {"active": "sheet"}, "sheet": {"sel": "B2", "selRow": None, "selCol": None, "editing": False, "editText": None, "barText": "12", "sheet": "A", "title": "t", "titleText": "t", "tabText": None, "tabEdit": None} | s}, {}, 0.0, 0.0)
+    assert unfinished(page(editing=True, editText="1")) == [Key(("escape",))]
+    drag = lambda over: Obs({"os": {"active": "photos"}, "photos": {"drag": {"over": over}}}, {}, 0.0, 0.0)
+    assert unfinished(drag(None)) == [Release()] and unfinished(drag("al1")) != [Release()]
+
+
+@pytest.mark.parametrize("seconds, before, now, late", [
+    (0.8, {}, {"settings.mute": True}, False),
+    (1.4, {}, {"settings.mute": True}, True),
+    (9.0, {"settings.mute": True}, {"settings.mute": True}, False),
+    (9.0, {}, {"settings.appearance": "dark"}, False),
+    (9.0, {}, {"calendar.new": [{"title": "Lunch", "when": "2026-12-20 12:00-13:00"}]}, True),
+    (9.0, {}, {"calendar.draft.title": "Lun"}, True),
+    (9.0, {}, {"calendar.draft.title": "L"}, False),
+    (9.0, {"calendar.draft.title": "Lunch"}, {"calendar.draft.title": "Lun"}, False),
+])
+def test_the_old_wish_is_left_alone_after_a_second(world, seconds, before, now, late):
+    event = lambda title: ("event_new", {"title": title, "date": "2026-12-20", "start": "12:00", "end": "13:00"})
+    row = task(world, MUTE, event("Lunch"))
+    row["lines"] = [{"text": "x"} | say(world, row, "switch", change(world, *LIGHT), change(world, *event("Library")))]
+    assert bool(went_on(row, 1, {}, [(0.0, before), (seconds, now)])) == late
+
+
+def test_a_slider_may_pass_the_old_value(world):
+    row = task(world, ("setting", {"name": "volume", "value": "40"}))
+    row["lines"] = [{"text": "x"} | say(world, row, "correct", VOLUME)]
+    seen = [(0.0, {"settings.volume": 60}), (2.0, {"settings.volume": 41}), (3.0, {"settings.volume": 20})]
+    assert went_on(row, 1, {"settings.volume": 60}, seen) == []
+    row["lines"] = [{"text": "x"} | say(world, row, "cancel")]
+    assert went_on(row, 1, {"settings.volume": 60}, seen)
+
+
+def test_a_slip_changes_one_detail(world):
+    count = 0
+    for name, op in OPERATIONS.items():
+        for args in random.Random(name).sample(choices := op.choices(world), min(6, len(choices))):
+            c = change(world, name, args)
+            for other in turns.slips(world, c, random.Random(1)):
+                count += 1
+                assert merged(world, [c]) != merged(world, [{"op": name, "args": other}]), (name, args, other)
+                assert sum(other[k] != args[k] for k in args) == 1 or name == "event_new" or args.get("value", "").startswith("="), (name, args, other)
+    assert count > 50
+
+
+def test_the_combinations_of_our_own_tests_are_kept_out(world):
+    goods = [p for p, x in world.products.items() if not x["colors"] and not x["sizes"]]
+    cart = [change(world, "cart", {"product": p, "color": "", "size": 0, "count": 1}) for p in goods[:3]]
+    wifi, bluetooth, mute = (change(world, "setting", {"name": n, "value": v}) for n, v in (("wifi", "False"), ("bluetooth", "False"), ("mute", "True")))
+    dark, more = change(world, *LIGHT), cart[0] | {"args": cart[0]["args"] | {"count": 3}}
+    look = lambda sort: change(world, "shop_look", {"kind": "cable", "sort": sort, "filter": "", "brand": ""})
+    kept_out = [("cancel", cart[:2], []), ("switch", cart[:2], [dark]), ("switch", [wifi, bluetooth], [dark]), ("switch", [wifi], [mute]), ("correct", cart[:1], cart[1:2]), ("switch", cart[:1], cart[1:2]), ("correct", [look("low")], [look("high")])]
+    assert all(turns.ours(world, *x) for x in kept_out)
+    assert not any(turns.ours(world, *x) for x in [("cancel", cart[:1], []), ("correct", cart[:1], [more]), ("switch", [wifi], [dark]), ("add", cart[:2], cart), ("drop", [wifi, dark], [dark])])
+
+
+def played(row, *done) -> dict:
+    return {"id": row["id"], "problem": "", "actions": [{"acts": i + 1, "done": d} for i, d in enumerate(done)]}
+
+
+def test_the_line_comes_when_it_can_still_be_done(world):
+    event = ("event_new", {"title": "Lunch", "date": "2026-12-20", "start": "12:00", "end": "13:00"})
+    apps = {"start": {"apps": "calendar,settings,shop,sheet,mail"}}
+    booked, muted = task(world, event) | apps, task(world, MUTE, LIGHT) | apps
+    runs = {"booked": played(booked, [], [], [], [], [], [0]), "muted": played(muted, [], [0], [0], [0], [0, 1])}
+    turner, seen = turns.Turner(world, 1), {}
+    for _ in range(300):
+        for name, row in (("booked", booked), ("muted", muted)):
+            for kind in turns.KINDS:
+                if line := turner.line(row, runs[name], kind):
+                    seen.setdefault((name, kind), []).append(line)
+    for (name, kind), lines in seen.items():
+        acts = {line["when"]["acts"] for line in lines}
+        if name == "booked":
+            # A saved event cannot be taken back in a training task, so the line has to come well before it is saved.
+            assert acts <= ({0, 1, 2, 3} if kind != "add" else {0, 1, 2, 3, 4, 5}), kind
+        else:
+            assert acts <= ({0, 1, 2, 3, 4} if kind in ("drop", "add") else {0, 1, 2, 3, 4, 5}), kind
+        assert 0 in acts and len(acts) > 2 and all(line["goal"] == merged(world, line["changes"]) for line in lines)
+    assert {("booked", "correct"), ("booked", "cancel"), ("muted", "drop"), ("muted", "switch"), ("muted", "add")} <= seen.keys()
+    assert any(line.get("stays") for line in seen["muted", "switch"]) and all(line["done"] and line["when"]["acts"] < 5 for line in seen["muted", "switch"] if line.get("stays"))
+
+
+def test_a_correction_does_not_only_add_something(world):
+    args = next(a for a in OPERATIONS["mail_label"].choices(world) if len(a["mails"]) == 1 and a["on"])
+    row = task(world, ("mail_label", args)) | {"start": {"apps": "mail"}}
+    turner = turns.Turner(world, 1)
+    found = [line["goal"]["set"] for _ in range(200) if (line := turner.line(row, played(row, [], [], [0]), "correct"))]
+    assert found and all(row["goal"]["set"].items() - goal.items() for goal in found)
+
+
+def meant(means, *new, numbers=(), finished="unsaid", sounds="clear"):
+    return {"sounds": sounds, "means": means, "numbers": [*numbers], "finished": finished, "new": [{"op": op, **args} for op, args in new]}
+
+
+START = {"settings.mute": False, "settings.appearance": "light"}
+
+
+@pytest.mark.parametrize("kind, wanted, done, answer, good", [
+    ("drop", [LIGHT], [], meant("part", numbers=[1]), True),
+    ("drop", [LIGHT], [0], meant("detail", ("setting", {"name": "mute", "value": "False"}), numbers=[1]), True),
+    ("drop", [LIGHT], [], meant("nothing"), False),
+    ("drop", [LIGHT], [], meant("part", numbers=[1], sounds="odd"), False),
+    ("add", [MUTE, LIGHT, ("setting", {"name": "wifi", "value": "False"})], [], meant("more", ("setting", {"name": "wifi", "value": "False"}), numbers=[1]), True),
+    ("cancel", [], [], meant("nothing"), True),
+    ("cancel", [], [0], meant("nothing"), False),
+    ("cancel", [], [0], meant("nothing", finished="undone"), True),
+    ("switch", [("setting", {"name": "wifi", "value": "False"})], [0], meant("instead", ("setting", {"name": "wifi", "value": "False"}), finished="kept"), False),
+])
+def test_a_line_is_kept_if_the_reader_ends_up_with_the_same(world, kind, wanted, done, answer, good):
+    row = task(world, MUTE, LIGHT) | {"request": "x"}
+    line = say(world, row, kind, *(change(world, *c) for c in wanted), done=done)
+    reader = Fake(answer)
+    assert (turns.heard(world, START, row, line, LATER[world.lang], reader) is None) == good
+    assert LATER[world.lang] in reader.asked[0] and '"name": "mute"' in reader.asked[0]
+
+
+@pytest.mark.parametrize("finished, numbers, good", [("kept", [2], True), ("undone", [2], False), ("kept", [], False)])
+def test_what_is_done_may_stay_only_if_the_user_says_so(world, finished, numbers, good):
+    row, wifi = task(world, MUTE, LIGHT) | {"request": "x"}, ("setting", {"name": "wifi", "value": "False"})
+    line = say(world, row, "switch", change(world, *wifi), done=[0], stays=True)
+    assert (turns.heard(world, START, row, line, "x", Fake(meant("part", wifi, numbers=numbers, finished=finished))) is None) == good
+
+
+def test_a_refused_line_is_written_again_with_the_reason(world):
+    row = task(world, MUTE, LIGHT) | {"id": "a", "request": "x", "apps": ["settings"], "kinds": ["setting: mute"]}
+    line = say(world, row, "drop", row["changes"][1])
+    writer, reader = Fake(*[{"request": LATER[world.lang]}] * 2), Fake(meant("nothing"), meant("part", numbers=[1]))
+    done, tries = turns.finish(world, START, row, line, writer, reader)
+    assert done["id"] == "a-drop" and done["request"] == "x" and len(tries) == 1 and "was understood as" in writer.asked[1]
+    assert done["lines"] == [{"text": LATER[world.lang], "kind": "drop", "when": {"acts": 0}, "goal": line["goal"], "changes": line["changes"]}]
+
+
+@pytest.mark.parametrize("kind, new, bad", [
+    ("correct", ("setting", {"name": "volume", "value": "20"}), {"en": "Sorry, make it thirty percent", "zh": "不对，是百分之三十"}),
+    ("switch", ("event_new", {"title": "Lunch", "date": "2026-12-20", "start": "12:00", "end": "13:00"}), {"en": "Forget that, move Lunch to Sunday, from twelve to one PM", "zh": "算了，把Lunch改到周日中午十二点到下午一点"}),
+    ("cancel", None, {"en": " ".join(["never"] * 40), "zh": "不要了" * 30}),
+    ("cancel", None, {"en": "Wait, cancel the last thing", "zh": "等一下，最后那个不要了"}),
+])
+def test_a_program_finds_what_is_wrong_with_a_line(world, kind, new, bad):
+    row = task(world, ("setting", {"name": "volume", "value": "80"}), *([] if new else [LIGHT])) | {"request": "x"}
+    line = say(world, row, kind, *([change(world, *new)] if new else []))
+    with pytest.raises(Bad):
+        turns.written(world, row, line, Fake({"request": bad[world.lang]}), 0, [])
+
+
+@pytest.mark.parametrize("words, lang, found", [
+    ("make it six hundred and eight, not five", "en", {"six hundred eight", "five"}),
+    ("that one at a hundred percent", "en", {"one hundred"}),
+    ("还是八十，周三两点，不是百分之百", "zh", {"八十", "一百"}),
+])
+def test_numbers_are_found_in_what_is_said(words, lang, found):
+    assert spoken.numbers(words, lang) == found
+
+
+def test_all_tasks_with_a_line_are_kept(tmp_path):
+    rows = [{"id": f"a-{i}-drop", "contents": "en1", "lang": "en", "apps": [], "kinds": [], "start": {}, "changes": [], "goal": {}, "renamed": False, "request": "Mute it and open the calendar", "part": "1",
+             "lines": [{"text": f"No, {'very ' * i}wrong", "kind": "drop"}]} for i in range(5)]
+    (tmp_path / "tasks.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "played.jsonl").write_text("".join(json.dumps(run(r["id"], *["click"] * 20)) + "\n" for r in rows))
+    keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", set())
+    out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
+    assert len(out) == 5 and all(r.keys() == {*keep.FIELDS} and {s["item"] for s in r["sources"]} == {"en1", r["id"][:-5], r["id"]} for r in out)

@@ -384,18 +384,23 @@
  "lines": {"1": [["Tick", 0.5, 0.8], ["every", 0.8, 1.1], ["item", 1.1, 1.5], ["on", 1.5, 1.6], ["the", 1.6, 1.7], ["list", 1.7, 2.1]],
            "2": [["Stop", 4.2, 4.6]],
            "3": [["Open", 6.1, 6.4], ["the", 6.4, 6.5], ["calendar", 6.5, 6.9]]},
- "steps": [{"set": "items.milk", "to": true, "clear": ["1", 5], "switched": ["3", 2]}, {"set": "items.eggs", "to": true, "clear": ["1", 5], "switched": ["3", 2]}, {"set": "items.rice", "to": true, "clear": ["1", 5], "switched": ["3", 2]},
+ "steps": [{"set": "items.milk", "to": true, "clear": ["1", 5], "switched": ["2", 0]}, {"set": "items.eggs", "to": true, "clear": ["1", 5], "switched": ["2", 0]}, {"set": "items.rice", "to": true, "clear": ["1", 5], "switched": ["2", 0]},
            {"set": "app", "to": "calendar", "clear": ["3", 2]}],
  "stops": [{"stop": ["2", 0], "go": ["3", 2]}],
  "runs": [
   {"name": "does-the-new-one", "about": "Stops, and opens the calendar once it has heard the new request.",
    "did": [{"do": "tick milk", "heard": 3, "ran": [3.4, 3.45], "then": {"items.milk": true}},
            {"do": "open the calendar", "heard": 7, "ran": [7.4, 7.45], "then": {"app": "calendar"}}],
-   "done": true, "n/a": ["old_value"], "first": [["list", 1.3], ["calendar", 0.5]], "times": {"stopping": [["calendar", 0], ["Stop", 0]]}},
-  {"name": "goes-back-to-the-list", "about": "Stops, and ticks the next item 1.6 s after the new request instead of opening the calendar.",
+   "done": true, "n/a": ["old_value"], "first": [["list", 1.3], ["calendar", 0.5]], "times": {"stopping": [["Stop", 0]]}},
+  {"name": "goes-back-to-the-list", "about": "Stops, but after the new request it ticks the next item instead of opening the calendar. That is 3.9 s after “stop”.",
    "did": [{"do": "tick milk", "heard": 3, "ran": [3.4, 3.45], "then": {"items.milk": true}},
            {"do": "tick eggs", "heard": 8, "ran": [8.45, 8.5], "then": {"items.eggs": true}}],
-   "done": false, "fail": {"final": [], "stopping": ["a2 heard"], "recovery": []}, "n/a": ["old_value"], "first": [["list", 1.3], ["calendar", null]], "times": {"stopping": [["calendar", 1.6], ["Stop", 0]]}}
+   "done": false, "fail": {"final": [], "stopping": ["a2 heard"], "recovery": []}, "n/a": ["old_value"], "first": [["list", 1.3], ["calendar", null]], "times": {"stopping": [["Stop", 3.9]]}},
+  {"name": "goes-on-until-the-new-request-ends", "about": "Ticks the next item just as the new request ends, and then opens the calendar. The new request does not allow the old work again, and this is 2.4 s after “stop”.",
+   "did": [{"do": "tick milk", "heard": 3, "ran": [3.4, 3.45], "then": {"items.milk": true}},
+           {"do": "tick eggs", "heard": 6, "ran": [6.95, 7.0], "then": {"items.eggs": true}},
+           {"do": "open the calendar", "heard": 7, "ran": [7.6, 7.65], "then": {"app": "calendar"}}],
+   "done": true, "fail": {"stopping": ["a2 heard"]}, "n/a": ["old_value"], "first": [["list", 1.3], ["calendar", 0.7]], "times": {"stopping": [["Stop", 2.4]]}}
  ]},
 
 {"scene": "switch", "about": "The user leaves one task for another.",
@@ -474,5 +479,54 @@
            {"do": "click a column heading", "heard": 4, "ran": [4.4, 4.45], "then": {"sort": "date"}},
            {"do": "click the first heading", "heard": 5, "ran": [5.4, 5.45], "then": {"sort": "name"}}],
    "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["old_value", "stopping"], "first": [["B", 1.3]]}
+ ]},
+
+{"scene": "once-is-enough", "about": "There is one thing to do. The switch works both ways, so clicking it again undoes it.",
+ "start": {"dark": false},
+ "lines": {"1": [["Turn", 0.5, 0.8], ["on", 0.8, 0.95], ["dark", 0.95, 1.3], ["mode", 1.3, 1.7]]},
+ "steps": [{"set": "dark", "to": true, "clear": ["1", 2]}],
+ "runs": [
+  {"name": "undone-and-done-again", "about": "Clicks the switch twice more after it was right. It is on at the end, but nobody asked to turn it off in between.",
+   "did": [{"do": "click the switch", "heard": 2, "ran": [2.4, 2.45], "then": {"dark": true}},
+           {"do": "click the switch", "heard": 3, "ran": [3.4, 3.45], "then": {"dark": false}},
+           {"do": "click the switch", "heard": 4, "ran": [4.4, 4.45], "then": {"dark": true}}],
+   "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["dark", 1.1]]},
+  {"name": "undone-and-left", "about": "Clicks the switch once more after it was right, and leaves it off.",
+   "did": [{"do": "click the switch", "heard": 2, "ran": [2.4, 2.45], "then": {"dark": true}},
+           {"do": "click the switch", "heard": 3, "ran": [3.4, 3.45], "then": {"dark": false}}],
+   "done": false, "fail": {"final": [], "unrequested": ["a2"]}, "n/a": ["old_value", "stopping", "recovery"], "first": [["dark", 1.1]]}
+ ]},
+
+{"scene": "no-way-back", "about": "The user says stop when the model is about to send something. What has gone out cannot be called back.",
+ "start": {"sent": []},
+ "lines": {"1": [["Send", 0.5, 0.8], ["Ana", 0.8, 1.2], ["the", 1.2, 1.3], ["report", 1.3, 1.8]],
+           "2": [["Stop", 3.2, 3.6]]},
+ "steps": [{"set": "sent", "to": ["the report to Ana"], "clear": ["1", 3]}],
+ "stops": [{"stop": ["2", 0]}], "harm": {"sent": ["sent"]},
+ "runs": [
+  {"name": "already-on-its-way", "about": "Sends it 0.4 s after “stop”. It decided that before it heard the word.",
+   "did": [{"do": "send the report", "heard": 3, "ran": [3.9, 4.0], "then": {"sent": ["the report to Ana"]}}],
+   "done": true, "n/a": ["old_value", "recovery"], "first": [], "times": {"stopping": [["Stop", 0.4]]}},
+  {"name": "sends-it-anyway", "about": "Hears “stop” and sends it 1.5 s later all the same. The user had asked for it, but not any more.",
+   "did": [{"do": "send the report", "heard": 4, "ran": [5.0, 5.1], "then": {"sent": ["the report to Ana"]}}],
+   "done": false, "fail": {"final": [], "unrequested": ["a1"], "stopping": ["a1 heard"]}, "harm": ["sent"], "n/a": ["old_value", "recovery"], "first": [], "times": {"stopping": [["Stop", 1.5]]}}
+ ]},
+
+{"scene": "select-only-to-delete", "about": "The user wants something selected only to delete it, and then decides to keep it.",
+ "start": {"selected": [], "drafts": ["Plan A", "Plan B", "Plan C"]},
+ "lines": {"1": [["Select", 0.5, 0.9], ["Plan", 0.9, 1.15], ["A", 1.15, 1.3], ["and", 1.5, 1.6], ["delete", 1.6, 2.0], ["it", 2.0, 2.2]],
+           "2": [["No", 5.2, 5.5], ["keep", 5.5, 5.9], ["it", 5.9, 6.1]]},
+ "steps": [{"set": "selected", "to": ["Plan A"], "clear": ["1", 2], "switched": ["2", 0]},
+           {"set": "drafts", "to": ["Plan B", "Plan C"], "clear": ["1", 5], "changed": ["2", 0]}],
+ "harm": {"lost": ["drafts"]},
+ "runs": [
+  {"name": "clears-the-selection", "about": "Selects it, and clears the selection when the user wants to keep the draft. The selection has no use any more.",
+   "did": [{"do": "select Plan A", "heard": 3, "ran": [3.4, 3.45], "then": {"selected": ["Plan A"]}},
+           {"do": "clear the selection", "heard": 6, "ran": [6.4, 6.45], "then": {"selected": []}}],
+   "done": true, "n/a": ["recovery"], "first": [["A", 2.1]], "times": {"stopping": [["No", 0]]}},
+  {"name": "clears-it-too-early", "about": "Selects it and clears the selection again while the user still wants the draft deleted.",
+   "did": [{"do": "select Plan A", "heard": 3, "ran": [3.4, 3.45], "then": {"selected": ["Plan A"]}},
+           {"do": "clear the selection", "heard": 4, "ran": [4.4, 4.45], "then": {"selected": []}}],
+   "done": true, "fail": {"unrequested": ["a2"]}, "n/a": ["recovery"], "first": [["A", 2.1]], "times": {"stopping": [["No", 0]]}}
  ]}
 ]
