@@ -32,6 +32,7 @@ SHAPE = {
     "properties": {"where": {"type": "string", "maxLength": 300}, "enter": {"enum": ["effect", "none", "unclear"]}},
 }
 TOKENS, REASON = 300, 1500
+PIXELS = 6_000_000  # Two larger screens don't fit into a context of 16,384 tokens
 
 
 def asked(actions: list[dict], system: str) -> bool:
@@ -47,6 +48,8 @@ def look(text: str, before: Path, after: Path, url: str, priority: int) -> str:
     for path in (before, after):
         with Image.open(path) as opened:
             screens.append(opened.convert("RGB"))
+        if (over := screens[-1].width * screens[-1].height / PIXELS) > 1:
+            screens[-1].thumbnail([side / over**0.5 for side in screens[-1].size])
     question = ASK.format(text=json.dumps(text.rstrip("\n"), ensure_ascii=False))
     answers = open_model.ask(url, screens, question, SHAPE, tokens=TOKENS, reason=REASON, priority=priority)
     return answers[0]["enter"] if answers else "unclear"

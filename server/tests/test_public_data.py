@@ -292,6 +292,17 @@ def test_an_enter_is_only_learned_if_the_screen_shows_that_it_did_something(tmp_
     assert [reasons for _, reasons in rules.kept("agentnet", tmp_path)] == [[None, unsure, None, unsure, unsure]]
 
 
+def test_two_very_large_screens_fit_into_one_question(tmp_path, monkeypatch):
+    sizes = []
+    monkeypatch.setattr(entered.open_model, "ask", lambda url, images, *_, **__: sizes.extend(image.size for image in images))
+    for size in ((3840, 2160), (2880, 1800)):
+        Image.new("RGB", size).save(tmp_path / "screen.png")
+        assert entered.look("total\n", tmp_path / "screen.png", tmp_path / "screen.png", "", 0) == "unclear"
+    (width, height), *others = sizes
+    assert width * height <= entered.PIXELS < 1.01 * width * height and abs(width / height - 16 / 9) < 0.01
+    assert others == [(width, height), (2880, 1800), (2880, 1800)]
+
+
 def test_the_same_seed_draws_the_same_sample():
     many = numbered(400)
     drawn, whole = sample.draw(many, 1)
