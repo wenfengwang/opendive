@@ -218,6 +218,8 @@ def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
     ("en", "Open the mail from Ann, and then archive it. While you're at it, hide the Holidays calendar as well.", "", "Open the mail from Ann, and archive it. Hide the Holidays calendar."),
     ("en", "Mute the computer. Oh, and make everything dark. And hide the Holidays calendar", "and", "Mute the computer. And make everything dark. And hide the Holidays calendar"),
     ("en", "Add two plates plus one cup to the cart. Once that's done, can you also open the settings, too?", "also", "Add two plates and one cup to the cart. Can you also open the settings?"),
+    ("en", "Mute the computer, once that's done hide the Holidays calendar, once that's done open the settings", "once that's done", "Mute the computer, hide the Holidays calendar, once that's done open the settings"),
+    ("en", "Mute the computer, then hide the Holidays calendar, and and open the settings", "then", "Mute the computer, then hide the Holidays calendar, and open the settings"),
     ("en", "Take the one that is too dark and put it away", "", "Take the one that is too dark and put it away"),
     ("zh", "把豆单、日常还有豆谱标成未读，然后翻到下一周。对了，还有，顺便打开设置", "", "把豆单、日常和豆谱标成未读，翻到下一周。打开设置"),
     ("zh", "先把音量调到三成，弄完以后再打开最后那封邮件，另外那封删掉", "", "先把音量调到三成，再打开最后那封邮件，另外那封删掉"),

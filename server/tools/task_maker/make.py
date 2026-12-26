@@ -348,14 +348,20 @@ def plain(w: World, said: str) -> str:
     return said
 
 
+# People say these again and again within one request.
+OFTEN = ("then", "and", "然后")
+
+
 def untied(said: str, lang: str, kept: str) -> str:
-    """The request without the words that tie one wish to the next, except the one that was picked. Models use the same few of them all the time."""
+    """The request without the words that tie one wish to the next, except the one that was picked, which stays once. Models use the same few of them all the time."""
     for word, (_, looks) in sorted(SAY[lang]["ties"].items(), key=lambda tie: tie[0] == "and"):
-        if looks and word != kept:
+        if looks and (word != kept or word not in OFTEN):
+            tie = re.compile(rf"(?:{looks})[,:，：]?\s*", re.I)
+            last = [m.start() for m in tie.finditer(said)][-1:] if word == kept else []
             # Within a clause these two join things and not wishes.
             joins = {"plus": "and ", "还有": "和"}.get(word, "")
-            said = re.sub(rf"(?:{looks})[,:，：]?\s*", lambda m: joins if re.search(r"[^\s.,:;?!，。：；？！、]\s*$", m.string[: m.start()]) else "", said, flags=re.I)
-    for old, new in ((r"\s+([.,?!;])", r"\1"), (r"[,，、]\s*([.,?!;，。！？；])", r"\1"), (r"([.?!;])\s*,\s*", r"\1 "), (r"([。！？；])[，、]", r"\1"), (r"^[\s,，、.。]+", "")):
+            said = tie.sub(lambda m: m[0] if m.start() in last else joins if re.search(r"[^\s.,:;?!，。：；？！、]\s*$", m.string[: m.start()]) else "", said)
+    for old, new in ((r"\band and\b", "and"), (r"\s+([.,?!;])", r"\1"), (r"[,，、]\s*([.,?!;，。！？；])", r"\1"), (r"([.?!;])\s*,\s*", r"\1 "), (r"([。！？；])[，、]", r"\1"), (r"^[\s,，、.。]+", "")):
         said = re.sub(old, new, said)
     return said.strip() if lang == "zh" else re.sub(r"(^|[.?!]\s+)([a-z])", lambda m: m[1] + m[2].upper(), said.strip())
 
