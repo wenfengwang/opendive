@@ -1,6 +1,6 @@
 # Training sessions made from AgentNet
 
-[Choose, check and convert public data (#56)](https://github.com/wenfengwang/opendive/issues/56) · [What the public data can teach](public-data.md) · [Session files](../design/session-file.md)
+[Choose, check and convert public data (#56)](https://github.com/wenfengwang/opendive/issues/56) · [What the public data can teach](public-data.md) · [How the requests are worded](request-wording.md) · [Session files](../design/session-file.md)
 
 A recorded task of AgentNet becomes one session: someone says what they want, the recorded actions follow one by one, each with its result and the new screen, and `finish` ends it. This teaches the model to go on after each step and to stop when the task is done.
 
@@ -19,7 +19,7 @@ Then these are left out:
 | Email addresses, phone numbers, accounts, passwords, home addresses, and names of ordinary people in the goal or in the typed text | Privacy. Names that everybody knows, such as singers, may stay. Patterns find addresses and numbers, and an open model finds the rest. It is asked a second time only for names, because it overlooked 13 tasks with names at first. Unclear cases are left out |
 | A screen that looks like one of ScreenSpot-v2 | It is our test set for clicks. The outlines of both pictures, at 192 × 108 pixels, may agree by at most 0.6 |
 | A screen or a request that is almost the same as one in our own test sessions | The outlines agree by 0.95 or more, or the requests share 60% of their words |
-| The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models compare every step with the request ([#57](https://github.com/wenfengwang/opendive/issues/57)) |
+| The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models [compare every step with the request](request-wording.md) |
 | Random letters are typed | Nobody can tell from the request what to type |
 | Longer than the context of the model | |
 
@@ -31,11 +31,11 @@ Every task becomes one session at most, in English or in Mandarin. Chance decide
 | Test list, never in training | English, said by other people | 100 | 1.0 | 1,738 |
 | Second training list | English and Mandarin | 2,207 | 20.1 | 32,104 |
 
-The first list only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model wrote the others from the goals, 671 in English and 836 in Mandarin ([#57](https://github.com/wenfengwang/opendive/issues/57)).
+The first list only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model [wrote the others from the goals](request-wording.md), 671 in English and 836 in Mandarin.
 
 **A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out.
 
-The first list was only checked after it had been used. 322 of its 1,000 requests leave something out, 59 can't be understood, and 30 have personal details. Later trainings use the other 589 sessions, which are 5.4 hours with 8,870 actions. The test list has not been checked yet.
+The first list was only checked after it had been used. 322 of its 1,000 requests leave something out, 59 can't be understood, and 30 have personal details. Later trainings use the other 589 sessions, which are 5.4 hours with 8,870 actions. In the test list, 57 of the 100 requests fit their recording, 36 leave something out, and 7 can't be understood. All 100 stay in the list, and [each has a mark](../../server/results/public_data/agentnet_test_requests.jsonl), so that the 57 can be scored on their own. Two open models checked them twice, and Claude decided. No person has checked them.
 
 ## What a session looks like
 
