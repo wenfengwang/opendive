@@ -18,6 +18,8 @@ FONT = re.compile(r"\.CharFont(?!Name)\w*$")
 TABLE_CELL = re.compile(r"^(text\.\d+|slide \d+\.shape \d+)\.([A-Z]+\d+)\.")
 # Hundredths of a millimetre, or of a percent for the columns of a table. The dialogs know inches with two decimals, so 0.8 cm come out as 0.787.
 LENGTH = re.compile(r"(?:^size|\.(?:Width|Height|\w*Margin|\w*Distance|box|separators))$")
+# A slide that is deleted or moved and brought back has the same boxes under other numbers.
+PLACEHOLDER = re.compile(r"PlaceHolder \d+")
 CLOSE = 30
 # Of a new picture or a new chart only what it shows counts, and in a text also the paragraph it belongs to. Where exactly it is and how large does not.
 SHAPE = re.compile(r"^(.*?\b(?:shape|chart) \d+)\.(.+)$")
@@ -122,6 +124,8 @@ def same(name: str, a: Any, b: Any) -> bool:
     if isinstance(b, dict) and "anywhere" in b:
         # What has come into a folder of bookmarks may stand between any two of the others.
         return isinstance(a, list) and sorted(a) == sorted(b["others"] + b["anywhere"]) and [x for x in a if x not in b["anywhere"]] == b["others"]
+    if name.endswith((".Name", ".LinkDisplayName")) and all(isinstance(x, str) and PLACEHOLDER.fullmatch(x) for x in (a, b)):
+        return True
     if a == b or not LENGTH.search(name):
         return a == b
     if isinstance(a, list) and isinstance(b, list):

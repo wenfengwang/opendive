@@ -134,6 +134,8 @@ def test_of_an_empty_cell_only_its_background_and_its_borders_count():
 
 def test_a_length_may_be_a_little_different_and_everything_else_may_not():
     assert compare.differences({"page.LeftMargin": 2000, "shape 1.n": 1}, {"page.LeftMargin": 2025, "shape 1.n": 2}) == {"shape 1.n": (1, 2)}
+    box = lambda n: {"slide 2.shape 0.Name": f"PlaceHolder {n}", "slide 2.shape 0.LinkDisplayName": f"PlaceHolder {n}"}
+    assert compare.differences(box(1), box(3)) == {} and compare.differences(box(1), {"slide 2.shape 0.Name": "Logo"}) and compare.differences({"slide 2.shape 0.portions": "PlaceHolder 1"}, {"slide 2.shape 0.portions": "PlaceHolder 2"})
     assert compare.differences({"page.LeftMargin": 2000}, {"page.LeftMargin": 2040}) and compare.differences({"size": [28000, 21000]}, {"size": [28004, 20990]}) == {}
 
 
@@ -577,6 +579,22 @@ def test_a_line_has_to_be_understood_as_it_was_meant(person):
     assert not says(task, line | {"how": "aside"}, means="goes on", sounds="odd") and says(task, line | {"how": "yes"}, means="goes on", sounds="odd")
     task, line = next((t, x) for t, x in some if x["kind"] == "add")
     assert "leaves something out" in says(task, line, means="more") and says(task, line, means="instead", numbers=[1])
+
+
+def test_the_words_people_begin_with_are_taken_for_the_same_by_both_models():
+    lists = {"stop": ["Stop it", "stop it now", "stop, stop", "Never mind"], "off": ["Never mind", "Let me start over", "Cut that"], "more": ["Also", "Add that too"]}
+
+    class Writer:
+        def ask(self, system, prompt, form, **more):
+            if "openings" in form["properties"]:
+                return {"openings": lists["more" if "thinks of one more thing" in prompt else "off" if "have changed their mind" in prompt else "stop"]}
+            return {"thinks": "stop" if "Stop" in prompt.split("“")[1] else "more" if "Also, make" in prompt else "different", "said": "often"}
+
+    class Reader(Writer):
+        def ask(self, system, prompt, form, **more):
+            return super().ask(system, prompt, form) | ({"said": "hardly ever"} if "Cut that" in prompt else {})
+
+    assert turns.openings(Writer(), Reader(), "en") == {"stop": ["Stop it"], "off": ["Never mind"], "more": ["Also"]}
 
 
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():

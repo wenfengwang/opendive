@@ -235,11 +235,14 @@ off = "List different ways in which people begin to speak in {language} when som
 more = "Somebody is just working for a person on a computer, and the person thinks of one more thing that they want to have done as well. List different ways in which the sentence begins that names this thing, in {language}. Only the first words, one to four of them, after which the thing itself follows at once in the same sentence. They are not a sentence of their own, and not a question. No two may differ only by a word such as please or by a particle at the end. Already on the list: {taken}."
 taken = """Somebody is working for a person on a computer. While they are at it, the person begins to speak, and the first words are: “{words}”. What does the one who is working think at this moment?
 - stop = I have to stop at once
+- later = I am to stop as soon as something is finished
 - different = something was wrong, or the person wants it differently now
 - more = there is one more thing to do
 - go on = I am to go on
 - nothing = these words tell nothing yet
-- odd = nobody begins to speak like this in {language}"""
+- odd = nobody begins to speak like this in {language}, because these words do not belong together or are only used in writing
+Then say how often people in everyday life say just these words at such a moment."""
+thing = { en = "make the title bold", zh = "把标题加粗" }
 
 [turn.what]
 drop_rest = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person says that the rest is off. Nothing has to be put back, and nothing else is wanted."

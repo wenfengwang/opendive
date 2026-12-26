@@ -44,9 +44,10 @@ STOP_WORD = {"en": r"\bstop\b", "zh": "停"}
 EARLY_WORDS = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold|never|sorry|actually|cancel|forget|scratch|don't|not|leave|skip|drop|instead)\b", "zh": r".{0,3}([停不别算等错]|先别|取消)"}
 # What sounds at first as if the work had to end, and what sounds as if all of it had to be done once more.
 HALT = {"en": r"\W*(\w+\W+){0,1}(stop|no|wait|hold on|never mind|sorry|cancel|forget|don't)\b", "zh": r".{0,3}(停|不对|不是|不要|不用|别|算了|等等|等一下|错了|取消)"}
-AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|从头"}
+AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo)\b", "zh": r"重来|重新(开始|来|做)|重做|从头"}
 LONGEST = {"en": 34, "zh": 60}
 MEANS = {"nothing": "goes on", "more": "more", "detail": "other detail", "less": "less", "instead": "instead", "off": "all off"}
+LISTS = 10
 # Numbers that sound almost the same.
 TEENS = {(n + 10, 10 * n) for n in range(3, 10)}
 
@@ -350,7 +351,7 @@ def unsaid(said: str, lang: str, line: Row, first: str, early: bool, stop: bool 
 
 
 def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
-    """With which words people begin, as many different ones as the writing model knows and the reading model takes for what they are."""
+    """With which words people begin, the first ones that come to the writing model. If it has to go on for long, it makes up what nobody says. Both models have to take them for what they are."""
     out, language = {}, LANGUAGES[lang]
     bare = lambda x: re.sub(r"(please|now|啊|哦|呢|呀|喽|了|啦|吧|哎|嘛|嗯)+$", "", norm(x))
 
@@ -360,14 +361,21 @@ def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
 
     for group in ("stop", "off", "more"):
         some: list[str] = []
-        for seed in range(8):
-            prompt = TURN["openings"][group].format(language=language, stop={"en": "stop", "zh": "停"}[lang], taken=", ".join(some) or "nothing")
+        for seed in range(LISTS):
+            prompt = TURN["openings"][group].format(language=language, stop={"en": "stop", "zh": "停"}[lang], taken=", ".join(some[-12:]) if seed % 2 else "nothing")
             for x in (re.sub(r"[\s.,!?，。！？…]+$", "", x.strip()) for x in ask(writer, TURN["opener"].format(language=language), prompt, record(openings=listed(text(40, 1), 10, 20)), 0.9, seed)["openings"]):
                 if bare(x) and bare(x) not in map(bare, some) and fits(x, group):
                     some.append(x)
-        takes = lambda x: ask(reader, SAY["reader"], TURN["openings"]["taken"].format(words=x, language=language), record(thinks={"enum": ["stop", "different", "more", "go on", "nothing", "odd"]}), 0.0, 0)["thinks"]
-        out[group] = [x for x in some if takes(x) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group]]
+        # Words before one more thing are judged with a thing behind them.
+        ends = [f"{comma}{TURN['openings']['thing'][lang]}" for comma in {"en": (", ", " "), "zh": ("，", "")}[lang]] if group == "more" else [""]
+        out[group] = [x for x in some if any(all(taken(x + end, model, language) in {"stop": ("stop",), "off": ("stop", "different"), "more": ("more",)}[group] for model in (reader, writer)) for end in ends)]
     return out
+
+
+def taken(words: str, model: Model, language: str) -> str:
+    """What somebody who hears these words thinks at once, or nothing if hardly anybody says them."""
+    got = ask(model, SAY["reader"], TURN["openings"]["taken"].format(words=words, language=language), record(thinks={"enum": ["stop", "later", "different", "more", "go on", "nothing", "odd"]}, said={"enum": ["often", "sometimes", "hardly ever"]}), 0.0, 0)
+    return "" if got["said"] == "hardly ever" else got["thinks"]
 
 
 def pick(turner: Turner, rows: list[Row], count: int) -> tuple[list[tuple[Row, Row]], Counter]:
