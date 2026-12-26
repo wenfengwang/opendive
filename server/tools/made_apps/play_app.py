@@ -43,10 +43,10 @@ ELSEWHERE = """state => {
 
 
 def group(inputs: int) -> int:
-    return next(i for i, (most, _) in enumerate(LENGTHS) if inputs <= most)
+    return next((i for i, (most, _) in enumerate(LENGTHS) if inputs <= most), len(LENGTHS) - 1)
 
 
-FAR_CASES = "(goals, list) => { const first = RT.initial, made = Plan.compile(goals); return list.map(([id, p]) => { try { return Hand.far(made.find(g => g.id === id).steps(RT.clone(first), p)); } catch { return false; } }); }"
+FAR_CASES = "(goals, list) => { const first = RT.initial, made = Plan.compile(goals); return list.map(([id, p]) => { try { return Hand.far(Plan.stepsOf(made.find(g => g.id === id), p, RT.clone(first))); } catch { return false; } }); }"
 
 
 def pick(rng: random.Random, cases: dict[str, list[dict]], used: Counter, aim: int) -> list[dict]:
