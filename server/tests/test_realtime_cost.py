@@ -17,7 +17,7 @@ from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Drag as Dragged
 from closed_loop.tasks import Key, Obs, Task
-from conftest import wait_for_listeners
+from conftest import as_soon_as_somebody_listens
 from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText, action_from_json, to_commands
@@ -757,7 +757,7 @@ def test_the_model_answers_through_a_socket_until_nobody_asks(tmp_path):
     def answer(*, image, done):
         return {"sum": int(image.sum()), "kind": image.dtype.str, "done": done}
 
-    working = threading.Thread(target=lambda: (wait_for_listeners(address), work(answer, address)))
+    working = threading.Thread(target=as_soon_as_somebody_listens, args=(work, answer, address))
     working.start()
     model = Model(address)
     assert model.ask(image=np.ones((720, 1280, 3), np.uint8), done=["ä", "删除"]) == {"sum": 720 * 1280 * 3, "kind": "|u1", "done": ["ä", "删除"]}
@@ -773,9 +773,8 @@ def test_a_broken_model_is_not_taken_for_an_answer(tmp_path):
         raise ValueError("out of memory")
 
     def serve():
-        wait_for_listeners(address)
         with pytest.raises(ValueError):
-            work(fail, address)
+            as_soon_as_somebody_listens(work, fail, address)
 
     working = threading.Thread(target=serve)
     working.start()
