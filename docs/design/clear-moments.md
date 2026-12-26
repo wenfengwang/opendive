@@ -30,9 +30,9 @@ A step that is clear stays clear until the user says something that changes it. 
 
 ## Who marks what
 
-In training data, a model marks the word from which each step is clear. It does not mark stops. Three models marked the same English requests, and they agreed on only 43% of the stops ([#59](https://github.com/wenfengwang/opendive/issues/59#issuecomment-8081885787)).
+In training data, a model marks the word from which each step is clear. It does not decide whether there is a **stop**. Three models marked the same English requests, and they agreed on only 43% of the stops ([#59](https://github.com/wenfengwang/opendive/issues/59#issuecomment-8081885787)). Nearly every time they differed, one had marked a stop and the other had not.
 
-The program that makes a session writes the **stop**, and any **start** after it, by the rules on this page. It chose what the user says, so it knows the word that takes a step back, puts it on hold or stops it.
+The program that makes a session knows whether the user takes a step back, puts it on hold or stops it. It writes the stop, and any **start** after it, by the rules on this page. If a model wrote the sentence and the program does not know which word it is, a model is asked for that word only.
 
 ## Which endings count
 
