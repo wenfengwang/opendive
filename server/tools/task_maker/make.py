@@ -41,7 +41,7 @@ LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {
 ONE_DAY = {"en": r"\b(only|just|alone|single|nothing (but|except)|by itself|day view|one day|(whole|full|entire) (day|screen|page))\b", "zh": "只|单独|单看|就看|光看|日视图|[那这]一天|当天|一整天|整天"}
 # What makes a new event sound as if it were in the calendar already.
 THERE = {"en": r"\b(move|reschedule|push|shift|postpone)\b[^.,;!?]{{0,14}}{title}", "zh": "[把将][^，。；！？]{{0,6}}{title}[^，。；！？]{{0,4}}[挪改移调换推]"}
-EDITS = {"en": r"\b(add|update|change|set|pin|edit)\b[^,.]{0,40}\b(description|topic|member count|members|people|info|introduction)", "zh": "(加上|加个|加一?下|添加|更新|改成|改为|置顶|换成|设置?)[^，。]{0,12}(简介|介绍|说明|人数|公告|多少人)|(简介|介绍|说明|人数)[^，。]{0,8}(更新|加上|改)"}
+EDITS = {"en": r"\b(add|update|change|set|pin|edit)\b[^,.]{0,40}\b(description|topic|member count|members|people|info|introduction)", "zh": "置顶|(加上|加个|加一?下|添加|更新|改成|改为|换成|设置?)[^，。]{0,12}(简介|介绍|说明|人数|公告|多少人)|(简介|介绍|说明|人数)[^，。]{0,8}(更新|加上|改)"}
 CALLS = {"en": r"(?!)", "zh": "(嘿|哎|喂|那个)?[，,]?[\u4e00-\u9fff]{1,3}(师傅|老师|经理|医生|哥|姐|总|工|叔|阿姨|老板)[，,]"}
 VAGUE = {"en": r"\b(deal with|take care of|handle|sort out)\b", "zh": "(处理|弄|搞|存)一?下"}
 CLEAR = {
