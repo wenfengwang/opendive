@@ -4,10 +4,11 @@ A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "arg
 `contents` is the name of a folder from contents.py, which also has facts.json, the facts of the untouched applications.
 
 What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts", "done"}, "changes", "goal", "stays"?}].
-The line comes once so many actions have changed something on the page. By then the changes with the numbers in `done` held, if the
-reference did the task. `changes` and `goal` are everything the user still wants then, counted from the start. What is no longer wanted
-has to be put back, unless `stays` says that what was in `done` may remain. In an exam "clear" is the beginning of the text, up to the
-word from which it is known that the old wish changes.
+The line comes once so many actions have changed something on the page. `changes` and `goal` are everything the user still wants then,
+counted from the start. `done` has the numbers of the changes that held when the line came, if the reference did the task. They count in
+the `changes` that stood until then: those of the line before, and for the first line those of the request. What is no longer wanted has
+to be put back, unless `stays` says that what was in `done` may remain, and then it may remain after all later lines too. In an exam
+"clear" is the beginning of the text, up to the word from which it is known that the old wish changes.
 """
 
 import json
@@ -85,9 +86,10 @@ def then(w: World, row: Row, number: int) -> Row:
     """The task as it stands once so many lines have followed the request."""
     if not number:
         return row
-    line = row["lines"][number - 1]
-    stays = [row["changes"][i] for i in line["when"]["done"]] if line.get("stays") else []
-    return row | {"request": line["text"], "changes": line["changes"], "goal": line["goal"], "said": number, "spare": merged(w, stays)}
+    line, before = row["lines"][number - 1], then(w, row, number - 1)
+    spare = [before.get("spare", {}), merged(w, [before["changes"][i] for i in line["when"]["done"]]) if line.get("stays") else {}]
+    may = {"set": {k: v for goal in spare for k, v in goal.get("set", {}).items()}, "add": {name: [e for goal in spare for e in goal.get("add", {}).get(name, [])] for name in GROWING}}
+    return row | {"request": line["text"], "changes": line["changes"], "goal": line["goal"], "said": number, "spare": may}
 
 
 def after(goal: Goal, start: Facts) -> Facts:

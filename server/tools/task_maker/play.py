@@ -67,7 +67,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
         elif json.loads(known.read_text(encoding="utf-8")) != before:
             return {"id": row["id"], "problem": "the applications did not start as the contents say"}
         w, _ = world(worlds / row["contents"])
-        task = build(row, worlds)
+        wish, task = row, build(row, worlds)
         d.start_clock(time.monotonic())
         idle = acts = 0
         seen: list[list[tuple[float, Any]]] = []
@@ -75,7 +75,8 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             done = task.done(obs)
             if len(seen) < len(lines) and (done or acts >= (n := lines[len(seen)]["when"]["acts"]) + (n and late)):
                 seen.append([(0, facts(obs.state))])
-                task = build(then(w, row, len(seen)), worlds)
+                wish = then(w, row, len(seen))
+                task = build(wish, worlds)
                 done = task.done(obs)
             if done and len(seen) == len(lines):
                 break
@@ -96,7 +97,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
             now = facts(obs.state)
             for facts_later in seen[-1:]:
                 facts_later.append((len(facts_later) + 1, now))
-            hold = [i for i, c in enumerate(row["changes"]) if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, now)]
+            hold = [i for i, c in enumerate(wish["changes"]) if not missing(OPERATIONS[c["op"]].goal(w, **c["args"]), start, now)]
             actions.append({"command": command, "on": on, "acts": acts, "done": hold, "heard": len(seen)})
         time.sleep(1.2)
         end = facts(d.observe().state)

@@ -1,6 +1,7 @@
 import json
 import random
 import shutil
+from functools import reduce
 
 import pytest
 from test_task_maker import LIGHT, MUTE, VALUES, Fake, run, task, untouched, world  # noqa: F401
@@ -41,6 +42,20 @@ def test_after_the_line_only_the_new_wish_counts(world, stays, done):
     # What was finished only after the user had begun to speak has to go as well.
     assert bool(wrong(second["goal"], start, both, second["spare"])) != (stays and done == [0])
     assert wrong(second["goal"], start, after(row["goal"], start), second["spare"]) and ignored(row, world, start) == []
+
+
+def test_the_numbers_of_a_later_line_count_in_what_was_wanted_until_then(world):
+    row = task(world, MUTE, LIGHT)
+    volume, wifi = VOLUME, change(world, "setting", {"name": "wifi", "value": "False"})
+    lines = [say(world, row, "switch", volume, stays=True), say(world, row, "switch", wifi, stays=True)]
+    row["lines"] = [line | {"text": text, "when": {"acts": 1, "done": [0]}} for line, text in zip(lines, "xy")]
+    goals = [merged(world, [c]) for c in (*row["changes"], volume, wifi)]
+    start = untouched(world, merged(world, [*row["changes"], volume, wifi]))
+    third = then(world, row, 2)
+    problems = lambda *some: wrong(third["goal"], start, reduce(lambda now, i: after(goals[i], now), some, start), third["spare"])
+    # The volume was in place when the last line came, and the sound was off when the first one did. The appearance was still to come.
+    assert third["request"] == "y" and problems(3) == problems(3, 2) == problems(3, 0) == problems(3, 0, 2) == []
+    assert problems(3, 1) and problems(0, 2)
 
 
 def test_a_check_that_does_not_need_the_line_is_reported(world):
