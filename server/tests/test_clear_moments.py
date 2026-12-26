@@ -125,7 +125,7 @@ def test_steps_that_cannot_be_undone_wait_for_the_end():
 
 
 def test_deleting_and_sending_wait_even_if_the_model_misses_them():
-    steps = ["click the trash icon to delete the mail", "点击“发送”按钮", "click the Undo link to cancel the send", "open the folder trash"]
+    steps = ["click the trash icon to delete the mail", "点击“发送”按钮", "click the Undo link to cancel the send", "click Send to Back"]
     server = Answers('{"steps": []}', "Marks:\na: start 1\nb: start 1\nc: start 1\nd: start 1", '{"steps": ["a", "b", "c", "d"]}')
     assert [step["undo"] for step in server.mark(request("Delete it and more", *steps), "The rules.")["steps"]] == [False, False, True, True]
 
