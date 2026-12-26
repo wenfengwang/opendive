@@ -4,6 +4,7 @@ import json
 import random
 import re
 import tomllib
+import zipfile
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
@@ -62,11 +63,11 @@ Row = dict[str, Any]
 
 # Clearer names for the reading model, which goes by the name more than by the explanation.
 CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another folder", "view.compress": "compress", "view.rename": "rename file", "view.rename folder": "rename folder", "view.new-folder": "new folder", "view.move-to-trash": "move to trash",
-          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
+          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.star": "star", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
           "SearchDialog": "find and replace", "InsertAnnotation": "comment", "AssignLayout": "slide layout", "FormatArea": "fill box", "PageDialog": "page settings", "look up": "number from another file", "Move": "move tab", "Protect": "protect tab",
           "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "DecrementLevel": "make a point part of the one before it",
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",
-          "ObjectAlignLeft": "box to the left edge of the slide", "ObjectAlignRight": "box to the right edge of the slide", "AlignUp": "box to the upper edge of the slide", "AlignMiddle": "box to the middle of the slide",
+          "ObjectAlignLeft": "box to the left edge of the slide", "ObjectAlignRight": "box to the right edge of the slide", "AlignUp": "box to the upper edge of the slide", "AlignMiddle": "box up or down to the middle of the slide",
           "SlideSetup": "slide background", "HeaderAndFooter number": "slide numbers", "HeaderAndFooter footer": "footer on all slides",
           "FillDown": "copy the uppermost cell into the ones below", "fill the empty cells": "write the same into all empty cells of a column", "InsertObjectChart": "insert chart", "DataDataPilotRun": "pivot table", "InsertGraphic": "insert picture"}
 
@@ -76,7 +77,7 @@ class Bad(Exception):
 
 
 def called(id: str) -> str:
-    return "formula" if id.startswith("formula") else CALLED.get(id, id)
+    return "formula" if id.startswith("formula") else CALLED.get(id) or CALLED.get(id.removesuffix(" folder")) or id
 
 
 def bucket(steps: int) -> int:
@@ -192,13 +193,16 @@ def begin(rng: random.Random, known: Row, path: str, changes: list[Row], how: st
     return {"folder": folder}, select + (1 if how == "closed" else 2) + bool(away), False
 
 
-def begin_files(rng: random.Random, known: Row, action: files.Action, path: str) -> dict[str, tuple[Row, int, bool]]:
+def begin_files(rng: random.Random, known: Row, action: files.Action, place: Row) -> dict[str, tuple[Row, int, bool]]:
     """The same for the file manager, for all beginnings that there are."""
-    if action.what == "in the trash":
-        return {"shown": ({"folder": "trash:///"}, 1, True), "elsewhere": ({"folder": rng.choice(["", "Documents"])}, 2, False), "nothing": ({}, 2, False)}
-    inside = action.what in ("folder", "own folder") and action.id != "view.rename folder"
+    path = place["path"]
+    if action.what in ("in the trash", "whole trash"):
+        select = action.what == "in the trash"
+        return {"shown": ({"folder": "trash:///"}, select, True), "elsewhere": ({"folder": rng.choice(["", "Documents"])}, select + 1, False), "nothing": ({}, select + 1, False)}
+    several = action.what == "several files"
+    inside = several or action.id in ("view.new-folder", "win.bookmark-current-location")
     parent = path if inside else str(Path(path).parent)
-    parent, select = "" if parent == "." else parent, 0 if inside else 1
+    parent, select = "" if parent == "." else parent, len(place["paths"]) if several else 0 if inside else 1
     out = {"shown": ({"folder": parent}, select, True), "nothing": ({}, select + 1 + bool(parent) + ("/" in parent), False)}
     out["behind"] = {"folder": parent, "open": [{"file": rng.choice([p for p, f in known["files"].items() if f["kind"] in APPS]), "at": {}}]}, select + 1, False
     if not inside:
@@ -247,6 +251,10 @@ class Picker:
         self.tried: Counter[tuple[str, str]] = Counter()
         self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
+        for path, file in self.known["files"].items():
+            if file["kind"] == "zip":
+                with zipfile.ZipFile(folder / "home" / path) as z:
+                    file["inside"] = z.namelist()
         self.places = {p: PLACES[f["kind"]](f) for p, f in self.known["files"].items() if f["kind"] in PLACES}
         self.before = {p: office.after(folder / "home" / p, []) for p in self.places}
 
@@ -466,7 +474,7 @@ class Picker:
             path_b, behind = "", False
             second = self.among_files(first)
             action = files.BY_ID[second["function"]]
-            clicks = 1 + second["place"]["path"].count("/") + (action.what == "file") + action.clicks
+            clicks = 1 + second["place"]["path"].count("/") + (len(files.meant(second["place"])) if action.what != "folder" else 0) + action.clicks
         else:
             path_b, behind = self.some_file(other), rng.random() < 0.4
             second = self.change(path_b, False) | {"app": other, "file": path_b}
@@ -484,7 +492,7 @@ class Picker:
         elif behind:
             clicks += 2
         goals = [self.judged(app, path, [first])]
-        goals.append(self.judged(other, path_b, [second]) if path_b else ({"ways": [files.BY_ID[second["function"]].after(files.paths(known), second["place"]["path"], second["value"])]} | ({"typed": [second["value"]]} if files.BY_ID[second["function"]].typed else {}), 1))
+        goals.append(self.judged(other, path_b, [second]) if path_b else ({"ways": [files.outcome(known, files.BY_ID[second["function"]], second["place"], second["value"])]} | ({"typed": [second["value"]]} if files.BY_ID[second["function"]].typed else {}), 1))
         typed = [t for goal, _ in goals for t in goal.pop("typed", ())]
         return {"app": "several", "functions": [c["function"] for c in changes], "kept_out": False, "changes": changes, "goal": {"parts": [goal for goal, _ in goals]} | ({"typed": typed} if typed else {}),
                 "steps": more + clicks, "begins": how, "seen": False, "start": start, "refused": sum(n for _, n in goals)}
@@ -493,13 +501,13 @@ class Picker:
         """What happens to a file or a folder that the first change has nothing to do with. The note in which a number was looked up is not needed any more."""
         rng, known = self.rng, self.known
         note = first["value"]["path"] if first["function"] == "look up" and first["value"]["which"] == "new" else ""
-        action = rng.choices(some := [a for a in files.ACTIONS if a.what == "file" or not note and a.what in ("folder", "own folder")], [a.weight for a in some])[0]
+        action = rng.choices(some := [a for a in files.ACTIONS if a.what == "file" or not note and "trash" not in a.what], [a.weight for a in some])[0]
         needed = {first["file"], *(first["value"][k] for k in ("path",) if isinstance(first["value"], dict) and k in first["value"])}
-        places = [p for p in files.places(known) if p["kind"] == action.what and (p["path"] == note if note else not any(n == p["path"] or n.startswith(f"{p['path']}/") for n in needed))]
+        places = [p for p in files.places(known) if p["kind"] == action.what and (p["path"] == note if note else not any(n == q or n.startswith(f"{q}/") for n in needed for q in files.meant(p)))]
         if not places:
             raise Bad("no place")
         place = rng.choice(places)
-        value = action.value(rng, known, place["path"]) if action.value else None
+        value = action.value(rng, known, files.meant(place)[0]) if action.value else None
         if action.value and value is None:
             raise Bad("no value")
         return {"function": action.id, "place": place, "value": value, "app": "files"}
@@ -508,18 +516,17 @@ class Picker:
         rng, known = self.rng, self.known
         action = rng.choices(files.ACTIONS, [a.weight for a in files.ACTIONS])[0]
         trash = []
-        if action.what == "in the trash":
+        if "trash" in action.what:
             trash = rng.sample([p for p, f in known["files"].items() if f["kind"] not in APPS], 3)
         known = known | {"trash": trash}
         some = [p for p in files.places(known) if p["kind"] == action.what]
         if not some:
             raise Bad("no place")
         place = rng.choice(some)
-        value = action.value(rng, known, place["path"]) if action.value else None
+        value = action.value(rng, known, files.meant(place)[0]) if action.value else None
         if action.value and value is None:
             raise Bad("no value")
-        all_paths = files.paths(known)
-        goal: Row = {"ways": [action.after(all_paths, place["path"], value)]} | ({"typed": [value]} if action.typed else {})
+        goal: Row = {"ways": [files.outcome(known, action, place, value)]} | ({"typed": [value]} if action.typed else {})
         change = {"function": action.id, "place": place, "value": value}
         return self.started({"app": "files", "functions": [action.id], "changes": [change], "goal": goal, "refused": 1, "trash": trash}, wanted)
 
@@ -539,7 +546,7 @@ class Picker:
             options = switches.begin(self.rng, picked, lambda: self.rng.choice(sorted(self.places)))
         elif task["app"] == "files":
             action = files.BY_ID[changes[0]["function"]]
-            clicks, options = action.clicks, begin_files(self.rng, self.known, action, changes[0]["place"]["path"])
+            clicks, options = action.clicks, begin_files(self.rng, self.known, action, changes[0]["place"])
         else:
             clicks = sum(FUNCTIONS[task["app"], c["function"]].clicks for c in changes) + (2 if changes[0]["function"] != "look up" else -2) * (len(changes) - 1)
             if task.get("together"):
@@ -731,7 +738,8 @@ def named(file: Row, place: Row) -> tuple[str, set[str]]:
         t = next(t for t in file["tabs"] if t["name"] == at["sheet"])
         if kind in (*NEW_COLUMN, "under a column"):
             col, row = re.match(r"([A-Z]+)(\d+)", at["cells"]).groups()
-            return at["sheet"], {col, f"{col}{row}"} | ({f"{col}{int(row) - 1}"} if kind == NEW_COLUMN[1] else set())
+            # Nothing else is in this column, or below it.
+            return at["sheet"], {col, *(f"{col}{n}" for n in (range(1, int(row) + 1) if kind in NEW_COLUMN else (int(row), int(row) + 1)))}
         if kind == "empty cells":
             return at["sheet"], {re.match("[A-Z]+", at["cells"])[0]}
         if kind in ("tab", "tabs", "table", "list", "headings and above", "pivot source"):
@@ -761,8 +769,11 @@ def named(file: Row, place: Row) -> tuple[str, set[str]]:
 
 def understood(file: Row, kind: str, where: str) -> str:
     """The place as the reading model wrote it, in the form of `named`."""
-    where = where.strip()
-    if kind == "table column" and (m := re.search(r"column (\d+)", where)):
+    # The reading model copies these two words from what it was told.
+    where = re.sub(r"^(\d+)\W+some words\b\W*", r"\1 ", where.strip()).strip()
+    if kind in ("slide", "later slide") and (m := re.fullmatch(r"(?:slide )?(\d+)\W+(?:title|text)", where.lower())):
+        return m[1]
+    if kind == "table column" and (m := re.search(r"(?:column|cell) (\d+)", where)):
         return f"column {m[1]}"
     if kind == "corrected cell" and file["kind"] == "docx" and (m := re.search(r"row (\d+)\W+(?:column|cell) (\d+)", where)):
         return f"row {m[1]}, column {m[2]}"
@@ -817,7 +828,7 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
         return bool(m) and hundredths(wanted) == hundredths(f"{m[1]} {'cm' if m[2] in ('cm', '厘米', 'centi') else 'in'}")
     if isinstance(wanted, int):
         return bool(m := re.search(r"\d+", got)) and int(m[0]) == wanted
-    return norm(str(wanted)) == norm(got.rsplit("/", 1)[-1] if "/" in str(wanted) and norm(got) != norm(str(wanted)) else got)
+    return norm(got) in {norm(str(wanted)), *([norm(wanted.rsplit("/", 1)[-1])] if f.given == files.BY_ID["view.cut"].given else [])}
 
 
 def formula_in(got: str) -> str:
@@ -852,8 +863,11 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], a["where"].strip().upper()) not in ends]
     if task.get("together") or any(c["place"]["kind"] in ("two rows", "some rows", "some paragraphs") for c in task["changes"]):
         left = joined(left)
+    if any(about(task, c)[0] == "files" for c in task["changes"]):
+        there = {*files.paths(known)}
+        left = [a | {"file": f} for a in left for some in [re.split(r"\s*[,;]\s*|\s+and\s+", a["file"])] for f in (some if len(some) > 1 and {f.strip("/ ") for f in some} <= there else [a["file"]])]
     problems = []
-    for c in task["changes"]:
+    for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else [c])):
         app, path = about(task, c)
         f = files.BY_ID[c["function"]] if app == "files" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
 
@@ -865,12 +879,13 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
             if app in SWITCHED:
                 return "" if norm(a["value"]) == norm(c["value"]) else f"it does not say this clearly: {c['place']['says']} {f.does(c['value'])}"
             if app == "files":
-                if a["file"].strip("/ ") != c["place"]["path"]:
+                if a["file"].strip("/ ") != c["place"]["path"] and c["place"]["kind"] != "whole trash":
                     return f"it is not clear that this is meant: {c['place']['says']}"
             else:
                 file = known["files"][path]
                 tab, wheres = named(file, c["place"])
-                if a["file"] != path or tab and a["tab"] != tab or "*" not in wheres and understood(file, c["place"]["kind"], a["where"]) not in wheres:
+                got = understood(file, c["place"]["kind"], a["where"])
+                if a["file"] != path or tab and a["tab"] != tab or not {"*", got, f"{got} {norm(a['value'])}"} & wheres:
                     return f"it is not clear that this is meant: {c['place']['says']}"
             # Which number it is follows from the cell and the file where it stands.
             right = looked_up and a["source"] == c["value"]["path"] or same_value(f, c["value"], a["value"]) and (not c["function"].startswith("formula") or check(c, formula_in(a["value"])))
@@ -919,6 +934,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "the text under a title is more than one line"
         if c["function"] == "InsertGraphic" and re.search(r"换成|替换|\b(replace|swap)", said):
             return "there is no picture yet that a new one could replace"
+        if c["function"] == "AlignMiddle" and not re.search(r"上下|垂直|竖直|往[上下]|向[上下]|\b(up|down|vertical\w*|height)\b", said, re.IGNORECASE):
+            return "it does not say that the box only goes up or down"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
             titles = [norm(s["title"]) for s in known["files"][about(task, c)[1]]["slides"]]
             if any(t in norm(said) and t not in titles[place["at"][0]["slide"]] for t in titles):
@@ -967,7 +984,7 @@ def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[
         prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes="\n".join([SAY["switch"], SAY["open"], SAY["other"]]), request=request, where=SAY["where"]["switched"])
         return misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
     apps = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])]
-    options = {called(f.id): f for app in reversed(apps) for f in (files.ACTIONS if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula")])}
+    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula")])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
     names = [*options, *(["formula"] if "scalc" in apps else []), "open", "other"]
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]

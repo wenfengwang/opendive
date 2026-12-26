@@ -153,9 +153,14 @@ def office(ask):
     return {}
 
 
+def digest(name, data):
+    # The text editor ends the last line when it saves.
+    return hashlib.sha256(data.rstrip(b"\n") if name.endswith(PLAIN) else data).hexdigest()[:16]
+
+
 def inside_zip(path):
     with zipfile.ZipFile(path) as z:
-        return {i.filename: None if i.is_dir() else hashlib.sha256(z.read(i)).hexdigest()[:16] for i in z.infolist()}
+        return {i.filename: digest(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir()}
 
 
 def content(path):
@@ -168,9 +173,7 @@ def content(path):
             return inside_zip(path)
         except zipfile.BadZipFile:
             pass
-    data = path.read_bytes()
-    # The text editor ends the last line when it saves.
-    return hashlib.sha256(data.rstrip(b"\n") if path.suffix in PLAIN else data).hexdigest()[:16]
+    return digest(path.name, path.read_bytes())
 
 
 def starred():

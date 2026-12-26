@@ -301,6 +301,11 @@ def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch
     assert make.slip(asks, {}, "add up the boxes") and not make.slip(asks, {}, "put a formula there that adds up the boxes") and make.slip(wants, {}, "用公式算一下总数") and not make.slip(wants, {}, "算一下总数")
 
 
+def test_a_box_goes_to_the_middle_only_for_those_who_say_in_which_direction():
+    task = {"changes": [{"function": "AlignMiddle", "place": {"kind": "slide title box"}}]}
+    assert make.slip(task, {}, "把标题框移到幻灯片正中间") and not make.slip(task, {}, "把标题框上下居中") and not make.slip(task, {}, "move the title box down to the middle of the slide")
+
+
 def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypatch):
     p = picker(person)
     for t in just(p, "two-files", 40, monkeypatch):
@@ -316,7 +321,8 @@ def test_places_are_understood_in_all_the_ways_they_are_written():
     named = lambda file, kind, at, where: make.understood(file, kind, where) in make.named(file, {"kind": kind, "at": [at]})[1]
     assert all(named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, x) for x in ("7:12", "7-12", "A7:B12")) and not named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, "7:11")
     assert all(named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, x) for x in ("B", "B4, B9", "B2:B21")) and not named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, "A4, B9")
-    assert all(named(sheet, "new column from the second row on", {"sheet": "Orders", "cells": "C3:C21"}, x) for x in ("C", "C2", "C3", "C3:C21"))
+    assert all(named(sheet, kind, {"sheet": "Orders", "cells": "C3:C21"}, x) for kind in make.NEW_COLUMN for x in ("C", "C1", "C2", "C3", "C3:C21")) and not named(sheet, make.NEW_COLUMN[0], {"sheet": "Orders", "cells": "C3:C21"}, "B3")
+    assert named({"kind": "pptx"}, "slide", {"slide": 2}, "3 title") and not named({"kind": "pptx"}, "slide", {"slide": 2}, "2 title")
     assert named(text, "some paragraphs", {"paragraphs": [4, 6]}, "4-6")
     rows = lambda *some: [{"change": "Bold", "file": "a", "tab": "Orders", "where": x, "value": ""} for x in some]
     assert [a["where"] for a in make.joined(rows("7", "8", "9:11"))] == ["7:11"] and [a["where"] for a in make.joined(rows("3, 7"))] == ["3", "7"] and [a["where"] for a in make.joined(rows("B and D"))] == ["B", "D"]
@@ -394,16 +400,37 @@ def test_a_formula_counts_by_what_it_gives():
 
 
 def test_the_file_manager_does_what_the_goal_says(person):
-    known = json.loads((person / "files.json").read_text(encoding="utf-8"))
+    known = picker(person).known
     everything = home.paths(known)
     for action in home.ACTIONS:
-        here = known | {"trash": ["Downloads/manual.pdf"]} if action.what == "in the trash" else known
+        here = known | {"trash": [p for p in known["files"] if p.startswith("Downloads/")][:2]} if "trash" in action.what else known
         place = next(p for p in home.places(here) if p["kind"] == action.what)
-        value = action.value(random.Random(1), here, place["path"]) if action.value else None
-        goal = action.after(home.paths(here), place["path"], value)
+        value = action.value(random.Random(1), here, home.meant(place)[0]) if action.value else None
+        goal = home.outcome(here, action, place, value)
         assert goal and not any(k.startswith("files ") and k[6:] in everything and v is not None for k, v in goal.items() if action.id != "view.restore-from-trash"), action.id
-    assert home.BY_ID["view.rename folder"].after(["Documents", "Documents/Old", "Documents/Old/a.txt"], "Documents/Old", "New") == {
+    old = {"files": {"Documents/Old/a.txt": {"kind": "txt"}, "Documents/Old/b.txt": {"kind": "txt"}, "Documents/c.zip": {"kind": "zip", "inside": ["x.txt", "y.txt"]}}}
+    folder = {"kind": "own folder", "path": "Documents/Old"}
+    assert home.outcome(old | {"files": {"Documents/Old/a.txt": {}}}, home.BY_ID["view.rename folder"], folder, "New") == {
         "files Documents/Old": None, "files Documents/Old/a.txt": None, "files Documents/New": "folder", "files Documents/New/a.txt": {"as": "Documents/Old/a.txt"}}
+    assert home.outcome(old, home.BY_ID["view.compress folder"], folder, "all")["files Documents/all.zip"]["zip"] == {"Old/a.txt": "Documents/Old/a.txt", "Old/b.txt": "Documents/Old/b.txt"}
+    assert home.outcome(old, home.BY_ID["view.move-to-trash folder"], folder, None)["trash Documents/Old"] == {"tree": "Documents/Old"}
+    assert home.outcome(old, home.BY_ID["view.extract-here"], {"path": "Documents/c.zip"}, None) == {"files Documents/c": "folder", "files Documents/c/x.txt": {"in": ["Documents/c.zip", "x.txt"]}, "files Documents/c/y.txt": {"in": ["Documents/c.zip", "y.txt"]}}
+
+
+def test_several_files_are_one_change_for_whoever_asks_and_one_for_each_file_for_the_reading_model():
+    some = {f"Downloads/{n}.pdf": {"kind": "pdf"} for n in "ab"} | {"Downloads/c.png": {"kind": "png"}, "Documents/Bills/d.txt": {"kind": "txt"}}
+    known = {"files": some, "short": {"folders": ["Invoices"], "names": []}}
+    place = next(p for p in home.places(known) if p["kind"] == "several files" and "all PDF files" in p["says"])
+    assert place["paths"] == ["Downloads/a.pdf", "Downloads/b.pdf"]
+    task = {"app": "files", "functions": ["view.new-folder-with-selection"], "changes": [{"function": "view.new-folder-with-selection", "place": place, "value": "Invoices"}], "goal": {}}
+    assert home.outcome(known, home.BY_ID["view.new-folder-with-selection"], place, "Invoices") == {
+        "files Downloads/Invoices": "folder", "files Downloads/a.pdf": None, "files Downloads/b.pdf": None, "files Downloads/Invoices/a.pdf": {"as": "Downloads/a.pdf"}, "files Downloads/Invoices/b.pdf": {"as": "Downloads/b.pdf"}}
+    say = lambda change, file, value="": {"change": change, "file": file, "tab": "", "where": "", "value": value}
+    new, move = say("new folder", "Downloads", "Invoices"), "move to another folder"
+    heard = lambda *changes: make.misread(known, task, {"sounds": "clear", "changes": [*changes]}, None)
+    assert not heard(new, say(move, "Downloads/a.pdf", "Downloads/Invoices"), say(move, "Downloads/b.pdf", "Invoices"))
+    assert not heard(new, say(move, "Downloads/a.pdf, Downloads/b.pdf", "Downloads/Invoices"))
+    assert heard(new, say(move, "Downloads/a.pdf", "Invoices")) and heard(new, *(say(move, f"Downloads/{n}", "Invoices") for n in ("a.pdf", "b.pdf", "c.png")))
 
 
 def test_switches_start_as_something_else_than_what_is_asked_for():
@@ -470,6 +497,17 @@ def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(r
         else:
             unused.append(id)
     assert not unused
+
+
+@container
+def test_what_a_request_leaves_open_is_right_in_every_way(real):
+    folder, office = real
+    known = json.loads((folder / "files.json").read_text())
+    kinds = {"xlsx": (functions.calc_places, "numbers", "NumberFormatDecimal", "0.00"), "docx": (functions.writer_places, "bulleted list", "DefaultNumbering", "1)"), "pptx": (functions.impress_places, "slide body", "DefaultNumbering", "(")}
+    for kind, (places, name, command, shown) in kinds.items():
+        path, at = next((p, x["at"][0]) for p, f in known["files"].items() if f["kind"] == kind for x in places(f) if x["kind"] == name)
+        found = [office.after(folder / "home" / path, steps) for steps in desk.otherwise([{"at": at, "command": command, "args": {}}])]
+        assert len({json.dumps(x, sort_keys=True) for x in found}) == {"xlsx": 2}.get(kind, 3) and any(f'"{shown}"' in json.dumps(x) for x in found)
 
 
 def outside(desktop, *command):
@@ -544,7 +582,7 @@ def test_a_picture_is_below_a_paragraph_when_it_belongs_to_the_next_one(ada, cur
 @container
 def test_a_file_in_the_trash_is_done_and_one_more_change_is_not(ada):
     path = "Downloads/manual.pdf" if "Downloads/manual.pdf" in (names := json.loads((ada / "files.json").read_text())["files"]) else next(p for p in names if p.endswith(".pdf"))
-    goal = home.BY_ID["view.move-to-trash"].after(home.paths(json.loads((ada / "files.json").read_text())), path, None)
+    goal = home.thrown_away(json.loads((ada / "files.json").read_text()), path)
     with Desktop(Ubuntu(for_training=True)) as d:
         task = desk.Started(d, row("files", {"folder": str(Path(path).parent), "chosen": path}, ways=[goal]), ada.parent)
         assert not task.look()["done"]
@@ -564,7 +602,7 @@ def test_a_task_across_two_programs_is_done_when_both_parts_are(ada):
     path, names = of_kind(ada, "warehouse report"), json.loads((ada / "files.json").read_text())
     pdf = next(p for p in names["files"] if p.endswith(".pdf"))
     steps = make.FUNCTIONS["swriter", "CommonAlignHorizontalCenter"].steps({"paragraphs": [2, 2]}, None)
-    parts = [{"file": path, "ways": [steps]}, {"ways": [home.BY_ID["view.move-to-trash"].after(home.paths(names), pdf, None)]}]
+    parts = [{"file": path, "ways": [steps]}, {"ways": [home.thrown_away(names, pdf)]}]
     with Desktop(Ubuntu(for_training=True)) as d:
         task = desk.Started(d, row("several", {"open": [{"file": path, "at": {"paragraphs": [2, 2], "select": True}}]}, parts=parts), ada.parent)
         d.act({"type": "computer.hotkey", "keys": ["ctrl", "e"]})

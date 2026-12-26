@@ -79,10 +79,10 @@ column = "its heading is “{heading}”, and in every row of the table there st
 
 [where]
 scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "7" for a whole row, "7:12" for rows below each other, "B7" for one cell, "B7:B12" for cells below each other, "all" for the tab or its table as a whole. Two places that are not next to each other are two changes, also if they get the same."""
-swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "12 some words" for these words in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same."""
+swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "12 since last week" for just the words since last week in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same."""
 simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
-files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty."""
+files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty. Several files that get the same are one change for each of them."""
 
 [screen]
 folder = "The file manager shows the folder “{folder}”."

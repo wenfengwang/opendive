@@ -558,6 +558,12 @@ simpress	ShowLicense	Help	License Information	help
 simpress	About	Help	About LibreOffice	help
 nautilus	view.new-folder	nautilus-files-view-context-menus.ui	New Folder	
 nautilus	view.new-folder	nautilus-toolbar.ui	New Folder	
+nautilus	view.new-folder-with-selection	nautilus-files-view-context-menus.ui	New Folder with Selection	
+nautilus	view.star	nautilus-files-view-context-menus.ui	Star	
+nautilus	view.unstar	nautilus-files-view-context-menus.ui	Unstar	nothing has a star at the start
+nautilus	view.set-as-wallpaper	nautilus-files-view-context-menus.ui	Set As Wallpaper	not made yet
+nautilus	win.empty-trash	the bar above the trash	Empty…	
+nautilus	slot.files-view-mode-toggle	nautilus-toolbar.ui	Toggle view	only the view changes
 nautilus	win.bookmark-current-location	nautilus-files-view-context-menus.ui	Add to Bookmarks	
 nautilus	view.paste	nautilus-files-view-context-menus.ui	Paste	half a step of something else
 nautilus	view.select-all	nautilus-files-view-context-menus.ui	Select All	it only goes or selects somewhere
@@ -577,7 +583,7 @@ nautilus	view.delete-from-trash	nautilus-files-view-context-menus.ui	Delete from
 nautilus	view.delete-permanently-menu-item	nautilus-files-view-context-menus.ui	Delete Permanently…	not made yet
 nautilus	view.restore-from-trash	nautilus-files-view-context-menus.ui	Restore From Trash	
 nautilus	view.rename	nautilus-files-view-context-menus.ui	Rename…	
-nautilus	view.extract-here	nautilus-files-view-context-menus.ui	Extract Here	the files have nothing of the kind at the start
+nautilus	view.extract-here	nautilus-files-view-context-menus.ui	Extract Here	
 nautilus	view.extract-to	nautilus-files-view-context-menus.ui	Extract to…	the files have nothing of the kind at the start
 nautilus	view.compress	nautilus-files-view-context-menus.ui	Compress…	
 nautilus	view.properties	nautilus-files-view-context-menus.ui	Properties	it only goes or selects somewhere

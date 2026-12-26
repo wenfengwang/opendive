@@ -37,7 +37,19 @@ BROWSER = ["/usr/bin/google-chrome", "--remote-debugging-port=1337"]
 CALM_SECONDS = 0.7
 CALM_LIMIT = 6.0
 CURSOR_PIXELS = 300
+# What nobody says who asks for numbers in a list, two decimals, percent or commas, with the commands behind the lists and dialogs that do: 1) or 1. or (1), with commas or without them, with decimals or without them.
+LEFT_OPEN = {"DefaultNumbering": ("SetNumber", (1, 2, 3)), "NumberFormatDecimal": ("NumberFormatValue", (2,)), "NumberFormatPercent": ("NumberFormatValue", (10,)), "NumberFormatThousands": ("NumberFormatValue", (4,))}
 Row = dict[str, Any]
+
+
+def otherwise(steps: list[Row]) -> list[list[Row]]:
+    """These steps, and whatever else is as right as they are."""
+
+    def options(one: Row) -> list[Row]:
+        command, numbers = LEFT_OPEN.get(one.get("command", ""), ("", ()))
+        return [one, *(one | {"command": command, "args": {command: n}} for n in numbers)]
+
+    return [[*some] for some in product(*map(options, steps))]
 
 
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
@@ -165,13 +177,19 @@ class Started:
             return [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
         file = goal["file"]
         before = heard(untouched(self.home / file), self.words)
-        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for steps in goal["ways"]]
+        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for way in goal["ways"] for steps in otherwise(way)]
 
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""
         known = self.begun["files"] | self.begun["trash"]
         if not isinstance(wanted, dict):
             return wanted
+        if "tree" in wanted:
+            above = f"{wanted['tree']}/"
+            return {path.removeprefix(above): there for path, there in known.items() if path.startswith(above)}
+        if "in" in wanted:
+            path, name = wanted["in"]
+            return known[path][name]
         return known[wanted["as"]] if "as" in wanted else {name: known[path] for name, path in wanted["zip"].items()}
 
     def _window(self, count: int) -> None:
