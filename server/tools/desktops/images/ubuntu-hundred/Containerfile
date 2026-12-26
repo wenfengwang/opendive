@@ -1,0 +1,21 @@
+# The Ubuntu desktop for training with a hundred more programs. tools/desktop_programs records sessions in them.
+FROM localhost/opendive-ubuntu-training:f50ff86d7e41
+USER root
+# An exam (tools/unseen_programs) needs programs that no model has seen, not even as an icon. So these cannot come in with any other.
+RUN for package in celluloid gnome-mpv easytag easytag-nautilus geogebra geogebra-gnome gwenview kig lximage-qt lximage-qt-l10n mystiq qwinff pdfsam rawtherapee rawtherapee-data art soundconverter xpad; do \
+      printf 'Package: %s\nPin: release *\nPin-Priority: -1\n\n' "$package"; \
+    done > /etc/apt/preferences.d/never
+RUN export DEBIAN_FRONTEND=noninteractive HOME=/root; \
+    apt-get update && apt-get install -y \
+      abiword audacious audacity basket bijiben bookworm calibre calligraplan calligrawords cherrytree clementine converseen darktable deja-dup denemo dia \
+      dragonplayer drawing elisa fbreader feathernotes featherpad flowblade font-manager freeplane gaupol geeqie ghostwriter glabels gnome-contacts \
+      gnome-todo gnucash gpicview gprename gramps grisbi hamster-time-tracker haruna hydrogen juk kalgebra kate kdenlive keepassxc kid3 kmplot krename krita \
+      kstars kwave kwordquiz lmms lollypop luckybackup marble minder mirage mixxx mkvtoolnix-gui mousepad mtpaint musescore3 mypaint nomacs openboard \
+      openshot-qt parley parole passwordsafe pdfarranger pdfchain pdfmod pencil2d photocollage photofilmstrip photoflare pitivi qimgv qmmp qpdfview \
+      quodlibet retext rhythmbox ristretto rosegarden scribus shotcut shotwell sigil smplayer stellarium step sweethome3d tellico viewnior winff xarchiver \
+      xfce4-notes xournalpp zim \
+      breeze-icon-theme qt5-gtk-platformtheme libqt5svg5 ffmpeg marble-data marble-plugins python3-pil sqlite3 \
+      gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+USER user
+ENV QTWEBENGINE_DISABLE_SANDBOX=1

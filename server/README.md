@@ -319,6 +319,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
+[`tools/desktop_programs/`](tools/desktop_programs/README.md) records sessions in VS Code, GIMP, VLC, Thunderbird and a hundred other programs.
+
 ### Starting while the user is still talking
 
 `tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps, because no training data may come from a closed model.

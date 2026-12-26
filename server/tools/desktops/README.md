@@ -13,7 +13,7 @@ python -m desktops build ubuntu
 python -m desktops build ubuntu --for-training
 ```
 
-The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The [exam in applications that no training has shown](../unseen_programs/README.md) has a fourth. The recipes are in [`images/`](images).
+The first image is for our own task applications and takes about 1.2 GB of disk. The second is for the [Ubuntu desktop](#the-ubuntu-desktop) and takes 3.2 GB. The third is the same desktop without the programs that are only for testing. It is part of the second and takes no more disk. The [exam in applications that no training has shown](../unseen_programs/README.md) has a fourth, and there are two more for [recording sessions in real programs](../desktop_programs/README.md). The recipes are in [`images/`](images).
 
 The image name contains a hash of the recipe, so a desktop never starts from an outdated image. If the start fails with `image not known`, build again.
 
@@ -69,7 +69,7 @@ This is the desktop of Ubuntu 22.04 with its dock. The click opens the file mana
 
 The recipe checks every package against a signature or a hash. It also installs command-line tools such as Git, and a few Python packages from PyPI.
 
-Record training data on `Ubuntu(for_training=True)`. It does not have the last four. Even their icons are missing, so most of the others are higher up in the dock.
+Record training data on `Ubuntu(for_training=True)`. It does not have the last four. Even their icons are missing, so most of the others are higher up in the dock. Sessions in these four, and in a hundred other programs, are recorded on [images of their own](../desktop_programs/README.md).
 
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
