@@ -630,12 +630,12 @@ class Maker:
         """A file with this name is in the folder, or it has another name."""
         rng, paths = self.rng, files.paths(self.known)
         folder, inside = self.folder(2)
-        named = [p for p in inside if not files.is_folder(paths, p) and sayable(Path(p).stem)]
+        named = [p for p in inside if not files.is_folder(paths, p) and sayable(Path(p).stem) and whole(Path(p).name)]
         if not named:
             raise Bad("no name that somebody would say")
         path = rng.choice(named)
         name, taken = Path(path).stem, {Path(p).stem.casefold() for p in paths}
-        free = [n for n in self.known["short"]["names"] if n.casefold() not in taken]
+        free = [n for n in self.known["short"]["names"] if n.casefold() not in taken and whole(n + Path(path).suffix)]
         if not free:
             raise Bad("no other name")
         action = files.BY_ID[rng.choice(("view.move-to-trash", "view.cut", "view.copy"))]
@@ -680,6 +680,8 @@ class Maker:
             names = [{one: put(a, x), other: put(b, y)}, {one: put(a, y), other: put(b, x)}]
             mark, hidden = SAY["either"]["called"].format(word=x, folder=folder), [a.stem, b.stem]
             now = [names[0][one], names[1][other]]
+            if not all(whole(Path(p).name) for n in names for p in n.values()):
+                raise Bad("the names are too long to be seen as a whole")
         change = lambda p: {"function": action.id, "place": {"kind": "file", "path": p, "says": f"the file “{Path(p).name}” in the folder “{folder}”"}, "value": value}
         halves = [Half(f"it is “{Path(p).name}”", [change(p)], names=n) for p, n in zip(now, names)]
         notes = SAY["either"]["one"].format(mark=mark, what=SAY["either"]["file"], then=action.does.format(value=value))
@@ -691,12 +693,14 @@ class Maker:
         folder, inside = self.folder(2)
         some = [p for p in inside if not files.is_folder(paths, p) and self.known["files"][p]["kind"] in files.SORTS]
         sorts = Counter(Path(p).suffix for p in some)
-        alone = [p for p in some if sorts[Path(p).suffix] == 1 and sayable(Path(p).stem)]
-        taken = {Path(p).stem.casefold() for p in paths}
-        free = [n for n in self.known["short"]["names"] if n.casefold() not in taken]
-        if not alone or not free:
+        alone = [p for p in some if sorts[Path(p).suffix] == 1 and sayable(Path(p).stem) and whole(Path(p).name)]
+        if not alone:
             raise Bad("no file that is alone of its kind")
         path = rng.choice(alone)
+        taken = {Path(p).stem.casefold() for p in paths}
+        free = [n for n in self.known["short"]["names"] if n.casefold() not in taken and whole(n + Path(path).suffix)]
+        if not free:
+            raise Bad("no other name")
         source = f"the only {files.SORTS[Path(path).suffix[1:]].removesuffix('s')} in the folder “{folder}”"
         names = [{}, {path: str(Path(path).with_name(rng.choice(free) + Path(path).suffix))}]
         values = [Path(names[n].get(path, path)).stem for n in (0, 1)]
@@ -714,6 +718,17 @@ class Maker:
 def counted(tab: Row, column: int) -> bool:
     """Whether the numbers of a column say how much or how many."""
     return column in number_columns(tab)
+
+
+def whole(name: str) -> bool:
+    """Whether the file manager shows all of a name below its icon, where there are three lines as wide as eleven letters."""
+    lines, room = 1, 11
+    for piece in re.findall(r"[\u2e80-\uffff]|[^\s_.\-\u2e80-\uffff]+[\s_.\-]*|[\s_.\-]+", name):
+        wide = 2 if chinese(piece) else len(piece.rstrip())
+        if wide > room:
+            lines, room = lines + 1 + (wide - 1) // 11, 11 * (1 + (wide - 1) // 11)
+        room -= wide
+    return lines <= 3
 
 
 def grouped(some: list[Any], key: Callable[[Any], Any]) -> list[list[Any]]:

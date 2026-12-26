@@ -3,6 +3,7 @@ import csv
 import json
 import random
 import re
+import shutil
 import sys
 import time
 from collections import Counter
@@ -402,6 +403,16 @@ def test_what_nobody_can_see_is_no_task_and_most_of_the_last_changes_are_large(p
     assert large > 0.4 and small < 0.25
 
 
+def test_only_who_speaks_chinese_says_a_chinese_heading(person, tmp_path):
+    mine = shutil.copytree(person, tmp_path / "mine")
+    known = json.loads((mine / "files.json").read_text(encoding="utf-8"))
+    path, tab = next((path, t) for path, f in known["files"].items() for t in f.get("tabs", ()) if SAID[known["lang"]]["crates"] in t["headings"])
+    tab["headings"][tab["headings"].index(SAID[known["lang"]]["crates"])] = "几箱"
+    (mine / "files.json").write_text(json.dumps(known), encoding="utf-8")
+    places = picker(mine).places[path]
+    assert places and any("几箱" in p["says"] for p in places) == (known["lang"] == "zh")
+
+
 def test_two_requests_of_a_pair_differ_only_in_the_last_thing(person, monkeypatch):
     monkeypatch.setattr(make, "PAIRED", 1)
     monkeypatch.setattr(make, "EACH_FILE", 999)
@@ -670,6 +681,11 @@ def test_whoever_asks_says_on_what_it_depends_and_not_what_only_the_screen_shows
     assert "on what it depends" in either.tells(limit, "把那一格标红" if zh else "make that cell red") and not either.tells(limit, "超过五十就把那一格标红" if zh else "make that cell red if it is over fifty")
     value = again.halves[0].changes[0]["value"]["value"]
     assert "leaves to the computer" in either.tells(again, f"把它改成{value}" if zh else f"put {value} there") and not either.tells(again, "改成一样的数" if zh else "put the same number there")
+
+
+@pytest.mark.parametrize(("name", "seen"), [("summer reading list.docx", True), ("last mile optimization talk.pptx", True), ("contract_sample_redacted.pdf", False), ("切好的西瓜盘子第一版.png", True), ("2026年第四季度招聘复盘与优化建议.docx", False)])
+def test_a_name_that_the_file_manager_cuts_off_tells_nobody_anything(name, seen):
+    assert either.whole(name) == seen
 
 
 def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):

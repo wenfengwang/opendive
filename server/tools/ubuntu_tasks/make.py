@@ -370,6 +370,8 @@ class Picker:
         self.places: dict[str, list[Row]] = {}
         self.before: dict[str, Row] = {}
         odd = lambda file: {t["name"] for t in file.get("tabs", ()) if "source" not in file and any(FORM_WORDS.fullmatch(str(h)) for h in t["headings"])}
+        # Nobody who speaks English says a Chinese heading.
+        said = lambda p: self.known["lang"] == "zh" or not chinese(p["says"])
         for path, file in self.known["files"].items():
             if file["kind"] in PLACES:
                 try:
@@ -377,7 +379,7 @@ class Picker:
                 except ValueError:
                     # LibreOffice takes too long for some files from elsewhere.
                     continue
-                self.places[path] = [p for p in PLACES[file["kind"]](file) if p["at"][0].get("sheet") not in odd(file)]
+                self.places[path] = [p for p in PLACES[file["kind"]](file) if p["at"][0].get("sheet") not in odd(file) and said(p)]
 
     def after(self, path: str, steps: list[Row]) -> Row:
         try:

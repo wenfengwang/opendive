@@ -38,7 +38,7 @@ KEPT_AS = {"pptx": "odp"}
 FACTORIES = {"xlsx": "scalc", "docx": "swriter", "pptx": "simpress"}
 SECONDS = 60.0
 # Names that LibreOffice gives anew each time, and what follows from other facts.
-NOISE = re.compile(r"AutoStyleName|Rsid|ParaIdentifier|ListId|LinkTarget|^(TextTable|TextFrame|TextSection|Cell|TextField|Footnote|Endnote|TextUserDefinedAttributes|UserDefinedAttributes"
+NOISE = re.compile(r"AutoStyleName|Rsid|ParaIdentifier|ListId|ListAutoFormat|LinkTarget|^(TextTable|TextFrame|TextSection|Cell|TextField|Footnote|Endnote|TextUserDefinedAttributes|UserDefinedAttributes"
                    r"|ParaInteropGrabBag|CharInteropGrabBag|CharShadingValue|InteropGrabBag|FormulaResultType2|FormatID|AbsoluteName|FormulaLocal|FrameRect|Size|Position|AnchorPosition|StreamName|ZOrder|NavigationOrder|UINameSingular|UINamePlural|GridLines)$")
 
 
