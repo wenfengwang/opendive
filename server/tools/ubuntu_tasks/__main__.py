@@ -1,0 +1,52 @@
+"""Makes training tasks for the real programs on the Ubuntu desktop. Open-weight models write the texts; programs choose and check."""
+
+import argparse
+import json
+from pathlib import Path
+
+from task_maker.model import Model
+
+from . import contents, files, keep, make
+
+parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
+commands = parser.add_subparsers(required=True)
+
+c = commands.add_parser("contents", help="write what is in the files of every person")
+c.add_argument("worlds", type=Path, help="the invented people that `python -m task_maker contents` has made")
+c.add_argument("out", type=Path)
+c.set_defaults(run=lambda a: contents.write(a.worlds, a.out, Model(a.writer), a.at_once))
+
+h = commands.add_parser("homes", help="make the files, and home folders with them")
+h.add_argument("plans", type=Path, help="what `contents` has written")
+h.add_argument("worlds", type=Path)
+h.add_argument("out", type=Path)
+h.add_argument("--at-once", type=int, default=8)
+h.set_defaults(run=lambda a: files.write(a.plans, a.worlds, a.out, a.at_once))
+
+
+def commands_in(path: Path) -> dict[str, set[str]]:
+    return {app: {c.removeprefix(".uno:") for c in some} for app, some in json.loads(path.read_text(encoding="utf-8"))["commands"].items()}
+
+
+t = commands.add_parser("tasks", help="pick changes for every home folder and have the requests written")
+t.add_argument("homes", type=Path)
+t.add_argument("out", type=Path)
+t.add_argument("--each", type=int, default=20, help="tasks for each person")
+t.add_argument("--seed", type=int, default=1)
+t.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
+t.add_argument("--kept-out", type=Path, required=True, help='the commands of LibreOffice that are only for an exam: {"commands": {"scalc": [".uno:Name"]}}')
+t.add_argument("--use", choices=("training", "exam"), default="training", help="half of the tasks for an exam use these commands")
+t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once))
+
+for p in (c, t):
+    p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
+    p.add_argument("--at-once", type=int, default=8)
+
+k = commands.add_parser("keep", help="put tasks into one list, each of them once")
+k.add_argument("tasks", type=Path, nargs="+")
+k.add_argument("out", type=Path)
+k.add_argument("--without", type=Path, nargs="*", default=[], help="lists of tasks to leave out: one id at the beginning of each line")
+k.set_defaults(run=lambda a: keep.keep(a.tasks, a.out, a.without))
+
+args = parser.parse_args()
+args.run(args)

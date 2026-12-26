@@ -1,0 +1,444 @@
+import csv
+import json
+import random
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).parents[1] / "tools"
+sys.path.insert(0, str(TOOLS))
+
+from closed_loop.apps import Ubuntu  # noqa: E402
+from desktops.desktop import Desktop, podman  # noqa: E402
+from ubuntu_tasks import compare, contents, desk, files, functions, home, keep, make, switches  # noqa: E402
+
+container = pytest.mark.container
+KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
+FIRST = {"en": ("North", "South", "West", "East", "Old", "New", "Upper", "Lower"), "zh": ("城北", "城南", "城西", "城东", "老街", "新区", "上河", "下河")}
+SECOND = {"en": ("Mill", "Farm", "Bakery", "Garage", "Dairy", "Nursery", "Smithy"), "zh": ("磨坊", "农场", "面包房", "修车行", "奶站", "苗圃", "铁匠铺")}
+SAID = {
+    "en": {
+        "me": "Ada Moss", "job": "buyer", "orders": "supplier orders", "tab": "Orders", "who": "Supplier", "crates": "Crates", "price": "Price", "state": "State", "states": ["open", "paid", "late"], "day": "Delivered",
+        "contacts": ["Contacts", ["Supplier", "Person", "Phone", "City"], ["Smith", "extension", "Leeds"]], "fees": ["Fees", ["Kind", "Fee", "Days"], "Kind"],
+        "trip": "lake trip budget", "trip title": "Our Week at the Lake", "costs": "Costs", "thing": "Thing", "cost": "Cost", "share": "Share", "note": "Note", "notes": ["ask Tom", "already paid", "bring cash", "too much"], "packing": "Packing", "phones": "Phones", "is": "is",
+        "report": "warehouse report", "letter": "note to the neighbours", "talk": "safety talk", "part": "Part", "sentence": "The shelves near the door were moved last week, and everybody can reach the heavy boxes now without a ladder.",
+        "point": "Check the lights", "headings": ["Shelf", "Owner", "Boxes", "Day"], "slide": "Rule",
+        "comments": ["please check this number", "where does this come from", "ask Tom about this", "this looks too high", "still waiting for an answer", "we agreed on this in May"],
+        "tabs": ["Returns", "Next Year", "Summary", "Drivers"], "folders": ["Invoices", "Lake Trip", "Old Lists", "Garden", "Repairs"], "names": ["spring order list", "keys and codes", "summer plans", "shelf plan draft", "list for Tom", "notes from Monday", "delivery days"],
+        "short headings": ["What Comes Next", "Open Questions", "Costs per Month", "Who Does What"], "level": ["Size", "large", "small", "Part of All"], "yes": ["To Do", "call", "wait"],
+    },
+    "zh": {
+        "me": "林静", "job": "采购员", "orders": "供应商订货表", "tab": "订货", "who": "供应商", "crates": "箱数", "price": "单价", "state": "状态", "states": ["未付", "已付", "逾期"], "day": "送达日期",
+        "contacts": ["联系人", ["供应商", "姓名", "电话", "城市"], ["王师傅", "分机", "苏州"]], "fees": ["费用", ["种类", "金额", "天数"], "种类"],
+        "trip": "湖边旅行预算", "trip title": "湖边的一周", "costs": "花费", "thing": "项目", "cost": "费用", "share": "比例", "note": "备注", "notes": ["问一下老唐", "已经付过了", "要带现金", "有点贵"], "packing": "行李", "phones": "电话", "is": "是",
+        "report": "仓库季度报告", "letter": "写给邻居的便条", "talk": "安全培训", "part": "部分", "sentence": "靠门的货架上个星期挪过位置，现在大家不用梯子就能拿到很重的箱子，搬货的时候也不会挡住别人的路。",
+        "point": "检查所有的灯", "headings": ["货架", "负责人", "箱数", "日期"], "slide": "规则",
+        "comments": ["这个数字请再核对一下", "这个是从哪里来的", "这个问一下老唐", "这个看起来太高了", "还在等对方的回复", "五月份已经说好了"],
+        "tabs": ["退货", "明年计划", "汇总", "司机"], "folders": ["发票存档", "湖边旅行", "旧的清单", "花园资料", "维修记录"], "names": ["春季订货清单", "钥匙和密码", "夏天的计划", "货架草图初稿", "给老唐的清单", "周一的会议笔记", "送货的日子"],
+        "short headings": ["接下来做什么", "还没解决的问题", "每个月的花费", "谁负责什么"], "level": ["大小", "大号", "小号", "占比"], "yes": ["待办", "打电话", "等一等"],
+    },
+}
+
+
+def plan(lang):
+    """What contents.py has a model write for one person."""
+    w = SAID[lang]
+    names = [f"{a} {b}" if lang == "en" else a + b for b in SECOND[lang] for a in FIRST[lang]]
+    contacts, headings, some = w["contacts"]
+    fees, fee_headings, kind = w["fees"]
+    count = lambda n: ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")[n] if lang == "en" else "一二三四五六七八九"[n]
+    parts = lambda n: [{"heading": f"{w['part']} {count(i)}", "paragraphs": [w["sentence"], w["sentence"][::-1].strip(".。") + "."][: 1 + i % 2], "points": [f"{w['point']} {count(j)}" for j in range(3 * (i % 3 != 0))]} for i in range(n)]
+    table = lambda: [w["headings"], *([f"{names[i]}", w["me"], str(i + 3), str(i)] for i in range(5))]
+    number = lambda heading, most, decimals: {"kind": "number", "heading": heading, "lowest": 2 * (most > 1), "highest": most, "decimals": decimals}
+    level = {"level": w["level"][0], "high": w["level"][1], "low": w["level"][2], "share": w["level"][3]}
+    return {
+        "lang": lang, "today": "2026-11-20",
+        "sheet_long": {
+            "file": w["orders"], "tab": w["tab"], "heading": w["who"], "rows": names, "columns": [number(w["crates"], 90, 0), {"kind": "choice", "heading": w["state"], "values": w["states"]}, {"kind": "date", "heading": w["day"]}, number(w["price"], 250, 2)],
+            "second": {"tab": contacts, "headings": headings, "rows": [[names[i], some[0], f"{some[1]} {i + 200}", some[2]] for i in range(10)]},
+            "third": {"tab": fees, "headings": fee_headings, "rows": [[f"{kind} {count(i)}", 12 + 3 * i, 5 + i] for i in range(7)]},
+        },
+        "sheet_short": {
+            "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 4000, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1), number(w["share"], 1, 2)],
+            "second": {"tab": w["packing"], "headings": [w["thing"], w["is"], w["note"]], "rows": [[names[i], i + 1, w["notes"][i % 4]] for i in range(7)]},
+            "third": {"tab": w["phones"], "headings": headings[:3], "rows": [[names[i], some[0], i + 300] for i in range(6)]},
+        },
+        "text_work": {"file": w["report"], "title": w["report"].title(), "parts": parts(7), "table": table()}, "text_home": {"file": w["letter"], "title": w["letter"].title(), "parts": parts(4), "table": table()},
+        "slides": {"file": w["talk"], "title": w["talk"].title(), "subtitle": w["me"], "slides": [{"title": f"{w['slide']} {count(i)}", "points": [f"{w['point']} {count(j)}" for j in range(3)]} for i in range(9)]},
+        "short": {"comments": w["comments"], "tabs": w["tabs"], "folders": w["folders"], "names": w["names"], "headings": w["short headings"]},
+        "labels": {"sheet_long": {"numbers": [{"column": w["crates"]} | level], "choices": [{"column": w["state"], "value": w["states"][0], "heading": w["yes"][0], "yes": w["yes"][1], "no": w["yes"][2]}], "product": {"first": w["crates"], "second": w["price"], "heading": w["level"][3]}},
+                   "sheet_short": {"numbers": [{"column": w["cost"]} | level], "choices": [], "product": None}},
+    }
+
+
+class Pretended:
+    """In place of LibreOffice: every different step leads to a different file."""
+
+    def ask(self, **ask):
+        return {}
+
+    def get(self, name):
+        return name.encode()
+
+    def after(self, path, steps):
+        return {f"step {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
+
+
+def made(folder, lang, office):
+    """The home folder of a person, as `python -m ubuntu_tasks homes` makes it."""
+    name = f"{lang}000"
+    world = folder / "worlds" / name
+    world.mkdir(parents=True)
+    pictures = ("Red Boat", "Quiet Harbour") if lang == "en" else ("红色的小船", "安静的港口")
+    parts = {"world": {"life": {"job": SAID[lang]["job"]}}, "people": {"me": {"name": SAID[lang]["me"]}}, "photos": {"photos": [{"id": f"p{n}", "title": p} for n, p in enumerate(pictures)]}, "drive": {"files": [{"name": "manual.pdf"}, {"name": "log.txt"}, {"name": "map.jpg"}]}}
+    for part, value in parts.items():
+        (world / f"{part}.json").write_text(json.dumps(value), encoding="utf-8")
+    (folder / f"{name}.json").write_text(json.dumps(plan(lang)), encoding="utf-8")
+    files.build(folder / f"{name}.json", world, folder / "homes" / name, office)
+    return folder / "homes" / name
+
+
+@pytest.fixture(scope="module", params=["en", "zh"])
+def person(request, tmp_path_factory):
+    return made(tmp_path_factory.mktemp(request.param), request.param, Pretended())
+
+
+def picker(folder, seed=1, use="training", office=None):
+    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use)
+
+
+def picked(p, count):
+    return make.pick(p, count, 1)[0]
+
+
+# What counts as a change.
+
+
+def test_nobody_hears_which_red_is_meant_and_nobody_sees_how_a_blank_looks():
+    assert compare.tone(0xFF0000) == compare.tone(0xE01010) == "red" and compare.tone(0x2A6099) == "blue"
+    assert compare.tone(0xF0F0F0) == 0xF0F0F0 and compare.tone(-1) == -1
+    bold, thin = [0, 150, "", 12, 0, -1, -1], [0, 100, "", 12, 0, -1, -1]
+    assert compare.pieces([["Text", "one", bold], ["Text", " ", thin], ["Text", "two.", bold]]) == [["Text", "one two.", bold]]
+    assert compare.pieces([["Text", "one", bold], ["Text", " two", thin]]) == [["Text", "one ", bold], ["Text", "two", thin]]
+    assert compare.pieces([["Frame", "", None], ["Text", "one", bold]]) == compare.pieces([["Text", "one", bold]])
+
+
+def test_of_an_empty_cell_only_its_background_and_its_borders_count():
+    facts = {"sheets": ["A"], "sheet A.B2": "", "sheet A.B2.CharWeight": 150.0, "sheet A.B2.CellBackColor": 0xFF0000, "sheet A.C2": "x", "sheet A.C2.CharWeight": 150.0, "sheet A.C2.NumberFormat": "#,##0"}
+    assert compare.settled(facts) == {"sheets": ["A"], "sheet A.B2.CellBackColor": "red", "sheet A.C2": "x", "sheet A.C2.CharWeight": 150.0}
+
+
+def test_a_length_may_be_a_little_different_and_everything_else_may_not():
+    assert compare.differences({"page.LeftMargin": 2000, "shape 1.n": 1}, {"page.LeftMargin": 2025, "shape 1.n": 2}) == {"shape 1.n": (1, 2)}
+    assert compare.differences({"page.LeftMargin": 2000}, {"page.LeftMargin": 2040}) and compare.differences({"size": [28000, 21000]}, {"size": [28004, 20990]}) == {}
+
+
+def test_what_comes_along_with_a_new_header_does_not_count_and_that_it_is_there_does():
+    before, now = {"page Standard.HeaderIsOn": False}, {"page Standard.HeaderIsOn": True, "page Standard.HeaderHeight": 750}
+    assert compare.differences(before, now) == {"page Standard.HeaderIsOn": (False, True)}
+    assert "page Standard.HeaderHeight" in compare.differences(before | {"page Standard.HeaderIsOn": True}, now)
+
+
+def test_of_a_new_picture_only_what_it_shows_counts():
+    new = {"slide 2.shape 3.kind": "picture", "slide 2.shape 3.picture": "abc", "slide 2.shape 3.box": [1, 2, 3, 4]}
+    assert compare.differences({}, new) == {"slide 2.shape 3.kind": (None, "picture"), "slide 2.shape 3.picture": (None, "abc")}
+    assert compare.differences(new, new | {"slide 2.shape 3.box": [500, 2, 3, 4]}) == {"slide 2.shape 3.box": ([1, 2, 3, 4], [500, 2, 3, 4])}
+
+
+def test_a_title_that_a_chart_has_by_itself_does_not_count():
+    series = [["column", 0, False, [["$Orders.$B$1", "$Orders.$B$2:$B$9"]]]]
+    facts = {"sheets": ["Orders"], "sheet Orders.A1": "Supplier", "sheet Orders.B1": "Crates", "sheet Orders.chart 0.series": series}
+    title = lambda t: compare.settled(facts | {"sheet Orders.chart 0.title": t})["sheet Orders.chart 0.title"]
+    assert title("Crates") is None and title("Crates in May") == "Crates in May"
+    two = [["column", 0, False, [["$Orders.$B$1", "x"], ["$Orders.$C$1", "y"]]]]
+    assert compare.settled(facts | {"sheet Orders.chart 0.series": two, "sheet Orders.chart 0.title": "Crates"})["sheet Orders.chart 0.title"] == "Crates"
+
+
+def test_what_was_typed_may_have_other_capitals_than_what_was_meant():
+    assert compare.heard({"sheets": ["next year"], "sheet next year.A1": "x"}, ["Next Year"]) == {"sheets": ["Next Year"], "sheet Next Year.A1": "x"}
+    assert compare.heard({"files Documents/lake trip.txt": "abc"}, ["Lake Trip"]) == {"files Documents/Lake Trip.txt": "abc"}
+    assert compare.heard({"files Documents/lake tour.txt": "abc"}, ["Lake Trip"]) == {"files Documents/lake tour.txt": "abc"}
+
+
+def test_a_pivot_table_counts_by_what_it_adds_up_and_not_by_where_it_is():
+    table = {"source": "Orders.A1:E57", "fields": [["row", "State"], ["data", "Crates", "SUM"]]}
+    alone = {"sheets": ["Orders", "Pivot"], "sheet Orders.A1": "Supplier", "sheet Pivot.A3": "open", "pivots": [table | {"sheet": "Pivot", "alone": True, "area": [0, 0, 1, 5]}]}
+    beside = {"sheets": ["Orders"], "sheet Orders.A1": "Supplier", "sheet Orders.H3": "open", "pivots": [table | {"sheet": "Orders", "alone": False, "area": [7, 0, 8, 5]}]}
+    assert compare.settled(alone) == compare.settled(beside) == {"sheets": ["Orders"], "sheet Orders.A1": "Supplier", "pivot of Orders.A1:E57": table["fields"]}
+
+
+# What is asked for.
+
+
+def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
+    with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
+        rows = [*csv.DictReader(f, delimiter="\t")]
+    why = "why there are no tasks with it"
+    have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
+    listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
+    assert {k for k, reason in listed.items() if not reason} == have
+
+
+def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half_of_an_exam_does(person):
+    training, exam = picked(picker(person), 120), picked(picker(person, use="exam"), 60)
+    assert len(training) > 100 and len(exam) > 50
+    assert not any("Italic" in t["functions"] or t["kept_out"] for t in training if t["app"] in KEPT_OUT)
+    kept = [t for t in exam if t["kept_out"]]
+    assert len(exam) / 4 < len(kept) < len(exam) * 3 / 4 and all({*t["functions"]} == {"Italic"} for t in kept)
+    assert all(t["use"] == "exam" and t["app"] in KEPT_OUT for t in exam)
+
+
+def test_tasks_have_the_wanted_lengths_and_begin_in_many_ways(person):
+    some = picked(picker(person), 300)
+    steps = Counter(make.bucket(t["steps"]) for t in some)
+    assert all(abs(steps[n] / len(some) - share) < 0.1 for n, (_, share) in enumerate(make.SHARES))
+    assert {t["begins"] for t in some} == {*make.BEGINNINGS} and {t["app"] for t in some} == {*make.PROGRAMS}
+    assert sum(t["seen"] for t in some) < len(some) * 0.6
+    assert all(t["sources"]["request"].startswith("Qwen/") and t["sources"]["license"] == "Apache-2.0" and t["refused"] for t in some)
+    assert len({json.dumps([t["changes"], t["start"]]) for t in some}) == len(some)
+
+
+def test_a_file_that_is_not_on_the_screen_has_to_be_named(person):
+    known = json.loads((person / "files.json").read_text(encoding="utf-8"))
+    path = next(p for p, f in known["files"].items() if f["kind"] == "docx" and SAID[known["lang"]]["report"] in p)
+    task = {"goal": {"file": path}, "changes": [{"function": "Bold"}], "start": {"open": [{"file": path, "at": {}}]}}
+    assert make.hidden(task) == [] and make.hidden(task | {"start": {"folder": "Documents"}}) == [path]
+    behind = task | {"start": {"open": [{"file": path, "at": {}}, {"file": "other.xlsx", "at": {}}]}}
+    assert make.hidden(behind) == [path]
+    said = {"en": ("make the title of the warehouse report bold", "make the title of the report bold"), "zh": ("把仓库季度报告的标题加粗", "把那个文件的标题加粗")}[known["lang"]]
+    assert make.recognized(known, path, said[0]) and not make.recognized(known, path, said[1])
+
+
+@pytest.mark.parametrize("lang, said, wrong", [
+    ("en", "make row 12 bold", "digits"), ("en", "rename it to a_b", "signs"), ("en", "open the list.xlsx", "ending"), ("en", "ada moss wants this bold", "name of the person"), ("en", "make row twelve bold", ""),
+    ("zh", "把第12行加粗", "digits"), ("zh", "make it bold", "only plain"), ("zh", "把这一行 highlight 一下", "not Chinese"), ("zh", "把第十二行加粗", ""),
+])
+def test_a_request_is_only_what_somebody_would_say(lang, said, wrong):
+    known = {"lang": lang, "me": {"name": SAID[lang]["me"]}}
+    assert wrong in make.unspoken(known, "", [], said) if wrong else make.unspoken(known, "", [], said) == ""
+
+
+def test_a_name_on_the_screen_may_have_digits():
+    known = {"lang": "en", "me": {"name": "Ada Moss"}}
+    assert make.unspoken(known, "the tab Plan 2027", [], "open the tab Plan 2027") == ""
+    assert "digits" in make.unspoken(known, "the tab Plan 2027", [], "take row 20")
+
+
+def test_slips_that_the_reading_model_lets_pass_are_refused():
+    slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two")]
+    known, up = {"files": {"a.pptx": {"slides": slides}}}, {"goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
+    assert make.slip(up, known, "move rule two up by one") == "" and "another slide" in make.slip(up, known, "move this right after rule one")
+    text = {"goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
+    assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
+    assert make.slip(text, known, "make it bold, in a casual tone")
+    picture = {"goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
+    assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
+
+
+class Says:
+    """A model that gives these answers, one after the other."""
+
+    def __init__(self, *answers):
+        self.answers, self.asked = [*answers], []
+
+    def ask(self, system, prompt, form, **more):
+        self.asked.append(prompt)
+        return self.answers.pop(0)
+
+
+def test_a_request_is_written_again_until_the_reading_model_understands_just_what_was_meant(person):
+    p = picker(person)
+    lang, tab = p.known["lang"], SAID[p.known["lang"]]["contacts"][0]
+    path = next(path for path in p.places if SAID[lang]["orders"] in path)
+    place = next(x for x in p.places[path] if x["kind"] == "row" and x["at"][0]["sheet"] == tab and x["at"][0]["rows"] == [3, 3])
+    task = {"app": "scalc", "functions": ["Bold"], "changes": [{"function": "Bold", "place": place, "value": None}], "goal": {"file": path, "ways": []}, "start": {"open": [{"file": path, "at": {"sheet": tab, "cells": "A1"}}]}}
+    heard = lambda **other: {"sounds": "clear", "changes": [{"change": "Bold", "file": path, "tab": tab, "where": "3", "value": ""} | other]}
+    said = {"en": ("make that row bold", "make the row of South Mill bold"), "zh": ("把那一行加粗", "把城南磨坊那一行加粗")}[lang]
+    writer, reader = Says({"request": said[0]}, {"request": said[1]}), Says(heard(where="4"), heard())
+    assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True) == {"request": said[1], "tries": 2}
+    assert "Earlier tries were no good" in writer.asked[1] and place["says"] in writer.asked[1]
+    for answer in (heard(change="Italic"), heard(tab="Fees"), heard() | {"sounds": "vague"}, {"sounds": "clear", "changes": heard()["changes"] * 2}, {"sounds": "clear", "changes": []}):
+        assert make.misread(p.known, task, answer, lambda *_: True), answer
+
+
+def test_a_formula_counts_by_what_it_gives():
+    assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
+    f = make.FUNCTIONS["scalc", "formula SUM"]
+    assert make.same_value(f, {"formula": "=SUM(B2:B9)"}, "=B2+B3") and not make.same_value(f, {"formula": "=SUM(B2:B9)"}, "the sum")
+
+
+def test_the_file_manager_does_what_the_goal_says(person):
+    known = json.loads((person / "files.json").read_text(encoding="utf-8"))
+    everything = home.paths(known)
+    for action in home.ACTIONS:
+        here = known | {"trash": ["Downloads/manual.pdf"]} if action.what == "in the trash" else known
+        place = next(p for p in home.places(here) if p["kind"] == action.what)
+        value = action.value(random.Random(1), here, place["path"]) if action.value else None
+        goal = action.after(home.paths(here), place["path"], value)
+        assert goal and not any(k.startswith("files ") and k[6:] in everything and v is not None for k, v in goal.items() if action.id != "view.restore-from-trash"), action.id
+    assert home.BY_ID["view.rename folder"].after(["Documents", "Documents/Old", "Documents/Old/a.txt"], "Documents/Old", "New") == {
+        "files Documents/Old": None, "files Documents/Old/a.txt": None, "files Documents/New": "folder", "files Documents/New/a.txt": {"as": "Documents/Old/a.txt"}}
+
+
+def test_switches_start_as_something_else_than_what_is_asked_for():
+    for seed in range(300):
+        rng = random.Random(seed)
+        app = rng.choice(("settings", "browser"))
+        some, start = switches.pick(rng, app, rng.choice((1, 2, 4)))
+        goal = {k.removeprefix("setting "): v for k, v in switches.goal(some).items()}
+        assert all(s.now(start) != option and s.daily and not s.left_out for s, option in some)
+        assert len(goal) == sum(len(s.options[option]) for s, option in some), "two of them are about the same key"
+        assert set(switches.begin(rng, some, lambda: "a.docx")) >= {"shown", "nothing", "behind"}
+    assert all(s.default in s.options for s in switches.SWITCHES if s.app == "browser")
+
+
+# What is written and kept.
+
+
+def test_an_answer_with_pieces_of_its_form_is_refused():
+    good = {"file": "warehouse report", "title": "Report", "parts": [{"heading": "One", "paragraphs": ["All is well."], "points": []}], "table": [["Shelf", "Owner"], ["A", "Tom"]]}
+    assert contents.checked(json.loads(json.dumps(good)), random.Random(1))["file"] == "warehouse report"
+    for bad in ({"parts": [{"heading": "One", "paragraphs": ["paragraphs2null: null, } ], { heading:"], "points": []}]}, {"title": "81 45 81 45 45 81 45"}, {"table": [["Shelf", "Sales Europe, 200 units, 150 units"], ["A", "Tom"]]}):
+        with pytest.raises(contents.Bad):
+            contents.checked(good | bad, random.Random(1))
+
+
+def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
+    row = lambda id, begins="shown", **more: {"id": id, "contents": "en000", "changes": [{"function": id[:1]}], "begins": begins, "app": "scalc", "lang": "en", "steps": 2, "same_request": None} | more
+    first, second, drop = tmp_path / "a.jsonl", tmp_path / "b.jsonl", tmp_path / "drop.txt"
+    first.write_text("".join(json.dumps(r) + "\n" for r in (row("a1"), row("b1"), row("b1-again", "far", same_request="b1"), row("c1"))))
+    second.write_text("".join(json.dumps(r) + "\n" for r in (row("a1"), row("a2"), row("c2", "far"), row("d1"))))
+    drop.write_text("b1\tnear\nd1\n")
+    keep.keep([first, second], tmp_path / "out.jsonl", [drop])
+    assert [json.loads(line)["id"] for line in (tmp_path / "out.jsonl").read_text().splitlines()] == ["a1", "c1", "c2"]
+    assert "3 tasks" in capsys.readouterr().out
+
+
+# On real desktops.
+
+
+@pytest.fixture(scope="module", params=["en", "zh"])
+def real(request, tmp_path_factory):
+    with desk.Office() as office:
+        yield made(tmp_path_factory.mktemp(request.param), request.param, office), office
+
+
+@container
+def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(real):
+    """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place. Chinese has no capital letters."""
+    folder, office = real
+    p, unused = picker(folder, office=office), []
+    for n, ((app, id), f) in enumerate(make.FUNCTIONS.items()):
+        if ("Case" not in id and n % 2 == 1) != (p.known["lang"] == "zh"):
+            continue
+        for path, place in p.rng.sample(some := [(path, x) for path, all_of in p.places.items() for x in all_of if functions.APPS[p.known["files"][path]["kind"]] == app and x["kind"] in f.places], min(len(some), 25)):
+            value = f.value(p.rng, p.known, p.known["files"][path], place) if f.value else None
+            if f.value and value is None:
+                continue
+            change = [{"function": id, "place": place, "value": value}]
+            try:
+                if p.ways(path, change) and p.wrong(path, change):
+                    break
+            except make.Bad:
+                continue
+        else:
+            unused.append(id)
+    assert not unused
+
+
+def outside(desktop, *command):
+    run = podman("exec", desktop.name, *command)
+    assert run.wait() == 0
+
+
+def row(app, start, **goal):
+    return {"id": "en000-1", "contents": "en000", "app": app, "start": start, "goal": goal}
+
+
+@pytest.fixture(scope="module")
+def ada(tmp_path_factory):
+    with desk.Office() as office:
+        return made(tmp_path_factory.mktemp("ada"), "en", office)
+
+
+def of_kind(ada, name):
+    return next(p for p in json.loads((ada / "files.json").read_text())["files"] if name in p)
+
+
+KEYS = {
+    "supplier orders": ({"sheet": "Orders", "rows": [4, 4]}, {"sheet": "Orders", "cells": "A4:AMJ4"}, "Bold", ["ctrl", "b"], ["ctrl", "u"]),
+    "warehouse report": ({"paragraphs": [2, 2]}, {"paragraphs": [2, 2], "select": True}, "CommonAlignHorizontalCenter", ["ctrl", "e"], ["ctrl", "i"]),
+    "safety talk": ({"slide": 2, "shape": 0}, {"slide": 2, "shape": 0}, "UnderlineSingle", ["ctrl", "u"], ["ctrl", "b"]),
+}
+
+
+@container
+@pytest.mark.parametrize("name", KEYS)
+def test_a_change_in_libreoffice_is_done_when_it_is_the_only_one(ada, name):
+    at, selected, command, right, more = KEYS[name]
+    path = of_kind(ada, name)
+    steps = make.FUNCTIONS[functions.APPS[path.rsplit(".", 1)[1]], command].steps(at, None)
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("office", {"open": [{"file": path, "at": selected}]}, file=path, ways=[steps]), ada.parent)
+        assert not (first := task.look())["done"] and not first["changed"] and first["missing"]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("office", {"open": [{"file": path, "at": selected}]}, file=path, ways=[steps]), ada.parent)
+        for keys in (right, more, more):
+            d.act({"type": "computer.hotkey", "keys": keys})
+            desk.calm(d)
+        assert (end := task.look())["done"], end
+        assert task.past(), "nobody asked for what was there for a moment"
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("office", {"open": [{"file": path, "at": selected}]}, file=path, ways=[steps]), ada.parent)
+        for keys in (right, more):
+            d.act({"type": "computer.hotkey", "keys": keys})
+            desk.calm(d)
+        assert not (end := task.look())["done"], end
+
+
+@container
+def test_a_file_in_the_trash_is_done_and_one_more_change_is_not(ada):
+    path = "Downloads/manual.pdf" if "Downloads/manual.pdf" in (names := json.loads((ada / "files.json").read_text())["files"]) else next(p for p in names if p.endswith(".pdf"))
+    goal = home.BY_ID["view.move-to-trash"].after(home.paths(json.loads((ada / "files.json").read_text())), path, None)
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("files", {"folder": str(Path(path).parent), "chosen": path}, ways=[goal]), ada.parent)
+        assert not task.look()["done"]
+        d.act({"type": "computer.hotkey", "keys": ["delete"]})
+        desk.calm(d)
+        assert (end := task.look())["done"], end
+        outside(d, "touch", "/home/user/Documents/one too many.txt")
+        time.sleep(2 * 0.3 + 0.5)
+        assert task.look()["unasked"] == ["files Documents/one too many.txt"]
+        outside(d, "rm", "/home/user/Documents/one too many.txt")
+        time.sleep(2 * 0.3 + 0.5)
+        assert task.look()["done"] and task.past() == ["files Documents/one too many.txt"]
+
+
+@container
+def test_a_setting_of_the_computer_is_done_when_no_other_one_has_changed(ada):
+    dark = switches.BY_ID["settings", "Appearance: Style"]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("settings", {"panel": dark.at, "settings": switches.LIGHT}, ways=[switches.goal([(dark, "Dark")])]), ada.parent)
+        assert not (first := task.look())["done"] and not first["changed"]
+        for key, value in dark.options["Dark"].items():
+            outside(d, "gsettings", "set", *key.split(" "), value)
+        time.sleep(1)
+        assert (end := task.look())["done"], end
+        outside(d, "gsettings", "set", "org.gnome.desktop.interface", "clock-show-seconds", "true")
+        assert task.look()["unasked"] == ["setting org.gnome.desktop.interface clock-show-seconds"]
+
+
+@container
+def test_a_setting_of_the_browser_counts_once_the_browser_has_written_it_down(ada):
+    home_button = switches.BY_ID["browser", "Appearance: Show home button"]
+    start = {"browser": home_button.at, "preferences": home_button.options["off"]}
+    for clicks, done in ((0, False), (1, True), (2, False)):
+        with Desktop(Ubuntu(for_training=True)) as d:
+            task = desk.Started(d, row("browser", start, ways=[switches.goal([(home_button, "on")])]), ada.parent)
+            for _ in range(clicks):
+                d.act({"type": "computer.click", "at": [835, 467], "button": "left", "count": 1})
+                desk.calm(d)
+            assert (end := task.look())["done"] is done and not end["unasked"], (clicks, end)

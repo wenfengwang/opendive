@@ -1,0 +1,235 @@
+"""Puts a task on the Ubuntu desktop, and says at any time what has changed there since the start.
+
+    task = Started(desktop, row, worlds)
+    task.trail()    after any action: {"files", "trash", "bookmarks", "starred", "open": {file: {"undo": [titles, the first one first], "redo": [...]}}}
+    task.look()     at the end: {"done": True, "changed": {name: [before, now]}, "unasked": [names], "missing": [names]}
+    task.past()     after that: [names] of what nobody asked for and was there at some time, although it is gone again
+
+`look` takes the keyboard away from LibreOffice, and `past` undoes everything, so nobody can go on working after them.
+"""
+
+import base64
+import io
+import json
+import subprocess
+import tarfile
+import tempfile
+import threading
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from desktops import desktop as desktops
+from desktops.desktop import Desktop, podman
+
+from .compare import differences, heard, same, settled
+from .switches import UNTOUCHED
+
+HERE = Path(__file__).parent
+CODE = (HERE / "inside.py").read_text(encoding="utf-8")
+OFFICE = ("xlsx", "docx", "pptx")
+# As the button at the side of the screen starts it.
+BROWSER = ["/usr/bin/google-chrome", "--remote-debugging-port=1337"]
+CALM_SECONDS = 0.7
+CALM_LIMIT = 6.0
+CURSOR_PIXELS = 300
+Row = dict[str, Any]
+
+
+def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
+    """Runs a command of inside.py in the container of the desktop."""
+    run = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = run.communicate(json.dumps(ask).encode())
+    if run.returncode:
+        raise RuntimeError(f"{command} failed: {err.decode(errors='replace')[-800:]}")
+    return json.loads(out)
+
+
+def copy_home(desktop: Desktop, home: Path) -> None:
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        tar.add(home, ".", filter=lambda i: i.replace(uid=1000, gid=1000, mode=0o755 if i.isdir() else 0o644, deep=False))
+    run = podman("exec", "-i", desktop.name, "tar", "-xf", "-", "-C", "/home/user", "--no-same-owner", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    _, err = run.communicate(data.getvalue())
+    if run.returncode:
+        raise RuntimeError(f"the files could not be copied: {err.decode(errors='replace')[-500:]}")
+
+
+class Office:
+    """LibreOffice without a screen, in a container of its own. office.py says what it can be asked."""
+
+    def __init__(self) -> None:
+        self.busy = threading.Lock()
+        self.folder = tempfile.TemporaryDirectory(prefix="ubuntu-tasks")
+        Path(self.folder.name).chmod(0o777)
+        name = desktops.image(desktops.IMAGES / "ubuntu", "training")
+        self.process = podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
+                              "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", "/code/office.py", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def __enter__(self) -> "Office":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.process.stdin.close()
+        self.process.wait()
+        self.folder.cleanup()
+
+    def ask(self, **ask: Any) -> Row:
+        self.process.stdin.write(json.dumps(ask) + "\n")
+        self.process.stdin.flush()
+        answer = json.loads(self.process.stdout.readline())
+        if "error" in answer:
+            raise ValueError(answer["error"])
+        return answer["facts"]
+
+    def put(self, name: str, content: bytes) -> str:
+        """Makes a file known to the office and returns its path there."""
+        path = Path(self.folder.name) / name
+        path.write_bytes(content)
+        path.chmod(0o666)
+        return f"/files/{name}"
+
+    def get(self, name: str) -> bytes:
+        return (Path(self.folder.name) / name).read_bytes()
+
+    def after(self, path: Path, steps: list[Row]) -> Row:
+        """What counts in a file after these steps. Pictures are named by their paths below the home folder."""
+        home = next((p for p in path.parents if p.name == "home"), path.parent)
+        known = lambda n, s: s | {"args": s["args"] | {"path": self.put(f"picture{n}{Path(s['args']['path']).suffix}", (home / s["args"]["path"]).read_bytes())}} if s.get("name") == "picture" else s
+        with self.busy:
+            return settled(self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), steps=[known(n, s) for n, s in enumerate(steps)]))
+
+
+@lru_cache(1)
+def office() -> Office:
+    return Office()
+
+
+@lru_cache(64)
+def untouched(path: Path) -> Row:
+    return office().after(path, [])
+
+
+def calm(desktop: Desktop, limit: float = CALM_LIMIT) -> None:
+    """Waits until the picture below the clock shows nothing new. A cursor may blink, and so does the frame of a selected box on a slide."""
+    end, known, since = time.monotonic() + limit, [], time.monotonic()
+    while time.monotonic() < end:
+        now = desktop.screen().pixels[40:]
+        if all(np.count_nonzero((now != picture).any(2)) > CURSOR_PIXELS for picture in known):
+            known, since = [*known[-3:], now], time.monotonic()
+        elif time.monotonic() - since > CALM_SECONDS:
+            return
+        time.sleep(0.15)
+
+
+class Started:
+    """One task on one desktop that nobody has used yet."""
+
+    def __init__(self, desktop: Desktop, row: Row, worlds: str | Path):
+        self.desktop, self.row, self.home = desktop, row, Path(worlds) / row["contents"] / "home"
+        start = row["start"]
+        copy_home(desktop, self.home)
+        inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks") if k in start})
+        self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}}.get(row["app"], {})
+        self.begun = inside(desktop, "look", copy=[], **self.also)
+        goal = row["goal"]
+        self.words = goal.get("typed", [])
+        if "file" in goal:
+            file = goal["file"]
+            before = heard(untouched(self.home / file), self.words)
+            self.ways = [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for steps in goal["ways"]]
+        else:
+            self.ways = [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
+        if "folder" in start:
+            place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
+            inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
+            self._window(1)
+        for n, one in enumerate(start.get("open", ()), 1):
+            inside(desktop, "launch", command=["soffice", f"/home/user/{one['file']}"])
+            inside(desktop, "office", file=one["file"], at=one.get("at", {}))
+        if "panel" in start:
+            inside(desktop, "launch", command=["gnome-control-center", start["panel"]])
+            self._window(1)
+        if "browser" in start:
+            inside(desktop, "launch", command=BROWSER)
+            self._window(1)
+            inside(desktop, "browse", page=start["browser"])
+        calm(desktop)
+        for keys in start.get("keys", ()):
+            desktop.act({"type": "computer.hotkey", "keys": keys})
+            calm(desktop)
+        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings"})])
+
+    def _content(self, wanted: Any) -> Any:
+        """What home.py says in the names of files, as the contents of these files."""
+        known = self.begun["files"] | self.begun["trash"]
+        if not isinstance(wanted, dict):
+            return wanted
+        return known[wanted["as"]] if "as" in wanted else {name: known[path] for name, path in wanted["zip"].items()}
+
+    def _window(self, count: int) -> None:
+        end = time.monotonic() + 30
+        while len(self.desktop.observe().state["windows"]) < count:
+            if time.monotonic() > end:
+                raise TimeoutError("no window has opened")
+            time.sleep(0.2)
+
+    def _changed(self, file: str, copy: Row) -> Row:
+        with office().busy:
+            saved = office().put(f"now.{copy['kind']}", base64.b64decode(copy["file"]))
+            facts = settled(office().ask(open=saved, **({"steps": []} if copy["kind"] == "pptx" else {})))
+        return {f"{file}: {k}": [a, b] for k, (a, b) in differences(heard(untouched(self.home / file), self.words), heard(facts, self.words)).items()}
+
+    def trail(self) -> Row:
+        """What has happened so far, without getting in the way of whoever is working."""
+        return inside(self.desktop, "trail")
+
+    def past(self) -> list[str]:
+        """What was changed at some time on the way although nobody asked for it, from what was written down on the way, and by undoing everything that was done in the open files.
+
+        While somebody still writes in a box on a slide, LibreOffice does not give back how its letters looked before. `trail` shows how often they changed.
+        """
+        out = dict.fromkeys(name for then in inside(self.desktop, "seen")["seen"] for name in self._moved(then) if all(self._elsewhere(name, way) for way in self.ways))
+        for file, some in self.trail()["open"].items():
+            for _ in some["undo"]:
+                copy = inside(self.desktop, "undo", file=file)
+                changed = self._changed(file, copy) if copy else {}
+                out |= dict.fromkeys(k for k, (before, then) in changed.items() if all(self._aside(k, before, then, way) for way in self.ways))
+        return [*out]
+
+    @staticmethod
+    def _aside(name: str, before: Any, then: Any, way: Row) -> bool:
+        """Whether this does not lead to the goal. What the goal changes too may have been half done at that time, but letters may only look like before or like in the end."""
+        if name not in way or not name.endswith(".portions"):
+            return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
+        looks = lambda runs: {(n, json.dumps(v)) for _, _, look in runs or () if look for n, v in enumerate(look)}
+        return bool(looks(then) - looks(before) - looks(way[name]))
+
+    @staticmethod
+    def _elsewhere(name: str, way: Row) -> bool:
+        """Whether this file is none of those that the goal is about. A folder that is made on the desktop has a name of its own at first."""
+        place, _, last = name.rpartition("/")
+        return name not in way and not (last == "New Folder" and any(k.rpartition("/")[0] == place and now == "folder" for k, now in way.items()))
+
+    def _moved(self, now: Row) -> Row:
+        """What is different among the files, the trash, the bookmarks, the stars and the settings. What is in the files of LibreOffice is looked up elsewhere."""
+        out = {}
+        for kind in ("files", "trash"):
+            a, b = heard(self.begun[kind], self.words), heard(now[kind], self.words)
+            out |= {f"{kind} {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if a.get(k) != b.get(k) and not (k in a and k in b and Path(k).suffix[1:] in OFFICE)}
+        a, b = ({k: UNTOUCHED.get(k) if v is None else v for k, v in some.get("settings", {}).items()} for some in (self.begun, now))
+        out |= {f"setting {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if b and a.get(k) != b.get(k)}
+        return out | {kind: [self.begun[kind], now[kind]] for kind in ("bookmarks", "starred") if self.begun[kind] != now[kind]}
+
+    def look(self) -> Row:
+        """What is different from the start, what of it nobody asked for, and what is still missing. `done` is whether everything is right."""
+        now = inside(self.desktop, "look", **self.also, copy=[str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.suffix[1:] in OFFICE])
+        changed: Row = {}
+        for file, copy in now["copies"].items():
+            if copy["open"] or now["files"].get(file) != self.begun["files"].get(file):
+                changed |= self._changed(file, copy)
+        changed |= self._moved(now)
+        best = min(({"missing": [k for k, v in way.items() if k not in changed or not same(k, changed[k][1], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
+        return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
