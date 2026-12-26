@@ -96,8 +96,8 @@ def procua_step(step: dict, after_unknown_key: bool) -> str | None:
     return SEVERAL if several(actions) else None
 
 
-def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset()) -> str | None:
-    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py)."""
+def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = frozenset(), scaled: set[str] = frozenset()) -> str | None:
+    """`meaning` and `words` say how close the goal is to the closest OSWorld task (overlap.py). `scaled` holds what scaled.py found."""
     if task["system"] != "Ubuntu" and task["id"] >= REWORDED_FROM:
         return "recorded in the period of the reworded OSWorld tasks"
     if meaning >= MEANING:
@@ -108,6 +108,8 @@ def agentnet_task(task: dict, meaning: float, words: float, judged: set[str] = f
         return "a reviewer's note names a fault"
     if clipped(task):
         return "points pile up on one edge of the screen"
+    if task["id"] in scaled:
+        return "points are off by a factor"
     if task["id"] in judged:
         return JUDGED
     return None if task["steps"] else "no steps"

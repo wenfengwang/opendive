@@ -5,8 +5,9 @@ import tarfile
 import zipfile
 
 import pytest
+from PIL import Image
 
-from public_data import boxes, counts, overlap, remote, rules, sample, score, tasks
+from public_data import boxes, counts, overlap, remote, rules, sample, scaled, score, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -108,6 +109,7 @@ def test_agentnet_tasks_that_are_left_out():
     assert "edge" in rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 4]), 0, 0)
     assert rules.agentnet_task(recorded("a", [step(click(1.0, 0.3)), *fine * 5]), 0, 0) is None
     assert rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}) == rules.JUDGED and rules.agentnet_task(recorded("a", fine), 0, 0, {"b"}) is None
+    assert "factor" in rules.agentnet_task(recorded("a", fine), 0, 0, {"a"}, {"a"})
 
 
 def test_judged_tasks_are_not_used_for_training(tmp_path, monkeypatch):
@@ -289,3 +291,26 @@ def test_files_stay_inside_their_folder(tmp_path):
     with pytest.raises(ValueError):
         remote.save(tmp_path / "out", "../a", b"x")
     assert label(click()) == "click"
+
+
+def test_points_that_are_off_by_a_factor(tmp_path):
+    places = [(0.2, 0.4), (0.6, 0.2), (0.4, 0.6)]
+    (tmp_path / "screens").mkdir()
+    screen = Image.new("RGB", (1280, 720))
+    for number in range(4):
+        screen.save(tmp_path / "screens" / f"{number}.webp", lossless=True)
+        if number < 3:
+            left, top = round(places[number][0] * 1280), round(places[number][1] * 720)
+            screen.paste("white", (left, top, left + 30, top + 20))
+
+    def recording(name, factor, clicks=3, **more):
+        steps = [step(click(x * factor, y * factor), image=f"{number}.png") for number, (x, y) in enumerate(places[:clicks])]
+        return recorded(name, [*steps, step({"kind": "finish", "status": "success"}, image=f"{clicks}.png")], **more)
+
+    assert [scaled.factor(recording("a", factor), tmp_path / "screens") for factor in (1, 1.25, 0.75)] == [None, 0.8, 4 / 3]
+    assert scaled.factor(recording("a", 1.25, clicks=1), tmp_path / "screens") is None
+    found = [recording("fits", 1, system="Windows"), recording("off", 1.25, system="Windows"), recording("virtual", 1.25), recorded("no picture", [step(image="9.png")], system="Windows")]
+    (tmp_path / "tasks").mkdir()
+    tasks.write(tmp_path / "tasks" / "all.jsonl.gz", found)
+    scaled.write(tmp_path, tmp_path, 1)
+    assert (tmp_path / "scaled.jsonl").read_text() == '{"id": "off", "factor": 0.8}\n'
