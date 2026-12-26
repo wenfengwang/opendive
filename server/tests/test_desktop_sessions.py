@@ -692,7 +692,7 @@ def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
         assert {name for name in row if row[name] != again[name]} == {"start"}
         assert {name for name in row["start"] | again["start"] if row["start"].get(name) != again["start"].get(name)} - {"cookie", "apps"}
-        assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"].get("conversation") for change in row["changes"]]
+        assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"]["conversation"] for change in row["changes"] if change["op"] == "chat_open"]
 
 
 def test_after_an_ignored_click_only_ways_that_the_request_allows_are_left(world):  # noqa: F811

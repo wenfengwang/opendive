@@ -225,7 +225,7 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
     if kind == "cancel" and len(row["changes"]) > 1 and re.search(LAST[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["only_last"])
     if kind in ("switch", "add"):
-        faithful(w, come, said)
+        faithful(w, come, said, alone=False)
         if {c["op"] for c in come} == {"event_new"} and re.search(MOVES[w.lang], said, re.I):
             raise Bad(f"{said!r}: " + say["moved"])
     elif lost := [x for x in words if not mentions(said, x)]:

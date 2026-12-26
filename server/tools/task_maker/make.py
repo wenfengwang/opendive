@@ -21,7 +21,7 @@ from closed_loop.tasks_world import calendar as cal
 from closed_loop.tasks_world.core import CJK, mentions, tok
 from task_pool.facts import Facts
 
-from . import spoken
+from . import clues, spoken
 from .contents import HERE, Bad, says_time
 from .kinds import held_out, kinds
 from .model import Model, Unfinished, listed, record, text
@@ -31,6 +31,8 @@ from .world import World
 
 SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
+# How often a thing that others resemble is named by just what tells it from them.
+ALIKE = 0.85
 ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
 BUYS, CART = {"en": r"\b(buy|order|purchase)", "zh": "买|下单"}, {"en": r"\b(cart|basket|later)\b", "zh": "购物车|稍后|以后"}
 LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {"en": "folder", "zh": "文件夹"}
@@ -45,8 +47,8 @@ FIRST_CONVERSATION, CALENDARS = "ch_general", ("week", "week", "week", "day", "m
 SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False, 7), (4, False, 3)]
 # The share of the tasks that take about so many inputs or fewer. Longer requests are thrown away more often, so more of them are picked.
 LENGTHS = [(1, 20), (3, 38), (10, 37), (99, 5)]
-OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "mail_folder": 2, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_to": 3, "event_open": 1.5,
-       "chat_answer": 4, "chat_open": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "cell": 7, "sheet_open": 1, "setting": 10, "settings_page": 2, "photo_open": 4, "photo_album": 5, "album_open": 1}
+OPS = {"mail_move": 5, "mail_label": 5, "mail_open": 1.5, "mail_file": 1, "mail_folder": 2, "mail_all": 1, "mail_next": 1, "mail_find": 1, "event_new": 6, "event_title": 2, "event_notes": 2, "calendar_shown": 1.5, "calendar_to": 3, "event_open": 1.5,
+       "chat_answer": 4, "chat_open": 1, "chat_thread": 2, "chat_find": 2, "chat_unread": 2, "chat_details": 1, "cart": 7, "saved_for_later": 3, "shop_look": 4, "product_open": 1.5, "shop_page": 1, "cell": 7, "percent": 1, "sheet_open": 1, "setting": 10, "settings_page": 2, "photo_open": 4, "photo_album": 5, "album_open": 1}
 # What tells that a request comes back to a thing it has named, and that something was remembered while talking.
 WAYS = {"refers": {"en": r"\b(it|its|them|their|those|these|that|this|the same)\b", "zh": "它|那[一几两三]?[封个张条件项天些行只款]|这[一几两三]?[封个张条件项天些行只款]|同一|[这那]俩"},
         "later": {"en": r"\b(oh|also|and while|one more|another thing|actually|plus|wait|by the way|forgot|too|as well)\b", "zh": "对了|还有|顺便|顺手|另外|哦|差点忘|想起来|也"}}
@@ -80,24 +82,40 @@ class Picker:
 
     def told(self) -> list[Row]:
         """The changes whose details stand in a mail or a chat."""
-        w = self.w
-        number, buy = w.about["number"], w.about["buy"]
-        options = [{"op": "event_new", "args": {k: e[k] for k in ("title", "date", "start", "end")}, "read": e["told"]} for e in w.about["new_events"]]
-        options.append({"op": "cell", "args": {"sheet": number["sheet"], "cell": number["cell"], "value": number["value"]}, "read": number["told"]})
-        return [*options, {"op": "cart", "args": {"product": buy["product"], "color": "", "size": 0, "count": buy["n"]}, "read": buy["told"]}]
+        about = self.w.about
+        options = [{"op": "event_new", "args": {k: e[k] for k in ("title", "date", "start", "end")}, "read": e["told"]} for e in about["new_events"]]
+        options += [{"op": "cell", "args": {k: n[k] for k in ("sheet", "cell", "value")}, "read": n["told"]} for n in (about["number"], *about.get("numbers", []))]
+        return options + [{"op": "cart", "args": {"product": b["product"], "color": "", "size": 0, "count": b["n"]}, "read": b["told"]} for b in (about["buy"], *about.get("buys", []))]
 
-    def routed(self, change: Row) -> Row:
-        return change | {"route": self.rng.choice(OPERATIONS[change["op"]].routes(self.w, **change["args"]))}
+    def routed(self, change: Row) -> Row | None:
+        """With one way to do it, and with what tells each thing from all others, or None if nothing does. `like` has the things it is easily taken for."""
+        by: dict[str, list[str]] = {}
+        if "read" in change:
+            like = {c["read"]["id"] for c in self.told() if c["op"] == change["op"] and c["read"] != change["read"] and (teller(self.w, c) == teller(self.w, change) or clues.near(c["args"].get("title", "a"), change["args"].get("title", "b"), self.w.lang))}
+        else:
+            like = set()
+            for kind, i in clues.things(change):
+                ways = clues.ways(self.w, kind, i)
+                if not ways:
+                    return None
+                alike = [way for way in ways if way[1]]
+                names, others = self.rng.choice(alike if alike and self.rng.random() < ALIKE else ways)
+                by[i] = [*names]
+                like |= {*others}
+        return change | {"route": self.way(change["op"], OPERATIONS[change["op"]].routes(self.w, **change["args"]))} | ({"by": by} if by else {}) | ({"like": sorted(like)} if like else {})
+
+    def way(self, op: str, routes: list[str]) -> str:
+        return self.rng.choice(routes)
 
     def together(self, size: int) -> list[Row] | None:
         w, rng = self.w, self.rng
         if size > 1 and not self.app and rng.random() < 0.3:
-            changes = [self.routed(rng.choice(self.told()))]
+            first = self.routed(rng.choice(self.told()))
         else:
             first = self.change((self.app,) if self.app else APPS, size == 1)
-            changes = [first] if first else []
-        if not changes:
+        if first is None:
             return None
+        changes = [first]
         apps = [OPERATIONS[changes[0]["op"]].app]
         if size > 1 and rng.random() < 0.45:
             apps.append(rng.choice([a for a in APPS if a != apps[0]]))
@@ -125,10 +143,19 @@ class Picker:
             if OPERATIONS[old["op"]].goal(w, **old["args"]).get("set", {}).keys() & OPERATIONS[new["op"]].goal(w, **new["args"]).get("set", {}).keys():
                 return False
             if old["op"] == new["op"] == "setting":
-                a, b = (w.controls[c["args"]["name"]] for c in (old, new))
-                if a.page == b.page and a.page in ("bluetooth", "notifications", "focus", "privacy"):
+                a, b = (c["args"]["name"] for c in (old, new))
+                if w.needed(a) == b or w.needed(b) == a:
                     return False
-            same_mail = {*map(str, old["args"].get("mails", []))} & {*map(str, new["args"].get("mails", [new["args"].get("mail")]))}
+            talks = [{c["args"].get("conversation"), c.get("read", {}).get("conv"), w.messages[c["args"]["message"]]["conv"] if "message" in c["args"] else None} - {None} for c in (old, new)]
+            if "chat_unread" in (old["op"], new["op"]) and talks[0] & talks[1]:
+                return False
+            lists = [{c["args"]["list"], *["archive"] * (c["args"]["to"] == "archive")} if c["op"] == "mail_all" else {c["args"].get("to"), f"label:{c['args'].get('label')}"} for c in (old, new)]
+            mails = [mails_of(w, c) for c in (old, new)]
+            if "mail_all" in (old["op"], new["op"]) and (lists[0] & lists[1] or mails[0] & mails[1]):
+                return False
+            if "mail_next" in (old["op"], new["op"]) and mails[0] & mails[1]:
+                return False
+            same_mail = mails[0] & mails[1]
             if same_mail and (old["op"] == new["op"] or "mail_label" not in (old["op"], new["op"]) or {old["args"].get("to"), new["args"].get("to")} & {"trash", "spam"}):
                 return False
             if old["op"] in ("cart", "saved_for_later") and new["op"] in ("cart", "saved_for_later", "product_open") and old["args"]["product"] == new["args"]["product"]:
@@ -150,8 +177,8 @@ class Picker:
             saved = 3 if first["route"].startswith("search") else 1 + bool(control.sub)
         elif near and first["op"] in ("cart", "saved_for_later") and (args["product"] in w.cart or args["product"] in w.saved):
             query["shoppage"], saved = "cart", 1
-        elif near and first["op"] == "chat_answer":
-            query["chatopen"] = w.messages[args["message"]]["conv"]
+        elif near and first["op"] in ("chat_answer", "chat_thread", "chat_unread"):
+            query["chatopen"] = args.get("conversation") or w.messages[args["message"]]["conv"]
         elif near and first["op"] == "cell":
             query["sheettab"] = saved = [*w.sheets].index(args["sheet"])
         elif near and first["op"] == "mail_move" and args["to"] == "inbox":
@@ -160,12 +187,17 @@ class Picker:
             query["calview"] = rng.choice(CALENDARS)
         elif not near:
             query |= {"settings": {"setpage": rng.choice(PAGES)}, "chat": {"chatopen": rng.choice([*w.convs])}, "sheet": {"sheettab": rng.randrange(2)}, "calendar": {"calview": rng.choice(CALENDARS)}}.get(app, {})
-        return {"apps": ",".join(APPS), "app": app, **query, "cookie": "0" if rng.random() < 0.8 else "1"}, saved
+        if any(c["op"] == "shop_page" and c["args"]["page"] == "home" for c in changes):
+            query["shoppage"] = rng.choice(["cart", "orders", "deals"])
+        shopping = any(OPERATIONS[c["op"]].app == "shop" for c in changes)
+        # An offer that covers the page shows up while somebody shops.
+        popup = {"popat": str(rng.choice([0, 1, 2]))} if shopping and rng.random() < 0.08 else {}
+        return {"apps": ",".join(APPS), "app": app, **query, **popup, "cookie": "0" if rng.random() < (0.6 if shopping else 0.8) else "1"}, saved
 
     def there(self, change: Row, start: Row) -> bool:
         """Whether the applications show from the start what somebody wants to see."""
         first: Facts = {"chat.view.open": start.get("chatopen", FIRST_CONVERSATION), "mail.view.folder": start.get("mailfolder", "inbox"), "calendar.view.as": start.get("calview", "week"),
-                        "calendar.view.from": cal.monday(self.w.today.isoformat()), "sheet.view.tab": [*self.w.sheets][start.get("sheettab", 0)], "settings.view.page": start.get("setpage", "general")}
+                        "calendar.view.from": cal.monday(self.w.today.isoformat()), "sheet.view.tab": [*self.w.sheets][start.get("sheettab", 0)], "settings.view.page": start.get("setpage", "general"), "shop.view.page": start.get("shoppage", "home")}
         op = OPERATIONS[change["op"]]
         return op.look and not missing(op.goal(self.w, **change["args"]), first, first)
 
@@ -208,13 +240,27 @@ class Picker:
 
 def exact(w: World, c: Row) -> list[str]:
     """Words that have to be in the request as they are, because they are typed."""
-    return [c["args"][k] for k in ("title", "notes", "text", "value") if k in c["args"] and c["op"] != "setting" and not re.match(r"=|\d+(\.\d+)?$", c["args"][k])]
+    return [c["args"][k] for k in ("title", "notes", "text", "value", "words") if k in c["args"] and c["op"] != "setting" and not re.match(r"=|\d+(\.\d+)?$", c["args"][k])]
 
 
-def recalled(w: World, c: Row, said: str) -> bool:
-    """Whether the request says which event gets a new title, besides the new title."""
-    old, rest = tok(w.events[c["args"]["event"]]["title"]).split(), tok(said).replace(tok(c["args"]["title"]).strip(), " ").split()
-    return len({*old} & {*rest}) > 1 if w.lang == "zh" else any(len(x) > 3 for x in {*old} & {*rest})
+def mails_of(w: World, c: Row) -> set[str]:
+    """The mails that a change is about."""
+    a, op = c["args"], OPERATIONS[c["op"]]
+    return {*a.get("mails", []), *([a["mail"]] if "mail" in a else []), *(op.mails(w, a["list"]) if c["op"] == "mail_all" else []), *([op.other(w, **a)] if c["op"] == "mail_next" else [])}
+
+
+def mistaken(w: World, changes: list[Row], c: Row, said: str) -> str | None:
+    """What to say if the request fits another thing as well as the one that is meant. Whoever reads it has to tell apart two that are both meant."""
+    if "read" in c:
+        return None
+    rest, meant = said, {t for x in changes for t in clues.things(x)}
+    for x in exact(w, c):
+        rest = re.sub(re.escape(x), " ", rest, flags=re.I)
+    for kind, i in clues.things(c):
+        if others := [j for j in clues.unclear(w, (kind, i), rest) if (kind, j) not in meant]:
+            mine, other = (clues.described(w, kind, x) for x in (i, others[0]))
+            return SAY[w.lang]["unclear"].format(mine=mine, other=other)
+    return None
 
 
 def teller(w: World, c: Row) -> str:
@@ -258,16 +304,16 @@ def plain(w: World, said: str) -> str:
     return said
 
 
-def faithful(w: World, changes: list[Row], said: str) -> None:
-    """What a program can tell about whether these changes are what is asked for."""
+def faithful(w: World, changes: list[Row], said: str, alone: bool = True) -> None:
+    """What a program can tell about whether these changes are what is asked for. Words that are not alone may come back to what was said before."""
     if lost := [x for c in changes for x in exact(w, c) if not mentions(said, x)]:
         raise Bad(f"{said!r}: lacks the words {lost}")
-    if wrong := [c["args"]["start"] for c in changes if c["op"] == "event_new" and "read" not in c and not says_time(said, c["args"]["start"], w.lang)]:
+    if wrong := [c["args"]["start"] for c in changes if c["op"] == "event_new" and "read" not in c and c["args"]["start"] and not says_time(said, c["args"]["start"], w.lang)]:
         raise Bad(f"{said!r}: does not say the time {spoken.time(wrong[0], w.lang)}")
     if wrong := [v for c in changes if c["op"] == "cell" and "read" not in c and (v := c["args"]["value"]).isdigit() and not spoken.says(said, int(v), w.lang)]:
         raise Bad(f"{said!r}: does not say {spoken.number(int(wrong[0]), w.lang)}")
-    if lost := [w.events[c["args"]["event"]]["title"] for c in changes if c["op"] == "event_title" and not recalled(w, c, said)]:
-        raise Bad(f"{said!r}: " + SAY[w.lang]["which_event"].format(title=lost[0]))
+    if lost := [why for c in changes if (alone or c["op"] == "event_title") and (why := mistaken(w, changes, c, said))]:
+        raise Bad(f"{said!r}: {lost[0]}")
     if alive := [b for c in changes if "product" in c["args"] and re.search(rf"{re.escape(b := w.products[c['args']['product']]['brand'])}{ACTS[w.lang]}", said, re.I)]:
         raise Bad(f"{said!r}: " + SAY[w.lang]["brand"].format(brand=alive[0]))
     if wrong_words := misleading(w, changes, said):
@@ -279,7 +325,7 @@ def faithful(w: World, changes: list[Row], said: str) -> None:
 def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> str:
     rng = random.Random(f"{row['id']} {seed}")
     say, changes, w = SAY[w.lang], row["changes"], copy(w)
-    w.brief = rng
+    w.brief, w.by = rng, {i: names for c in changes for i, names in c.get("by", {}).items()}
     names, way = [x for c in changes if (x := OPERATIONS[c["op"]].shown(w, **c["args"]))], row.get("way")
     other = bool(names) and rng.random() < 0.4
     words = [x for c in changes for x in exact(w, c)]
@@ -329,7 +375,7 @@ def by_the_words(w: World, changes: list[Row], request: str) -> list[Row] | None
     out = []
     for c in changes:
         op = OPERATIONS[c["op"]]
-        fits = [r for r in dict.fromkeys([c["route"], *op.routes(w, **c["args"])]) if (words := op.typed(w, r, **c["args"])) is None or mentions(request, words) or f" {tok(words).strip()}s " in tok(request)]
+        fits = [way for r in dict.fromkeys([c["route"], *op.routes(w, **c["args"])]) if (way := op.heard(w, r, request, **c["args"])) is not None]
         if not fits:
             return None
         out.append(c | {"route": fits[0]})

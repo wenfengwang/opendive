@@ -91,7 +91,7 @@ def play(row: dict[str, Any], worlds: Path, pictures: Path | None) -> dict[str, 
                 picture(d, pictures / f"{row['id']}-{len(actions):02d}.png")
             wanted, old = task.next_actions(obs)[0], page(obs)
             d.send(command).wait()
-            on = next((n for n in getattr(wanted, "names", ()) if n in obs.rects), None)
+            on = next((n for n in getattr(wanted, "names", ()) if n in obs.rects), obs.state["os"].get("focus") if command["type"] == "computer.text" else None)
             obs = still(d)
             acts += command["type"] not in NO_CHANGE and page(obs) != old
             now = facts(obs.state)

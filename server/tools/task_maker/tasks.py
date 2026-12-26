@@ -290,4 +290,10 @@ def build(row: Row, worlds: Path, every: bool = False) -> Task:
         now = facts(o.state)
         return not held(o) and not wrong(row["goal"], start, now, spare) and not (row.get("said") and (unfinished(o) or left_open(start, now)))
 
-    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, guarded(lambda o: step(w, row, start, o)[: None if every else 1]))
+    following, cross = guarded(lambda o: step(w, row, start, o)[: None if every else 1]), random.Random(row["id"]).random() < 0.5
+
+    def next_actions(o: Obs) -> list[Action]:
+        """An offer in the way has two buttons that close it, and one half of the tasks uses the one with the cross."""
+        return [Click(a.names[::-1]) if cross and isinstance(a, Click) and "shop.nl_close" in a.names else a for a in following(o)]
+
+    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, next_actions)

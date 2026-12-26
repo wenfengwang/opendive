@@ -317,7 +317,7 @@ def test_what_a_stray_click_opened_is_closed_first():
 
 def test_every_task_can_be_in_one_application(world):
     rows = make.Picker(world, 5, "photos").tasks(30)
-    assert rows and all("photos" in r["apps"] and any(k.startswith("photo") for k in r["kinds"]) for r in rows)
+    assert rows and all("photos" in r["apps"] and any(k.startswith(("photo", "album")) for k in r["kinds"]) for r in rows)
     assert all(r["start"]["apps"].split(",") == [*APPS] for r in rows)
 
 
