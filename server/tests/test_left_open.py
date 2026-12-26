@@ -155,10 +155,10 @@ class Asks(Program):
 
 
 class Engine:
-    name, settings = "asks", Settings()
+    name, settings = "asks", Settings(max_output=400, max_speech=100)
 
     def __init__(self, requests):
-        self.requests, self.codec = requests, Codec(ByteTokenizer())
+        self.requests, self.codec = requests, Codec(ByteTokenizer(), self.settings)
 
     def ends(self, session, *given):
         self.program = Asks(session, self.codec, random.Random(0), (640, 360))
