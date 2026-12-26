@@ -153,6 +153,12 @@ def test_deleting_and_sending_wait_even_if_the_model_misses_them():
     assert [step["undo"] for step in server.mark(request("Delete it and more", *steps), "The rules.")["steps"]] == [False, False, True, True]
 
 
+def test_choosing_a_setting_can_be_undone():
+    steps = ["click the button Delete", "select the \"Block\" radio button to not allow sites to send notifications", "click the dropdown to delete files after a month"]
+    server = Answers('{"steps": []}', "Marks:\na: start 1\nb: start 1\nc: start 1", '{"steps": ["a", "b", "c"]}')
+    assert [step["undo"] for step in server.mark(request("Delete it and more", *steps), "The rules.")["steps"]] == [False, True, True]
+
+
 def test_nothing_after_a_condition_is_clear_before_the_end():
     server = Answers('{"steps": []}', "Marks:\na: start 2\nb: start 9\nc: never", '{"steps": ["a", "b"]}')
     found = server.mark(request("Open Mail and if Dana wrote star her mail", "open Mail", "star the mail", "say which"), "The rules.")["steps"]

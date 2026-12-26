@@ -21,7 +21,7 @@ TRIES = 3
 THINK, PER_STEP, UNDO_THINK, SAID_THINK, OPEN_THINK = 8000, 500, 2000, 1500, 1000
 CONDITIONS = {"if", "unless", "whether"}
 FINAL = re.compile(
-    r"^(?:(?:double-)?click|tap|choose|select|press enter)\b(?!.*\b(?:undo|cancel|search|checkbox|input|field|box|dialog|to back|backward)\b)"
+    r"^(?:(?:double-)?click|tap|choose|select|press enter)\b(?!.*\b(?:undo|cancel|search|checkbox|dropdown|radio|switch|toggle|input|field|box|dialog|to back|backward)\b)"
     r".*\b(?:delete|send|submit|publish|pay|shut down|sign out|log out|discard|don't save)\b"
     "|^(?:点击|双击|选择|按回车).*(?:删除|发送|提交|付款|支付|发布|注销|关机|重启|清空)", re.I,
 )
