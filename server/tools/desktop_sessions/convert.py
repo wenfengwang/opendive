@@ -193,7 +193,8 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     ends = [max(word["end"] for word in line if word["text"]) for line in lines]
     says, itself, voice = row.get("says", []), [], []
     broken_off = bool(made and "asks" in made and made["asks"]["broken off"])
-    late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0, broken_off)}
+    held = {number for number, unit in enumerate(stored) if unit.info.get("held")}
+    late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0, broken_off)} - held
     if own and says and (rng := random.Random(f"own/{name}")).random() < OWN:
         itself, voice = hear_itself(sound, says, loudness(read_clip(clips, (row.get("clips") or [*map(clip_id, row["lines"])])[0])[1]), own, rng)
     stored = [replace(unit, learn=False) if number in late else unit for number, unit in enumerate(stored)]
@@ -214,5 +215,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins")} if made and "functions" in made else {}),
+            **({"final": made["final"]} if made and "final" in made else {}),
         },
     )
