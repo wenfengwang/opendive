@@ -186,7 +186,9 @@ def late(row: Row, worlds: Path, log: Episode) -> list[str]:
     """What was still done for a wish after the user had taken it back."""
     start, words, out = world(worlds / row["contents"])[1], log.all("user.word"), []
     states = [(event["t"], facts(event["value"])) for event in log.all("state")]
-    for number in range(1, len(row.get("lines", ())) + 1):
+    for number, line in enumerate(row.get("lines", ()), 1):
+        if line.get("when", {}).get("soon"):
+            continue
         end = max(word["end"] for word in words if word["line"] == str(number + 1))
         until = min((word["t"] for word in words if word["line"] == str(number + 2)), default=math.inf)
         *_, now = (state for t, state in states if t <= end)

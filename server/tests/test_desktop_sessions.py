@@ -764,6 +764,17 @@ def test_the_requests_of_a_series_can_follow_each_other_at_once(world):  # noqa:
         assert [line.soon for line in made.made_task(row, world.folder.parent, False).more] == ["when" in line for line in row["lines"]]
 
 
+def test_the_request_before_is_still_wanted_if_the_next_one_follows_at_once(world, monkeypatch):  # noqa: F811
+    row, first, second, _ = called_off(world, "ask", [])
+    monkeypatch.setattr(made, "world", lambda folder: (world, {}))
+    monkeypatch.setattr(made, "facts", lambda state: state)
+    log = {"user.word": [{"t": 2.0, "end": 3.0, "line": "2"}], "state": [{"t": 0.0, "value": {}}, {"t": 6.0, "value": first | second}]}
+    late = lambda: made.late(row, world.folder.parent, SimpleNamespace(all=log.get))
+    assert len(late()) == 2
+    row["lines"][0]["when"] = {"soon": True}
+    assert late() == []
+
+
 def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811
     rows = Picker(world, 1).tasks(40)
     only_looks = [row for row in rows if all(made.OPERATIONS[change["op"]].look for change in row["changes"])]
