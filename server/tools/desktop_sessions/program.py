@@ -334,8 +334,8 @@ class Program:
         task, user, unit = self.session.task, self.session.user, self.settings.unit_seconds
         if self.asked == self.line or not isinstance(task, Talk) or self.line > len(task.more):
             return
-        acts = task.more[self.line - 1].acts
-        if self.over or acts is not None and self.acts >= acts:
+        acts, holds = task.more[self.line - 1].acts, task.more[self.line - 1].holds
+        if self.over or acts is not None and self.acts >= acts and holds(self.obs):
             end = user.clips[lines(task)[self.line]].asked if user.clips else 0.0
             while True:
                 at = time.monotonic() + self.rng.uniform(*((task.between or BETWEEN_SECONDS) if acts is None else AMID_SECONDS))

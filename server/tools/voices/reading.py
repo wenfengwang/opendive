@@ -41,6 +41,7 @@ _NAMED_ROW = re.compile(r"[^\s，。！？、；：,.!?;:]\s?$"), re.compile(r"\
 _AFTER_NAME = re.compile(r"[^\s，。！？、；：,.!?;:]\s$"), re.compile(r"[^，。！？、,.!?啊呀了]")
 _IN_COLUMN = re.compile(r"(?:的(?:[\s，,]|那个|这个|就是|嗯|呃)*|\s?)[A-Z]\s?列")
 _NO_ROW = re.compile(r"\s?(?:[程为动李人驶政星走事业情家使踪善装道吗吧]|得通|不行|不\s?(?:$|[，。！？,.!?]))")
+_SAME_SOUND = {"重命名": "虫", "调出": "掉"}
 _OTHER_WORD = re.compile(r"[执运进不可自银旅流举发步先平另通例施骑飞并出同爬送推履绝暂盛风品言试放就还也都才能准强]\s?$")
 
 
@@ -67,6 +68,13 @@ def is_row(before: str, after: str) -> bool:
         return True
     named = any(a.search(before) and b.match(after) for a, b in (_NAMED_ROW, _AFTER_NAME))
     return not _OTHER_WORD.search(before) and (named or _ROW_WORD.match(after) is not None)
+
+
+def same_sound(char: str, before: str, after: str) -> str:
+    """A character that is only said the way `char` is meant here, where voices often say it the other way: 行 as a row, 重命名, 调出. Nothing for all others."""
+    if char == "行":
+        return "航" if is_row(before, after) else ""
+    return next((other for word, other in _SAME_SOUND.items() if (char + after).startswith(word)), "")
 
 
 def respelled(word: str, shortest: int = 3) -> str:

@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from . import asks, contents, keep, make, play, recheck, turns
+from . import absent, asks, contents, keep, make, play, recheck, turns
 from .model import Model
 from .tasks import APPS
 
@@ -44,17 +44,30 @@ q.add_argument("worlds", type=Path)
 q.add_argument("out", type=Path)
 q.add_argument("--count", type=int, required=True)
 q.add_argument("--seed", type=int, default=1)
-q.add_argument("--priority", type=int, default=0, help="servers with several users answer lower numbers first")
-q.add_argument("--readers", type=int, default=8, help="how many questions at most the model that checks gets at the same time")
-q.set_defaults(run=lambda a: asks.make(a.worlds, a.out, a.count, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed))
+q.add_argument("--shares", nargs="*", default=[], metavar="WHAT=NUMBER", help=f"what is left open, and how often: {', '.join((*asks.WHICH, *asks.DETAILS))}")
+q.add_argument("--more", type=float, default=asks.WITH_MORE, help="the share of the requests that also ask for something in which nothing is open")
+q.add_argument("--broken", type=float, default=asks.BROKEN_OFF, help="the share of the requests without a detail that break off right before it")
+q.set_defaults(run=lambda a: asks.make(a.worlds, a.out, a.count, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed, {k: float(v) for k, v in (x.split("=") for x in a.shares)}, a.more, a.broken))
+
+g = commands.add_parser("absent", help="write requests for things that aren't there, with what the computer says then, and the same request with the thing in another place")
+g.add_argument("worlds", type=Path, help="copies that lack something are put into this folder, too")
+g.add_argument("out", type=Path)
+g.add_argument("--near", type=int, default=0, help="how many to try in which something much like the missing thing is there")
+g.add_argument("--nothing", type=int, default=0, help="how many to try in which nothing like it is there")
+g.add_argument("--seed", type=int, default=1)
+g.set_defaults(run=lambda a: absent.make(a.worlds, a.out, a.near, a.nothing, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed))
 
 l = commands.add_parser("recheck", help="look once more at finished dialogues, and drop those with something wrong")
-l.add_argument("tasks", type=Path, help="what `asks` wrote")
+l.add_argument("tasks", type=Path, help="what `asks` or `absent` wrote")
 l.add_argument("worlds", type=Path)
 l.add_argument("out", type=Path)
-l.set_defaults(run=lambda a: recheck.recheck(a.tasks, a.worlds, a.out, Model(a.writer), Model(a.reader), a.at_once))
+l.set_defaults(run=lambda a: recheck.recheck(a.tasks, a.worlds, a.out, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once))
 
-for p in (c, t, u, q, l):
+for p in (q, g, l):
+    p.add_argument("--priority", type=int, default=0, help="servers with several users answer lower numbers first")
+    p.add_argument("--readers", type=int, default=8, help="how many questions at most the model that checks gets at the same time")
+
+for p in (c, t, u, q, g, l):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes, or its port and the name of the model, such as 8000/name")
     p.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
     p.add_argument("--at-once", type=int, default=8)

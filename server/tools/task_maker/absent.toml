@@ -1,0 +1,218 @@
+# How the open-weight models are asked about things that aren't there: for what the computer says then, for what the person says next, and for functions
+# that the settings lack. How people and computers talk stands in requests.toml and asks.toml. Names in braces are filled in by absent.py.
+
+read_missing = """A friend does things for people on their computer. This time the friend looked for something and did not find it. Today is {today}.
+
+The person said: "{request}"
+What the person means is really not there: {name}
+Where the friend has looked: {where}
+{near}
+
+Now the friend says one of these sentences:
+{some}
+
+For each one, in the same order:
+- right = it is true, and the person learns from it that this thing is missing
+- wrong = something in it is not true: it says that something else is missing or there, or that the friend has looked somewhere else
+- empty = nobody can tell from it what is missing
+- odd = nobody would say it like this, or it is hard to understand"""
+near = "But this is there, and it is much like it: {fits}"
+no_near = "There is nothing much like it either."
+
+read_function = """These are all the pages and settings that a computer has:
+{settings}
+
+Somebody says to this computer:
+"{request}"
+
+First say how the words sound:
+- clear = somebody could say this out loud, and it is clear what is to be different afterwards
+- odd = some words do not fit what they are used for, or it is a list and not speech
+- no request = it only tells something, and nothing is asked for
+
+Next, which of these is so once it is done? Give its number, or 0 if none of them fits.
+{some}
+
+Then, can this be done with one of the settings above, even if it is called something else there?
+- yes = one of them does this, or nearly this
+- no = none of them does"""
+
+[en]
+write_near = """A friend sits at the computer with somebody, hears what they want and does it for them. The friend has looked for what they mean, but it isn't there. Only something much like it is. You write what the friend says.
+
+In your JSON, `said` has five different ways to say it. Each one has at most sixteen words. It says first that the thing isn't there, then what there is instead, and asks whether that one is meant. The only question mark is at the end. A word or two is enough for each thing, nobody reads out a whole title. If two or three things are there instead, it names all of them, in the order in which they are listed, and asks which one.
+
+It is what people really say to each other. Every sentence is whole and has its verb, such as "There's no green cup here, only a blue one. Is that all right?" or "I can't find the shed key, but the garage key is here. Do you want that one?" Nobody says "No green cup. Just blue. Take it?" to a friend. No sorry, no reason why it is missing, no other idea, and the request is not said again. The friend knows about the missing thing only what the person has said, so it is called what the person calls it.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+write_nothing = """A friend sits at the computer with somebody, hears what they want and does it for them. The friend has looked for what they mean, but it isn't there, and nothing like it is. You write what the friend says.
+
+In your JSON, `said` has five different ways to say it. Each one is one plain sentence of at most twelve words that says what is missing and where the friend has looked for it, with every place. A word or two is enough for the thing, nobody reads out a whole title. The friend knows about it only what the person has said, so it is called what the person calls it. No question, no offer, no other idea, no sorry, and no reason why it is missing.
+
+It claims no more than what the friend has done. Whoever has only looked at a list says that it isn't in the list, and not that they went through everything, looked everywhere or searched. Only after a search do people say that they have searched.
+
+It is what people really say to each other, in a whole short sentence with all the small words such as there's, is, the, a and one, and no telegram: nobody says "No mail found" to a friend.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+missing = """Somebody says to the friend: "{request}"
+
+What isn't there: {name}
+Where the friend has looked: {where}{near}"""
+instead = "\nWhat is there instead:\n{fits}"
+many = "\nMore than three things are there instead. So the friend counts none of them up, says only that this one isn't there but that there are others, and asks which one to take."
+takes_it = "yes, take that one: {meant}"
+takes_one = "it is this one: {meant}"
+leaves_it = "no, none of these is meant, and then there is nothing to do: the friend can leave it"
+write_next = """Somebody asks a friend to do something on the computer. The friend can't find it and says so. You write what the person says then.
+
+In your JSON, `said` has one or two short sentences, at most twenty words in all. The person has had it wrong and now says what is really meant. What they say has all that the friend needs to know now, so that it can be done without asking.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+next = """{me} said: "{request}"
+The friend looked and said: "{sentence}"
+
+What {me} really means. How things are once it is done:
+{notes}{rules}"""
+write_word = """You look for things on a computer the way people do."""
+word = """Somebody looks for the event "{title}" in a calendar. They have typed the whole name, and nothing came up. Now they try it with one word of the name.
+
+In your JSON, `word` is this word, copied from the name: the one that says best what the event is, such as Dentist in "Take Emma to the dentist"."""
+write_functions = """You know the settings of many computers. You name things that other computers can be set to, but that this one lacks."""
+functions = """These are all the pages and settings of a computer:
+{settings}
+
+Name {count} different things that people do in the settings of other computers and that can't be done with any setting above, not even under another name. They are about: {about}.
+
+For each one:
+- name = what it is called, one to three words
+- after = how things are once it is done, one plain sentence, such as: the computer reads out loud what is on the screen
+- word = one word of the name that somebody would type into the search box of the settings
+- page = the page above where somebody would look for it first"""
+about = ["mouse, touchpad, screen reader and other help for the eyes and ears", "printers, networks, sharing and accounts", "desktop, windows, wallpaper, lock screen and screen saver", "language, voice, passwords, fingerprints and safety", "energy, startup, applications and backups"]
+question_only = "nothing is asked here: only say what is missing and where you have looked"
+says_so = "this has to say that the thing isn't there"
+excuse = "no sorry, no reason and no guess"
+names_it = "this has to name what is missing: {words}"
+says_where = "this has to say where the friend has looked"
+unsaid = "nobody has said this about it, and the friend has not seen it: {words}"
+half = "this leaves out some of the places where the friend has looked: {where}"
+every_other = "it is not so that all the others are there: say only that there are others"
+thorough = "this claims more than the friend has done, who has not searched but only looked there: say only that it isn't in there"
+telegram = "this is a telegram: every sentence needs its verb and its small words, and the question is a whole one"
+says_no = "this has to say no: none of the things that are there is meant"
+just_one = "only one thing is there instead: ask whether to take it, and not which one"
+just_which = "several things are there instead: ask which one"
+typing = "this only says what to type or to look for: say what is to be different"
+other_function = "from this nobody can tell that it is to be like this: {after}"
+no_function = "there is a setting for this"
+fits_others = "somebody who hears this could also mean something else that is there"
+no_words = "this has to name the thing with its own words: {words}"
+
+[en.where]
+"mail.folder" = "the {0}"
+"mail.search" = "a search through all the mail for {0}"
+"mail.labels" = "the list of labels"
+"calendar.week" = "that week in the calendar"
+"calendar.search" = "a search through the calendar for {0}"
+"calendar.names" = "the list of calendars"
+"shop.search" = "a search in the shop for {0}"
+"shop.product" = "the page of this product in the shop"
+"shop.cart" = "the page with the shopping cart and the list saved for later"
+"sheet.tab" = "the sheet {0}"
+"chat.names" = "the chat list"
+"photos.all" = "the photos"
+"settings.search" = "a search in the settings for {0}"
+"settings.page" = "the page {0} in the settings"
+inbox = "inbox"
+archive = "archive"
+trash = "trash"
+
+[zh]
+write_near = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。朋友去找了，他说的那样东西没有，只有很像的。你写朋友说的话。
+
+JSON 里的 `said` 是五种不同的说法。每一种不超过二十六个字：先说没有那样东西，再说现有的是什么，问是不是要它。只有最后一个问号。每样东西用一两个词就够，没有人会把整个标题念出来。现有的有两三样时，按列出来的先后全点到，问要哪一个。
+
+要像坐在旁边的人真会说出口的话：顺口，每一句都完整，该有的字都有。比如“没有绿杯子，只有一个蓝的，用那个行吗？”“库房的钥匙没找到，车库的在这儿，要拿这把吗？”没有人会对朋友说“没绿杯，有蓝杯，用？”。不道歉，不说为什么没有，不出别的主意，不重复请求。那样东西朋友没见过，只知道刚才听到的，所以照那个人的叫法说。
+
+用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+write_nothing = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。朋友去找了，他说的那样东西没有，也没有像它的。你写朋友说的话。
+
+JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出没有的是什么、在哪里找过，找过几处就都说到。那样东西用一两个词说就够，没有人会把整个标题念出来；朋友没见过它，只知道刚才听到的，所以照那个人的叫法说。不提问，不问要不要帮别的忙，不出主意，不道歉，不说为什么没有。
+
+做过什么就说什么，不往大里说：只看了一眼列表，就说列表里没有，不说“翻遍了”“全都看了”“到处找了”；真的搜过，才说“搜过”。
+
+要像坐在旁边的人真会说出口的话：短，顺口，该有的字都有。
+
+用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+missing = """有人对朋友说：“{request}”
+
+没有的是：{name}
+朋友找过的地方：{where}{near}"""
+instead = "\n现有的是：\n{fits}"
+many = "\n现有的超过三样，所以一样也不点名，只说没有要的那一个，再问要哪一个。"
+takes_it = "对，就用那个：{meant}"
+takes_one = "是这一个：{meant}"
+leaves_it = "不是，都不对，那就不用办了，放着就行"
+write_next = """一个人请朋友在电脑上办件事，朋友没找到，说了一声。你写这个人接着说什么。
+
+JSON 里的 `said`：一两句短话，合起来不超过三十个字。他刚才说错了，现在说出真正要的是什么。朋友听了这句就能动手，用不着再问。
+
+用日常的词，不用引号和括号，不用书面腔，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+next = """{me}说：“{request}”
+朋友找过以后说：“{sentence}”
+
+{me}真正要的，办完以后是这样：
+{notes}{rules}"""
+write_word = """你像平常人那样在电脑上找东西。"""
+word = """有人在日历里找“{title}”这个日程。打了整个名字，什么也没搜到，现在换名字里的一个词再搜。
+
+JSON 里的 `word` 就是这个词，照抄名字里的，两到四个字，选最能说明这是什么事的，例如“带女儿去看牙医”里的“牙医”。"""
+write_functions = """你熟悉各种电脑的设置。你列出别的电脑能设、这台电脑却没有的东西。"""
+functions = """这是一台电脑全部的页面和设置：
+{settings}
+
+列出 {count} 样不同的东西：别的电脑能在设置里办，上面这些设置都办不到，换个叫法也没有。范围是：{about}。
+
+每一样写：
+- name = 叫什么，两到六个字
+- after = 办完以后是什么样，平平常常一句话，例如：电脑会把屏幕上的字念出来
+- word = 名字里的一个词，别人会把它打进设置的搜索框
+- page = 别人最先会去上面哪一页找"""
+about = ["鼠标、触控板、朗读屏幕和其他帮助看和听的功能", "打印机、网络、共享和账户", "桌面、窗口、壁纸、锁屏和屏幕保护", "语言、语音输入、密码、指纹和安全", "节能、开机、应用和备份"]
+question_only = "这里不提问：只说没有什么、在哪里找过"
+says_so = "要说出没有那样东西"
+excuse = "不道歉，不说原因，也不猜"
+names_it = "要说出没有的是什么：{words}"
+says_where = "要说出在哪里找过"
+unsaid = "这一点没有人说过，朋友也没见过：{words}"
+half = "找过的地方没有说全：{where}"
+every_other = "并不是别的都有：只说还有别的"
+thorough = "说过头了：没有搜，只是在那里看过，说那里没有就行"
+telegram = "太省字了：说“没有”“没找到”，不说“没某某”；“稍后购买”要说全；最后问一整句，比如“用这个行吗”"
+says_no = "要说不用了：现有的都不是要的"
+just_one = "现有的只有一样：问要不要用它，不问哪一个"
+just_which = "现有的不止一样：问要哪一个"
+typing = "这只是说要输入什么、找什么：说出要变成什么样"
+other_function = "听不出要的是这样：{after}"
+no_function = "有这样的设置"
+fits_others = "听的人会以为说的是现有的另一样"
+no_words = "要用那样东西自己的词来说：{words}"
+
+[zh.where]
+"mail.folder" = "{0}"
+"mail.search" = "在所有邮件里搜“{0}”"
+"mail.labels" = "标签列表"
+"calendar.week" = "日历里的那一周"
+"calendar.search" = "在日历里搜“{0}”"
+"calendar.names" = "日历列表"
+"shop.search" = "在商店里搜“{0}”"
+"shop.product" = "商店里这件商品的页面"
+"shop.cart" = "购物车那一页，包括“稍后购买”"
+"sheet.tab" = "工作表“{0}”"
+"chat.names" = "聊天列表"
+"photos.all" = "相册"
+"settings.search" = "在设置里搜“{0}”"
+"settings.page" = "设置里的“{0}”那一页"
+inbox = "收件箱"
+archive = "归档"
+trash = "已删除邮件"

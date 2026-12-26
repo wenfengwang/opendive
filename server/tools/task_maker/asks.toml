@@ -72,10 +72,13 @@ read_questions = """A friend does things for people on their computer. When a re
 For each case, under its number, judge what the friend asks:
 - right = it asks for exactly the open point, and what the person says next settles it
 - other = it asks for something else: how much, although it is open which one is meant, or whether to do it at all
+- wrong verb = it speaks of doing something else than what is to be done, such as "What should I write?" when a sign is to be hung up
+- no match = what the person says next does not go with these words, as if the friend had asked something else
 - all = it asks whether all of them are to be taken, although just one of them is meant
 - guess = it suggests one single answer and asks whether that is right. To name everything that it could be is no guess
 - unclear = nobody can tell from these words what the friend wants to know"""
 a_question = """{name}. The person said: "{request}"
+To be done: {deed}
 Open: {open}
 The friend asks: "{question}"
 The person says: "{answer}\""""
@@ -94,7 +97,31 @@ Now it says:
 - wrong = something in it is not true, or it claims more than what was done
 - odd = nobody would say it like this"""
 
+read_report = """Today is {today}. Somebody and a computer have talked:
+"{request}"
+
+The computer then did just this:
+{notes}
+
+Now it says:
+"{done}"
+
+What does this sentence tell? First write into `tells` in your own words what has happened by this sentence, or "nothing" if it tells of nothing that has happened. Then decide:
+- done = it says what the computer has done, or what is different now because of it: the thing is somewhere now, it is open or on the screen, it is gone, on, off, called something else, or it has another number
+- like = some part of it only says what a thing is like: its color, its day, its size, what it shows, what it is about, who it is from, or that there is such a thing. That was just as true before"""
+
 pause = "\nThen they stop to think, in the middle of the sentence. That alone is not odd."
+
+[detail]
+time = "at what time of the day {title} is"
+when = "on which day or at what time {title} is"
+value = "what the new number for {label} in the column {head} is"
+color = "in which color {product} is to be"
+size = "in which size {product} is to be"
+setting = "what exactly the setting for {names} is to be"
+label = "what the label for the mail from {who} is called"
+title = "what the new title of the event is"
+words = "which words go into the notes"
 
 [en]
 request = """Speaking: {me}, {job}. Today is {today}.
@@ -110,12 +137,15 @@ write_question = """A friend sits at the computer with somebody, hears what they
 
 In your JSON, `said` has five different ways to ask. Each is one short question of at most twelve words about nothing but the open point, with one question mark, at the end. If two or three things fit, every question names all of them, in the order in which they are listed, each with a word or two that tells it apart. If a detail is missing, it asks for it with what, which, when or how, and it guesses nothing.
 
+The question goes with what is to be done. Whoever is to hang up a picture asks where to hang it, and not what to write.
+
 It is what people really say to each other: short and active, with all the small words, and never "is to be", "is meant" or "should be set to". No greeting, no please, no sorry, and the request is not said again.
 
 Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
 question = """Somebody says to the friend: "{request}"
-
+{deed}
 What the friend does not know: {left}{rules}"""
+deed = "\nHow things will be once this part of it is done: {deed}"
 write_answer = """Somebody asks a friend to do something on the computer, and the friend has to ask back. You write what the person answers.
 
 In your JSON, `answer` has two to eight words, the way people answer somebody who knows what it is about. It settles the point and brings up nothing new.
@@ -127,7 +157,7 @@ The friend asks: "{question}"
 The answer of {me} makes clear that it is this: {meant}{rules}"""
 write_done = """A friend sits at the computer with somebody, hears what they want and does it for them. Once everything is done, the friend says one sentence. You write what the friend says.
 
-In your JSON, `said` has five different ways to say it. Each is one plain sentence of at most twelve words that names the thing and tells what is different about it now, or what is on the screen now. The thing is called what the person calls it, with a word or two, and never by a cell, a code or a name that the person has not said and would not know. If several things were done, the sentence sums them up.
+In your JSON, `said` has five different ways to say it. Each is one plain sentence of at most twelve words that names the thing and tells what the friend has just done with it: where it is now, what it is called now, which number it has now, or that it is gone, open, on or off. It never tells what the thing is like or what there is. Whoever has just hung up a picture says "The picture is up" or "I've hung up your picture", and not "The picture is blue" or "We have a picture in the hall". The thing is called what the person calls it, with a word or two, and never by a cell, a code or a name that the person has not said and would not know. If several things were done, the sentence sums them up.
 
 It is what people really say to each other, with all the small words such as the, a, is and and. So it is no headline, no list and no telegram, and it is not formal either: nothing "has been set to" something. No offer, no question, no thanks, not a word about how it was done.
 
@@ -150,16 +180,22 @@ no_guess = "this guesses: ask for the detail with what, which, when or how, and 
 reason = "this gives a made-up reason: only the request itself"
 short_name = "nobody says {short}: say {whole}"
 stiff = "a friend would not say it like this: too formal, or words are missing"
+quotes = "nobody says quotation marks: leave them out"
 both = "just one of them is meant, not both"
 which_only = "it is only open which one is meant, so do not ask for anything else"
 other_order = "the things have to be named in this order: {fits}"
+describes = "this only tells what the thing is like: say what you have just done with it"
+other_verb = "the question has to go with what is to be done, so not {words}"
+unseen = "nobody can read {words} there: use only words of the name or the time"
 unheard = "the person has never heard of {words}: say what it is instead"
 relative = "somebody who wants a bit more or less just gets it: say only that it is to be changed, and not in which direction"
 no_number = "this has to say the new number"
 no_cart = "nobody can tell that this is about the shopping cart"
+one_thing = "this sounds as if everything in the shopping cart is to go, but it is just one thing"
+old_number = "only which column it is: the new number is known already"
 not_broken_off = "this has to end with: {last}"
 says_nothing = "this does not say which thing is different now, or how"
-too_long = "too long"
+too_long = "too long: one or two words for each thing are enough"
 no_offer = "at the end the computer asks nothing"
 headline = "a headline, not how people talk: a whole sentence with its verb and its articles"
 name_them = "the question has to name each of these with a word of its own name: {fits}"
@@ -236,12 +272,15 @@ write_question = """一个人坐在电脑前，旁边的朋友听他说要办什
 
 JSON 里的 `said` 是五种不同的问法。每一种都只问没说清的那一处，一句短话，不超过二十个字，只有最后一个问号。符合的有两三样时，每一种问法都把它们全点到，按列出来的先后，每样用一两个能分得开的词。缺的是具体内容时，就用“几点”“哪天”“多少”“什么”“哪个”这样的词问，自己不猜。
 
+问法跟着要办的事走：要挂一幅画，就问“挂哪儿”，不会问“写什么”。
+
 要像坐在旁边的人真会说出口的话：短，顺口，该有的字都有，不像填表，也不像通知。不打招呼，不说请，不道歉，不重复请求。
 
 用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
 question = """有人对朋友说：“{request}”
-
+{deed}
 朋友不知道的是：{left}{rules}"""
+deed = "\n其中这一件办完以后是这样：{deed}"
 write_answer = """一个人请朋友在电脑上办件事，朋友反问了一句。你写这个人怎么回答。
 
 JSON 里的 `answer`：两到十个字，就像回答一个知道来龙去脉的人。把那一处说定，不提别的事。
@@ -253,7 +292,7 @@ answer = """{me}说：“{request}”
 {me}的回答让人听得出是这个：{meant}{rules}"""
 write_done = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。全部办完以后，朋友说一句话。你写朋友说的话。
 
-JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出是哪样东西、现在有什么不一样了，或者屏幕上现在是什么。那样东西照这个人自己的叫法，一两个词就够；他没说过、也听不懂的格子号、编号和内部名字不要说。办了几件事，就合成一句说。
+JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出是哪样东西、刚才把它怎么样了：放到哪儿了，改叫什么了，改成多少了，或者删了、打开了、关上了。不说那样东西是什么样子、什么时候的，也不说有什么。刚挂好一幅画的人说“画挂好了”，不说“那幅画是蓝的”“走廊里有幅画”。那样东西照这个人自己的叫法，一两个词就够；他没说过、也听不懂的格子号、编号和内部名字不要说。办了几件事，就合成一句说。
 
 要像坐在旁边的人真会说出口的话，该有的字都有：不是标题，不是清单，不像电报，也不像通知，不说“已设置为”“已完成”。不问还要不要帮忙，不说谢谢，也不说是怎么办的。
 
@@ -275,17 +314,23 @@ one_question = "只能是一个问句，只有最后一个问号"
 no_guess = "这是在猜：要用“几点”“哪天”“多少”“什么”“哪个”这样的词来问，不要说出没人给过的内容"
 reason = "编了一个原因：只说请求本身"
 stiff = "坐在旁边的朋友不会这么说：太正式，或者少了字"
+quotes = "引号说不出口：不要用"
 both = "只会是其中一样，不会两样都是"
 which_only = "没说清的只是哪一样，别的不用问"
 other_order = "要按这个先后点名：{fits}"
+describes = "这只是说那样东西是什么样：要说刚才把它怎么样了"
+other_verb = "问法要跟要办的事对上，不说“{words}”"
+unseen = "那里看不到“{words}”：只用名字里有的词，或者时间"
 unheard = "这个人没听过{words}：说出那是什么"
 relative = "想多一点少一点，直接照做就行，用不着问：只说要改，不说往哪边改"
 no_number = "要说出改成多少"
 minus = "编号中间的横杠不念“减”，略过就行"
 no_cart = "听不出说的是购物车"
+one_thing = "听着像购物车里的都不要了，其实只是其中一样"
+old_number = "只说是哪一列，新的数已经说过了"
 not_broken_off = "最后几个字应当是：{last}"
 says_nothing = "没有说出是哪样东西、现在有什么不一样"
-too_long = "太长"
+too_long = "太长：每样东西用一两个词就够"
 no_offer = "办完以后电脑不再提问"
 headline = "像标题，不像说话，要说成一整句"
 name_them = "问句里要把每一样都点到，用它自己名字里的词：{fits}"
@@ -351,3 +396,4 @@ with_color = "，{color}"
 [moments]
 question = "The friend does not know enough and asks:"
 done = "When everything is done, the friend says:"
+missing = "The friend has looked for it, does not find it and says:"

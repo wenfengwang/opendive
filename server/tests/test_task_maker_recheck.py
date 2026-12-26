@@ -19,16 +19,25 @@ def dialogues(w) -> list[dict]:
     return out
 
 
+def missing(w) -> list[dict]:
+    """A mail that isn't there, with nothing after it and with another request, and something that the settings can't do."""
+    asks = {"what": "cannot", "names": "", "apart": [], "places": [], "others": [], "broken off": False, "question": "Q"}
+    gone = {"id": "a", "contents": w.name, "request": "R", "changes": [], "lines": [], "looks": {"places": [["mail.folder", "archive"]]}, "asks": asks}
+    line = {"kind": "ask", "text": "A", "when": {}, "changes": [{"op": "mail_move", "args": {"mails": [next(iter(w.mails))], "to": "trash"}, "route": ""}]}
+    return [gone, gone | {"id": "b", "lines": [line], "done": "D"}, gone | {"id": "c", "function": "The lid closes by itself.", "looks": {"places": [["settings.search", "lid"]]}}]
+
+
 class Answers:
     """Finds nothing wrong, or gives this answer to one of the questions."""
 
     def __init__(self, name="", **said):
-        self.name, self.said, self.asked = name, said, []
+        self.name, self.said, self.asked, self.told = name, said, [], []
 
     def ask(self, system, prompt, schema, **_):
         fields = schema["properties"]
         name = next((name for name, question in QUESTIONS.items() if [*question["fields"]] == [*fields] and [*question["fields"].values()][-1].keys() == {*fields[[*fields][-1]]["enum"]}), "confirm")
         self.asked.append(name)
+        self.told.append(prompt)
         good = {k: v["enum"][0] if "enum" in v else [{"words": "D", "really": "D", "called": "right"}] if v["type"] == "array" else "w" for k, v in fields.items()}
         return good | (self.said if name == self.name else {})
 
@@ -89,3 +98,40 @@ def test_a_dialogue_gets_only_the_questions_that_are_about_it(world, sort):
         changes = (row["lines"][0] if "asks" in row else row)["changes"]
         assert ("number" in writer.asked) == any(c["op"] == "cell" for c in changes)
         assert ("one" in writer.asked, "settled" in writer.asked, "closing" in writer.asked) == (sort == "whole", sort == "asks", True)
+
+
+@pytest.mark.parametrize("number, asked", [(0, ["missing", "natural"]), (1, ["closing", "deed", "missing", "natural"]), (2, ["function", "missing", "natural"])])
+def test_what_is_said_about_a_missing_thing_is_judged_by_what_there_is_of_the_dialogue(world, number, asked):
+    row, writer = missing(world)[number], Answers()
+    assert not recheck.wrong(world, row, writer, None) and sorted(writer.asked) == asked
+    told = dict(zip(writer.asked, writer.told))
+    assert "It has looked here: " in told["missing"] and ("The person goes on" in told["natural"]) == ("deed" in told)
+    assert "deed" not in told or "now that they have said" in told["deed"]
+    assert "function" not in told or "The lid closes by itself." in told["function"]
+
+
+def test_a_dialogue_may_end_without_a_sentence(world):
+    row = {k: v for k, v in dialogues(world)[0].items() if k != "done"}
+    writer = Answers("deed", verdict="not all", wanted="more")
+    reader = Answers()
+    assert recheck.wrong(world, row, writer, reader) and "closing" not in writer.asked
+    assert "At the end it says" not in reader.told[reader.asked.index("confirm")]
+
+
+def test_a_dialogue_goes_on_without_its_last_sentence_if_only_that_is_wrong(world, tmp_path, monkeypatch):
+    found = {"a": [], "b": ["closing: it was the other one"], "c": ["closing: it was the other one", "deed: nobody wanted that"]}
+    monkeypatch.setattr(recheck, "wrong", lambda w, row, *_: found[row["id"]])
+    tasks, out = tmp_path / "tasks.jsonl", tmp_path / "kept.jsonl"
+    tasks.write_text("".join(json.dumps({"id": i, "contents": world.name, "done": "D"}) + "\n" for i in found))
+    recheck.recheck(tasks, world.folder.parent, out, None, None, 2)
+    kept, dropped = ([json.loads(line) for line in path.read_text().splitlines()] for path in (out, out.with_suffix(".dropped.jsonl")))
+    assert [(row["id"], row.get("done"), row.get("wrong")) for row in kept] == [("a", "D", None), ("b", None, found["b"])]
+    assert [(row["id"], row["done"], row["wrong"]) for row in dropped] == [("c", "D", found["c"])]
+
+
+def test_the_models_are_told_what_a_photo_shows_and_where_a_thing_went(world):
+    photo, saved = next(iter(world.photos)), next(iter(world.products))
+    told = lambda op, **args: recheck.told(world, {"op": op, "args": args, "route": ""})
+    scene = recheck.SCENES[world.photos[photo]["scene"]][0]
+    assert scene in told("photo_open", photo=photo) and scene in told("photo_album", photo=photo, album=next(iter(world.albums)))
+    assert "did not go into the cart" in told("saved_for_later", product=saved, to="gone") and "to the shopping cart" in told("saved_for_later", product=saved, to="cart")
