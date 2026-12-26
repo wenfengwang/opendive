@@ -439,6 +439,13 @@ def test_the_user_goes_on_after_so_many_actions_or_when_the_task_is_over(codec, 
     assert made.due(1, page.observe())
 
 
+def test_the_user_waits_until_what_the_line_takes_for_done_is_done(codec):
+    for units, comes in ((2, False), (3, True)):
+        page = Page([[click("app.one")], [click("app.two")], []], go_on, last=9).then(Line("switch", "Two.", 1, holds=lambda obs: obs.state["app"] == 2), 2, [])
+        page.do(model(page, codec), units)
+        assert (page.number, "next_line" in page.notes) == (2, comes)
+
+
 def test_the_next_request_can_follow_after_less_than_a_second(codec):
     page = Page([[click("app.one")], []], go_on, last=1, heard=(0,)).then(Line("ask", "Two.", None, soon=True), 2, [click("app.two")])
     page.user.clips = {"Go": SILENT, "Two.": Clip(np.zeros(0), ({"t": 0.25, "end": 0.75, "text": "Two"},))}
@@ -460,6 +467,14 @@ def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, but
     assert page.do(ran, 4) == wrote
     assert [unit for unit, note in ran.notes.items() if note.get("held")] == [n for n in (1,) if button == "mail.c_send"]
     assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * (button == "mail.c_send")
+
+
+def test_it_says_that_everything_is_done_only_after_a_second_of_silence(codec):
+    page = Page([[]], go_on, last=0, heard=(None, 1))
+    page.user.last = lambda: (1, 1.4)
+    ran = model(page, codec)
+    assert page.do(ran, 4) == [WAIT, WAIT, FINISH, WAIT]
+    assert ran.notes == {1: {"held": True}}
 
 
 def test_to_save_an_event_and_to_delete_a_mail_can_be_taken_back_or_not():
@@ -873,6 +888,12 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
 
 
+def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):
+    says = {"app": "files", "functions": ["view.star"], "begins": "there", "pair": "made-1b", "look": {"decides": "what"}, "nothing": False}
+    info = convert("a-1", *ran, tmp_path, codec, {"made-1": says | {"request": "Click.", "sources": {}}}).info
+    assert {name: info[name] for name in says} == says
+
+
 def test_a_task_starts_on_another_screen_the_second_time(world, monkeypatch):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
@@ -1021,6 +1042,16 @@ def test_what_was_called_off_has_to_be_gone_in_the_end_even_if_the_rest_may_stay
     problems = lambda now: made.wrong(part["goal"], {}, now, part["spare"])
     assert problems(three) == problems(one | three) == []
     assert problems(one | two | three) and problems(two | three) and problems(one)
+
+
+def test_a_line_waits_only_for_what_it_takes_for_done_and_what_lasts(world, monkeypatch):  # noqa: F811
+    row, one, two, _ = called_off(world, "switch", [0])
+    monkeypatch.setattr(made, "world", lambda folder: (world, {}))
+    monkeypatch.setattr(made, "facts", lambda state: state)
+    waits = lambda row: [not made.holds(row, world.folder.parent, 1)(SimpleNamespace(state=now)) for now in ({}, two, one, one | two)]
+    assert waits(row) == [True, True, False, False]
+    seen = row_of(world, ("mail_open", {"mail": next(iter(world.mails))}))["changes"]
+    assert waits(row | {"changes": seen}) == waits(row | {"lines": [{"kind": "ask"}]}) == [False] * 4
 
 
 @pytest.mark.parametrize("kind, done, before, after, found", [

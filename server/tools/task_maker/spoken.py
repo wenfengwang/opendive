@@ -45,6 +45,14 @@ def time(hhmm: str, lang: str) -> str:
     return ("上午" if h < 12 else "下午" if h < 18 else "晚上") + ("两" if h12 == 2 else number(h12, lang)) + "点" + ("半" if m == 30 else f"{number(m, lang)}分" if m else "")
 
 
+def says_date(words: str, iso: str, lang: str) -> bool:
+    """Whether this day of the month is named, in words."""
+    if lang == "zh":
+        return bool(re.search(f"(?<![一二三四五六七八九十]){date(iso, lang)[:-2]}", words.replace("日", "号")))
+    month, day = date(iso, lang).casefold().replace("-", " ").split(", ")[1].split(" ", 1)
+    return bool(re.search(rf"\b({month} (the )?{day}|{day}( of)? {month})\b", words.casefold().replace("-", " ")))
+
+
 def span(start: str, end: str, lang: str) -> str:
     a, b = time(start, lang), time(end, lang)
     if lang == "en":

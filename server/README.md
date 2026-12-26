@@ -85,6 +85,8 @@ python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl 
 # Copies of the sets in which two people share a name, and requests that leave something open.
 python -m task_maker namesakes worlds NAMED
 python -m task_maker asks NAMED asks.jsonl --count 600 --writer WRITER.sock --reader READER.sock
+# Requests for things that aren't there.
+python -m task_maker absent worlds absent.jsonl --near 200 --nothing 200 --writer WRITER.sock --reader READER.sock
 # Look once more at these dialogues, and drop those with something wrong.
 python -m task_maker recheck asks.jsonl NAMED kept.jsonl --writer WRITER.sock --reader READER.sock
 ```
@@ -114,7 +116,15 @@ With `asks` a request leaves one thing open, so the computer has to ask before i
 - Nothing is asked for that has a good value of its own and is easily changed later, such as the day of something that is to be at nine.
 - Up to three things are named in the question, in the order in which the screen shows them. If more fit, it only asks which one.
 - With every task comes a second one, `ID-whole`, with the same change from the same start. Its request leaves nothing open.
-- `recheck` asks the writer some [short questions](tools/task_maker/recheck.toml) about each finished dialogue, for example whether the sentence at the end tells what was really done. If it finds something wrong, the other model is asked as well, and the dialogue is dropped once both agree. `kept.dropped.jsonl` has the reasons.
+- `--more` is the share of requests that also ask for something in which nothing is open. If they begin with it, `early` in the row has the words up to the one that tells that this part is over, so that the computer can do it while the user is still talking.
+- `recheck` asks the writer some [short questions](tools/task_maker/recheck.toml) about each finished dialogue, for example whether the sentence at the end tells what was really done. If it finds something wrong, the other model is asked as well, and the dialogue is dropped once both agree. If nothing but the sentence at the end is wrong, only that is left out. `wrong` has the reasons, for the dropped ones in `kept.dropped.jsonl`.
+
+With `absent` a request is about something that isn't there. A program takes one thing out of a copy of the contents, for example a mail, a color or a column of a table. The request is written while the thing is still there, so it means just this one.
+
+- If something much like it stays (`--near`), the computer says that the thing is missing and asks whether to take the other one. If nothing like it stays (`--nothing`), it says what is missing and where it has looked, and the request ends as one that can't be done.
+- With every task comes a second one, `ID-there`, with the same request and the thing in its place, out of sight at the start. So only looking for it tells the two apart. In requests for something that the settings can't do, the second one is about something that they can do.
+- `looks` in both rows has the places to look in, one after the other, and the elements in which the thing shows. The computer searches only for words that the user has said, and it says that it has searched or looked everywhere only if it did.
+- The copies are put next to the other sets and have `-no-` in their names. No other command uses them.
 
 ### Training tasks for real programs
 
@@ -161,6 +171,42 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 - For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
 - For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
+
+### Sessions of somebody at work in LibreOffice
+
+`tools/office_sessions/` does the tasks in Calc, Writer and Impress with the mouse and the keyboard, like a person who hears them, and turns the ones that come out right into training sessions. LibreOffice itself says where everything is: its menus and tool bars come from its own configuration, and the places of cells, words and buttons from its interfaces for screen readers and for programs. The model never gets any of that, only the picture and the voice. A session only notes, for checks, what each action was for and where its target was.
+
+```sh
+# What every command in the menus does, on a real desktop.
+python -m office_sessions survey homes survey --at-once 20
+# Commands that no session may use, so that a test can compare practiced commands with new ones. Prints the SHA-256 of the list.
+# links.txt comes from the pictures of LibreOffice (images_*.zip) and says which commands share one.
+python -m office_sessions leave-out survey kept-out.json --links links.txt --seed SEED
+# Short tasks in which one command has to be found.
+python -m office_sessions finds survey homes finds.jsonl --links links.txt --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --sha256 SHA
+# Recordings, and one list of sessions.
+python -m office_sessions record tasks.jsonl runs --worlds homes --clips voices --tokenizer tokenizer.json --kept-out kept-out.json --sha256 SHA --at-once 20
+python -m office_sessions convert tasks.jsonl runs sessions NAME --clips voices --tokenizer tokenizer.json
+```
+
+- It takes a command from a menu, a tool bar, the side bar, the menu of the right button or the keyboard. `record --ways '{"tool": 0.2}'` changes how often each of them is taken. It scrolls, changes the tab or the slide and selects first. It goes to a cell by its name only if the name was said or can be seen.
+- About half of the short tasks name the command, the others only say what somebody wants. A second open-weight model has to find the same command and the same place from the words alone.
+- Some sessions have a mistake: a wrong menu, the row above, a click beside the button, a field that was not emptied first, or a last step after which not everything is as it was asked for. In others somebody looks in one to three other places before the right one, or clicks up to three times without any effect. The wrong actions are marked so that nobody learns them. How to get out of it is learned.
+- A task can have more than one request. In `lines` the user changes their mind half-way, and what is no longer wanted is taken back. With `points` they only ask for one place in a table after the other, by its address, its row and column, or what stands there.
+- Two tasks with `look` are a `pair`: the same words in the same voice, but two files that differ in one place, so only the picture tells what to do. Both begin with the same picture, except for that place.
+- 140 commands are kept out: 62 in Calc, 70 in Writer and 60 in Impress, some of them in more than one. The list is not public. Its SHA-256 is `cbd081f020bbdad0ff969b4d2674840e6acbd771b134795258a6cc8cb63f028e`.
+- `ubuntu_tasks` compares every file at the end. Of the last 1,084 recordings of whole tasks, 1,077 came out right. The others are not used.
+- A closed model looked at 144 sessions, drawn at random from five lists: in 143 of them what is done is right and complete, and one stops at a window for choosing a file. Three requests were unclear or said more than is done. No person has checked them.
+
+[`helper.py`](tools/office_sessions/helper.py) goes on with a task that somebody else has begun, from whatever the desktop shows. It closes what is in the way, takes back what nobody has asked for, keeps what is right and does the rest. If that takes more than six steps back, or loses more than one thing that was right, it gives up and says why.
+
+```python
+from office_sessions.helper import Helper
+
+with Helper(task) as helper:                    # `task` is Started(desktop, row, "homes")
+    ...                                         # a model works on the desktop
+    action = helper.next(actions_so_far)        # the next action, or Status("finish") or Status("impossible")
+```
 
 ### Tasks for a trained model
 
@@ -250,7 +296,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - The user begins to speak within the first half second in a third of the sessions, and after 0.5 to 6 seconds in the others. The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
 - **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. With `--kinds alike` they open something that is easily taken for the right one: the same meeting on another day, somebody else's chat, or the cell one row below. The reference solution leaves it without changing anything and opens the right one. Such a click can also choose another day or time for a meeting, set a slider to the value next to the right one, or hit an hour that is on the screen instead of scrolling to the right one. That is put right before anything is saved. `--at 'calendar\..+'` lets clicks go wrong only on elements with such a name. One to three seconds after a result that has changed little, or at once if the screen is a different one, the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
 - **The user can say more after the request.** In a list with `lines`, they change their mind, add something or call everything off while the task is under way. What they add doesn't stop the work. Any other line stops it as soon as a word tells that the old task is off, not when somebody begins to speak. An open action is then interrupted unless the new task needs it too. Once the line is over, the work goes on from what is on the screen. A run counts only if nothing was still done for the old wish later than a second after the line. `info.midway` has what was said and when, the unit in which it was clear that the old task is off (`stops`), and the one in which the model can go on.
-- **The computer can ask, and say what it has done.** For tasks from `task_maker asks` it asks once the user has been quiet for a second, or for three if the request breaks off half-way. Meanwhile it does everything that is right whatever the answer is. It looks for the things that it is going to name before it asks. The user may answer before the question is over, and then it stops talking. In any task with `done`, that sentence comes together with the end if ten seconds have passed since the first action. The rules are in [`asking.py`](tools/desktop_sessions/asking.py).
+- **The computer can ask, and say what it has done.** For tasks from `task_maker asks` it asks once the user has been quiet for a second, or for three if the request breaks off half-way. Meanwhile it does everything that is right whatever the answer is. It looks for the things that it is going to name before it asks. The user may answer before the question is over, and then it stops talking. In any task with `done`, that sentence comes together with the end if ten seconds have passed since the first action. A part of the request in which nothing is open is done as soon as the user goes on to the next one. The rules are in [`asking.py`](tools/desktop_sessions/asking.py).
+- **It can also look for something that isn't there.** For tasks from `task_maker absent` it goes through all places where the thing could be, and scrolls until it has seen everything in them. Only then does it ask whether something else will do, or say that the thing is missing, together with the status `impossible`. The user may go on with another request after that. In the task that belongs to it, the usual steps go on as soon as the thing comes into view ([`looking.py`](tools/desktop_sessions/looking.py)).
 - With `convert --own CLIPS`, the microphone hears the computer's voice in a third of the sessions in which it speaks, a little later and mostly much quieter than the user. `CLIPS` then needs a clip for each of its lines as well. `info` has `says` for what it said, and `hears itself` for when that can be heard and how loud it is.
 - `series` writes a list in which two or three tasks follow each other in one run. The user asks for the next one 3 to 8 seconds after the end of the one before:
 
@@ -305,6 +352,16 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
+- A trained model can also do each task in LibreOffice several times all by itself, so that it can learn from what went right and what didn't. Nobody takes over, and only the files at the end decide:
+
+  ```sh
+  # The desktops. Three of them take turns with each session of the model, which is started as above.
+  python -m desktop_sessions try tasks.jsonl TRIES --sockets runs/a/link runs/b/link --worlds worlds --clips CLIPS --ways greedy=1 t1=4
+  # All tries as sessions, right or wrong.
+  python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
+  ```
+
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 

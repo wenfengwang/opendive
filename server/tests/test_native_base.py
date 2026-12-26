@@ -1,3 +1,4 @@
+import hashlib
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -30,11 +31,11 @@ def test_a_checkpoint_can_bring_its_own_resampler(tmp_path):
 
     model, trained = (SimpleNamespace(resampler=torch.nn.Linear(2, 3)) for _ in range(2))
     before = model.resampler.weight.clone()
-    use_resampler(model, tmp_path)
+    assert use_resampler(model, tmp_path) is None
     assert model.resampler.weight.equal(before)
 
     save_file(trained.resampler.state_dict(), tmp_path / RESAMPLER)
-    use_resampler(model, tmp_path)
+    assert use_resampler(model, tmp_path) == hashlib.sha256((tmp_path / RESAMPLER).read_bytes()).hexdigest()
     assert model.resampler.weight.equal(trained.resampler.weight) and model.resampler.bias.equal(trained.resampler.bias)
 
     save_file({"weight": before}, tmp_path / RESAMPLER)

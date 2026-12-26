@@ -13,8 +13,13 @@ def conv_of(lg: L, mid: str) -> str:
 
 
 def to_conv(o: Obs, cid: str) -> list[Action]:
-    name = f"chat.conv_{cid}"
-    return [Click((name,))] if name in o.rects else scroll(o, "chat.side", 1 if "chat.nav_threads" in o.rects else -1)
+    name, at_top = f"chat.conv_{cid}", "chat.nav_threads" in o.rects
+    if name in o.rects:
+        return [Click((name,))]
+    if not at_top and CH(o).get("snack"):
+        # The message in the corner hides the end of the list for five seconds.
+        return [Click(("chat.snack_close",))]
+    return scroll(o, "chat.side", 1 if at_top else -1)
 
 
 def opened(cid: str) -> Goal:

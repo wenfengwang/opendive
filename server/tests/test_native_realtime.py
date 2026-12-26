@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import random
@@ -10,6 +11,7 @@ from test_native_format import EXAMPLES, SUCCEEDED, ByteTokenizer, write
 from test_native_stream import Script
 
 from sd_server.native import stream
+from sd_server.native.base import RESAMPLER
 from sd_server.native.format import (
     ACTION, ACTION_END, LISTEN, REPLY_END, SPEAK, SPEECH_END, THINK, THINK_END, UNIT, Click, Codec, ContextFull, Drag, History, Press, Reply, Result,
     Scroll, Settings, TypeText, Unit, Writer, action_to_json,
@@ -235,10 +237,10 @@ def test_a_full_context_and_a_failure_reach_the_caller(codec):
 
 @pytest.mark.gpu
 @pytest.mark.skipif(not MODEL, reason="SD_MINICPM_MODEL is not set")
-def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path):
+def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path, capfd):
     """This LoRA swaps two tokens in the last layer, so the model starts a thought where the base model would only listen.
 
-    SGLang-Omni can load a decoder of its own instead of ours. That gives no error, but then the LoRA is missing.
+    SGLang-Omni can load a decoder or a perception of its own instead of ours. That gives no error, but then the LoRA or the resampler is missing.
     """
     pytest.importorskip("sglang_omni")
     import torch
@@ -256,9 +258,13 @@ def test_the_model_runs_with_the_weights_of_the_checkpoint(tmp_path):
     adapter.mkdir()
     save_file({f"base_model.model.lm_head.lora_{part}.weight": tensor for part, tensor in (("A", down), ("B", up))}, adapter / "adapter_model.safetensors")
     (adapter / "adapter_config.json").write_text(json.dumps({"r": 1, "lora_alpha": 1}))
+    parts = [name for name in files if name.startswith("resampler.")]
+    with safe_open(Path(MODEL) / files[parts[0]], "pt") as file:
+        save_file({name.removeprefix("resampler."): file.get_tensor(name).float() for name in parts}, adapter / RESAMPLER)
     Settings().save(tmp_path)
 
     engine = load(MODEL, tmp_path)
+    assert f"resampler read: {hashlib.sha256((adapter / RESAMPLER).read_bytes()).hexdigest()}" in capfd.readouterr().out
     engine.start()
     assert engine.step(SOUND).wrote.startswith(THINK)
     engine.service.close()

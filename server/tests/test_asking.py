@@ -2,26 +2,30 @@ import json
 import random
 import wave
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from closed_loop import tasks
-from closed_loop.tasks import Scroll, Task
+from closed_loop.tasks import Scroll, Task, Type
 from desktops.voice import clip_id
-from sd_server.native.format import Reply, Status
+from sd_server.native.format import Reply, Status, TypeText
 from sd_server.native.session_file import SAMPLE_RATE, StoredUnit
-from test_desktop_sessions import BUTTONS, FINISH, WAIT, Page, at, at_once, click, codec, go_on, on_a_list  # noqa: F401
+from test_desktop_sessions import BUTTONS, FINISH, STUCK, WAIT, Page, at, at_once, click, codec, go_on, on_a_list  # noqa: F401
 from test_task_maker import world  # noqa: F401
 
 from desktop_sessions import asking, convert
 from desktop_sessions.asking import Talker
 from desktop_sessions.convert import OWN_DB, OWN_SECONDS, hear_itself, loudness, right_to_wait
+from desktop_sessions.looking import Look
 from desktop_sessions.made import Line, Open, Talk, lead
 
 UP, DOWN = Scroll(-1), Scroll(1)
 ONE, TWO, THREE = map(click, BUTTONS)
 MAILS = {"what": "mail", "apart": ["one", "two"], "broken off": False, "question": "The one about lunch or the one about the car?"}
 WHAT = {"what": "words", "apart": [], "broken off": False, "question": "What should it say?"}
+GONE = {"what": "cannot", "apart": [], "broken off": False, "question": "There is no such mail in the inbox or the archive."}
+ALMOST = {"what": "absent", "apart": ["April"], "broken off": False, "question": "There is none for May, only one for April. Take that?"}
 
 
 def dialogue(ways, answered, last, react=go_on, named=True, **options):
@@ -33,8 +37,22 @@ def dialogue(ways, answered, last, react=go_on, named=True, **options):
     return page
 
 
-def play(page, codec, units, asks=None, done=""):
-    model, wrote = Talker(page, codec, random.Random(1), (0, 0), [], False, asks=asks, done=done), []
+def search(answered, last, more=(), **options):
+    """The page has been looked through once it shows a two. Afterwards `answered` says what can be done, if the user says anything."""
+    page = Page(answered, go_on, last, **options)
+    first = Look("a", "a", "en", "single", "Go", page.task.app, lambda obs: obs.state["app"] >= 2, lambda obs: [[ONE], [TWO], []][min(obs.state["app"], 2)])
+    page.task = Talk("a", "a", "en", "single", "Go", page.task.app, page.task.done, first.next_actions, more=more, parts=(first, page.task)[: 1 + len(more)])
+    return page
+
+
+def early(page, words, clear, steps, last):
+    """The user says these words, and the first ones tell what can be done already."""
+    page.user.clips = {"Go": SimpleNamespace(words=[{"text": word} for word in words.split()], asked=0.0), "That one": SimpleNamespace(asked=0.0)}
+    return replace(page.task.parts[0], done=lambda obs: obs.state["app"] >= last, next_actions=lambda obs: steps[obs.state["app"]]), clear
+
+
+def play(page, codec, units, asks=None, done="", begins=None):
+    model, wrote = Talker(page, codec, random.Random(1), (0, 0), [], False, asks=asks, done=done, begins=begins), []
     model.choice, step = 0, model.step
     model.step = lambda *given: wrote.append(step(*given)) or wrote[-1]
     page.do(model, units)
@@ -96,6 +114,53 @@ def test_it_says_what_it_has_done_only_if_that_took_long(codec):
         model, wrote = play(page, codec, steps + 4, done="All of it is done")
         assert wrote[steps][0] == FINISH and bool(wrote[steps][1]) == spoken
         assert [each["what"] for each in model.says] == ["done"] * spoken
+
+
+def test_what_is_clear_is_done_while_the_user_still_speaks(codec):
+    page = dialogue([[[ONE], [TWO], []], [[ONE], [THREE], []]], [[ONE], [THREE], []], 2, heard=(None,) * 5 + (1,), words=(1, 2, 3, 4, 5, 5))
+    model, wrote = play(page, codec, 8, MAILS, begins=early(page, "Open it, and move that mail", "Open it,", [[ONE], [], []], 1))
+    # The third word tells that the first part is over. Nothing is finished as long as the user speaks.
+    assert [action for action, _ in wrote] == [WAIT, WAIT, at("app.one")] + [WAIT] * 5
+    assert [number for number, (_, speech) in enumerate(wrote) if speech][0] == 5
+    assert model.summary()["early"] == 2
+
+
+def test_text_that_it_types_while_the_user_speaks_is_typed_to_the_end(codec):
+    text = "word " * 200
+    typing = lambda page, action: setattr(page, "typed", page.typed + action.text) or setattr(page, "number", int(page.typed == text)) if isinstance(action, TypeText) else go_on(page, action)
+    page = dialogue([[[Type(text)], [TWO], []], [[Type(text)], [THREE], []]], [[Type(text)], [THREE], []], 2, react=typing, heard=(None, None, 1), words=(9,))
+    page.typed = ""
+    _, wrote = play(page, codec, 9, MAILS, begins=early(page, "Write it, and move that mail", "Write it,", [[Type(text)], [], []], 1))
+    pieces = [action.text for action, _ in wrote if isinstance(action, TypeText)]
+    assert wrote[0][0].text == pieces[0] and len(pieces) > 2 and "".join(pieces) == text
+
+
+def test_without_a_clear_part_it_waits_for_the_end_of_the_request(codec):
+    page = dialogue([[[ONE], []], [[TWO], []]], [[TWO], []], 1, heard=(None, None, 1), words=(9,))
+    page.user.clips = {"Go": SimpleNamespace(words=[{"text": "Go"}], asked=0.0), "That one": SimpleNamespace(asked=0.0)}
+    model, wrote = play(page, codec, 4, MAILS)
+    assert [action for action, _ in wrote] == [WAIT] * 4 and "early" not in model.summary()
+
+
+def test_it_looks_everywhere_before_it_says_that_something_cannot_be_done(codec):
+    model, wrote = play(search([], 9, heard=(1,)), codec, 9, GONE)
+    said = [number for number, (_, speech) in enumerate(wrote) if speech]
+    assert [action for action, _ in wrote] == [at("app.one"), at("app.two"), STUCK] + [WAIT] * 6
+    assert said[0] == 2 and "".join(speech for _, speech in wrote).split() == GONE["question"].split()
+    assert model.says[0] | {"units": 0} == {"what": "cannot", "text": GONE["question"], "unit": 2, "units": 0}
+
+
+def test_after_that_it_does_what_the_user_asks_for_next(codec):
+    page = search([[], [], [THREE], []], 3, (Line("ask", "That one", None),), heard=(1,) * 7 + (2,))
+    _, wrote = play(page, codec, 11, GONE)
+    assert [action for action, _ in wrote] == [at("app.one"), at("app.two"), STUCK] + [WAIT] * 4 + [at("app.three"), FINISH, WAIT, WAIT]
+
+
+def test_if_something_like_it_is_there_it_asks_and_does_not_give_up(codec):
+    page = search([[], [], [THREE], []], 3, (Line("answer", "That one", None),), heard=(1,) * 8 + (2,))
+    model, wrote = play(page, codec, 11, ALMOST)
+    assert [action for action, _ in wrote] == [at("app.one"), at("app.two")] + [WAIT] * 6 + [at("app.three"), FINISH, WAIT]
+    assert wrote[2][1] and model.says[0]["what"] == "question" and model.says[0]["meanwhile"] == "nothing is clear"
 
 
 def unit(action=None, speech=""):

@@ -1,0 +1,68 @@
+"""What LibreOffice shows on the desktop and where, for the program that does the tasks. A model must not see any of it.
+
+inside.py runs next to LibreOffice and answers. Positions are boxes of pixels: left, top, right, bottom.
+"""
+
+import json
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from desktops.desktop import Desktop, podman
+
+CODE = (Path(__file__).parent / "inside.py").read_text(encoding="utf-8")
+ANSWER_SECONDS = 60.0
+# The color around selected cells, and the size of the small square at their corner.
+FRAME, SQUARE = (233, 84, 32), 5
+Row = dict[str, Any]
+Box = list[int]
+
+
+class Eyes:
+    def __init__(self, desktop: Desktop):
+        self.desktop, self.stderr = desktop, tempfile.TemporaryFile()
+        self.process = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-u", "-X", "faulthandler", "-W", "ignore", "-c", CODE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True)
+
+    def __enter__(self) -> "Eyes":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.process.kill()
+        self.process.wait()
+
+    def ask(self, what: str, **more: Any) -> Row:
+        late = threading.Timer(ANSWER_SECONDS, self.process.kill)
+        late.start()
+        try:
+            self.process.stdin.write(json.dumps({"ask": what} | more) + "\n")
+            self.process.stdin.flush()
+            line = self.process.stdout.readline()
+        finally:
+            late.cancel()
+        if not line:
+            self.stderr.seek(0)
+            raise RuntimeError(f"no answer to {what}\n{self.stderr.read()[-1500:].decode(errors='replace')}")
+        answer = json.loads(line)
+        if "error" in answer:
+            raise RuntimeError(f"{what}: {answer['error']}\n{answer.get('trace', '')}")
+        return answer
+
+    def look(self, **more: Any) -> Row:
+        return self.ask("look", **more)
+
+    def place(self, **at: Any) -> Row:
+        return self.ask("place", at=at)
+
+    def square(self, box: Box) -> Box | None:
+        """The small square at the lower right corner of a selected cell. Only the picture shows it, as a column can be drawn narrower than LibreOffice says."""
+        left, top = int(box[2]) - 60, int(box[3]) - 8
+        part = (np.abs(self.desktop.screen().pixels[top : top + 16, left : left + 76].astype(int) - FRAME) < 40).all(2)
+        found = [(x, y) for y in range(part.shape[0] - SQUARE + 1) for x in range(part.shape[1] - SQUARE + 1) if part[y : y + SQUARE, x : x + SQUARE].all()]
+        return [left + found[0][0], top + found[0][1], left + found[0][0] + SQUARE, top + found[0][1] + SQUARE] if found else None
+
+
+def middle(box: Box) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2

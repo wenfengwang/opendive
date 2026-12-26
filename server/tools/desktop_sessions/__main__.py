@@ -56,7 +56,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from . import real
     from .asking import Talker
     from .dead import dead
-    from .made import from_elsewhere, harm, late, made_task, misplaced, routes, worded
+    from .made import begins, from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program, spoken
     from .record import record
@@ -94,9 +94,10 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             practice = partial(Practice, model=model, routes=routes(made, args.worlds), worded=partial(worded, made, args.worlds), allowed=allowed,
                                harmed=lambda obs: bool(harm(made, args.worlds, [obs.state])))
             options |= {"worker": practice, "agent": model.name}
-        elif made and ("asks" in made or "done" in made):
-            done = made.get("done", "")
-            options |= {"worker": partial(Talker, slips=slips, at=args.at, asks=made.get("asks"), done=done), "after": max(options["after"], len(spoken(done)) + 1)}
+        elif made and {"asks", "done", "looks", "early"} & made.keys():
+            asks, done = made.get("asks"), made.get("done", "")
+            last = done if made.get("lines") or not asks else asks["question"]
+            options |= {"worker": partial(Talker, slips=slips, at=args.at, asks=asks, done=done, begins=begins(made, args.worlds)), "after": max(options["after"], len(spoken(last)) + 1)}
         else:
             options |= {"worker": partial(Program, slips=slips, at=args.at)}
         task = made_task(made, args.worlds, any_route=bool(earlier) or not model and "ignored" in slips) if made else TASKS[name]
@@ -109,6 +110,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             log = eventlog.load(folder / "log.jsonl")
             row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
             row |= {"from": made["from"]} if "from" in made else {}
+            row |= {"cannot": True} if made.get("asks", {}).get("what") == "cannot" else {}
         if earlier:
             row["sources"] = [source]
     except Exception:
@@ -128,7 +130,11 @@ def special(name: str, args: argparse.Namespace) -> tuple[dict[str, Any], list[s
 
 
 def good(row: dict[str, Any]) -> bool:
-    return "error" not in row and row["done"] and row["ended"] == ("limit" if row.get("lines") == [] else "finish") and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem"))
+    """That something can't be done is said once in the tasks that are made for it, and never in others."""
+    if "error" in row or not row["done"] or row.get("given up", 0) != row.get("cannot", False):
+        return False
+    ends = "limit" if row.get("lines") == [] else "impossible" if row.get("cannot") and len(row["lines"]) == 1 else "finish"
+    return row["ended"] == ends and not any(row.get(key) for key in ("log", "harm", "late steps", "misplaced", "with a problem", "at once"))
 
 
 def record_all(args: argparse.Namespace) -> None:
@@ -208,6 +214,34 @@ def convert_all(args: argparse.Namespace) -> None:
     print(f"{len(kept)} of {len(rows)} runs became sessions, {sum(row['task'] in training for row in kept.values())} of them for training")
 
 
+def way(text: str):
+    from .tries import Way
+
+    name, _, times = text.partition("=")
+    return Way(name, int(times))
+
+
+def try_all(args: argparse.Namespace) -> None:
+    from .tries import run, summary, tries
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    print(summary(run(tries(listed(args.tasks).values(), args.ways), args.sockets, args.desks, out=args.out, worlds=args.worlds, clips=args.clips, seed=args.seed)))
+
+
+def keep(args: argparse.Namespace) -> None:
+    from sd_server.native.session_file import Source, write
+
+    from .tries import session
+
+    folders = [path.parent for path in sorted(args.runs.glob("*/result.json"))]
+    for name in ("audio", "screens"):
+        (args.out / name).mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(args.at_once) as pool:
+        made = partial(session, name=args.name, clips=args.clips, out=args.out, listed=listed(args.tasks), source=Source(**json.loads(args.source)))
+        write(args.out / f"{args.name}.jsonl", pool.map(made, folders, chunksize=4))
+    print(f"{len(folders)} tries became sessions")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m desktop_sessions", description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -270,9 +304,29 @@ def main() -> None:
     q.add_argument("--own", type=Path, help="what `python -m voices.speak` wrote for the lines of the computer. In some of the sessions in which it speaks, they can be heard in the microphone")
     q.set_defaults(do=convert_all)
 
-    for each in (p, q):
+    t = commands.add_parser("try", help="let a trained model do each task several times by itself, in real time, and say how often it was right. The same command goes on where it was stopped")
+    t.add_argument("tasks", type=Path, help="a list from ubuntu_tasks with tasks in LibreOffice")
+    t.add_argument("out", type=Path, help="folder that gets one folder for each try")
+    t.add_argument("--worlds", type=Path, required=True, help="folder with the contents that ubuntu_tasks wrote for these tasks")
+    t.add_argument("--sockets", nargs="+", required=True, help="one session of the model for each of these socket files. Start `python -m native_eval model --realtime` with the same files")
+    t.add_argument("--desks", type=int, default=3, help="how many desktops take turns with each session of the model")
+    t.add_argument("--ways", nargs="+", type=way, default=[way("greedy=1"), way("t1=4")], metavar="WAY=TIMES", help="how the model decides and how many times it tries: `greedy` for its first choice, `t1` to draw at a temperature of 1, `t1d2` to draw the first two digits of the numbers of a point as well")
+    t.add_argument("--seed", type=int, default=1, help="settles when the user begins to speak")
+    t.set_defaults(do=try_all)
+
+    k = commands.add_parser("keep", help="turn all tries, right or wrong, into sessions that say what the model wrote and how likely it was, and that nobody learns as they are")
+    k.add_argument("tasks", type=Path, help="the list of the tasks")
+    k.add_argument("runs", type=Path, help="what `try` wrote")
+    k.add_argument("out", type=Path, help="folder for the list and its files")
+    k.add_argument("name", help="name of the list, and the beginning of the names of its sessions")
+    k.add_argument("--source", required=True, help="the model as JSON with name, version and license")
+    k.set_defaults(do=keep)
+
+    for each in (p, q, t, k):
         each.add_argument("--clips", type=Path, required=True, help="what `python -m voices.speak` wrote for the requests")
+    for each in (p, q):
         each.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
+    for each in (p, q, k):
         each.add_argument("--at-once", type=int, default=1, help="how many desktops or processes work at the same time")
 
     args = parser.parse_args()

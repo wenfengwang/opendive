@@ -67,8 +67,8 @@ class Perception(native_stages.PerceptionHooks):
     def __init__(self, *parts: Any, lora: Path | None, **options: Any):
         super().__init__(*parts, **options)
         self.tiler = Tiler(self.processor.image_processor, "cuda")
-        if lora:
-            use_resampler(self.image_encoder, lora)
+        if lora and (digest := use_resampler(self.image_encoder, lora)):
+            print(f"resampler read: {digest}", flush=True)
 
     def open(self, identity: Any, request: Any) -> None:
         self.states[identity] = Senses(
@@ -318,14 +318,14 @@ class Runner(MiniCPMOThinkerModelRunner):
         pass
 
 
-def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path) -> Iterator[tuple[str, torch.Tensor]]:
-    """The weights with a LoRA added to them."""
-    config, parts = json.loads((lora / "adapter_config.json").read_text()), load_file(lora / "adapter_model.safetensors")
+def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path, device: torch.device) -> Iterator[tuple[str, torch.Tensor]]:
+    """The weights with a LoRA added to them on this device."""
+    config, parts = json.loads((lora / "adapter_config.json").read_text()), load_file(lora / "adapter_model.safetensors", str(device))
     for name, weight in weights:
         layer = f"base_model.model.{name.removeprefix('llm.').removesuffix('.weight')}"
         if f"{layer}.lora_A.weight" in parts:
             down, up = (parts.pop(f"{layer}.lora_{part}.weight").float() for part in "AB")
-            weight = (weight.float() + up @ down * (config["lora_alpha"] / config["r"])).to(weight.dtype)
+            weight = (weight.to(device).float() + up @ down * (config["lora_alpha"] / config["r"])).to(weight.dtype)
         yield name, weight
     if parts:
         raise ValueError(f"the LoRA changes {len(parts)} weights that the model doesn't have")
@@ -335,7 +335,7 @@ class Decoder(sglang_thinker.MiniCPMOThinkerForCausalLM):
     lora: Path | None = None
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> None:
-        super().load_weights(merged(weights, self.lora) if self.lora else weights)
+        super().load_weights(merged(weights, self.lora, next(self.parameters()).device) if self.lora else weights)
 
 
 class Builder(MiniCPMOThinkerEngineBuilder):
@@ -376,7 +376,10 @@ class Builder(MiniCPMOThinkerEngineBuilder):
 
 def create_perception(model_path: str, *, gpu_id: int, lora: str | None, **options: Any) -> Any:
     native_stages.PerceptionHooks = partial(Perception, lora=lora and Path(lora))
-    return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+    scheduler = native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+    if not isinstance(scheduler.session_hooks, Perception):
+        raise RuntimeError("SGLang-Omni has loaded its own perception, without the checkpoint's resampler")
+    return scheduler
 
 
 def create_decoder(

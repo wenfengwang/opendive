@@ -27,6 +27,7 @@ from task_pool.facts import facts
 
 from . import final
 from .alone import about
+from .looking import look_task
 
 Row = dict[str, Any]
 NEAR = 0.45
@@ -49,13 +50,14 @@ HAN = re.compile("[\u3400-\u9fff]")
 
 @dataclass(frozen=True)
 class Line:
-    """What the user says after the request: once so many actions have changed something, or if `acts` is None, once the model has ended the task.
-    With `soon` it follows the line before after less than a second, whatever the model does."""
+    """What the user says after the request: once so many actions have changed something and what the line takes for done `holds`, or if `acts` is None,
+    once the model has ended the task. With `soon` it follows the line before after less than a second, whatever the model does."""
 
     kind: str
     text: str
     acts: int | None
     soon: bool = False
+    holds: Callable[[Obs], bool] = field(default=lambda obs: True, compare=False)
 
 
 @dataclass(frozen=True)
@@ -192,14 +194,32 @@ def wanted(row: Row, worlds: Path) -> list[Row]:
     return [then(w, row, number) for number in range(len(row.get("lines", ())) + 1)]
 
 
+def holds(row: Row, worlds: Path, number: int) -> Callable[[Obs], bool]:
+    """Whether everything is done that this line takes for done. What somebody only wanted to look at may be gone again."""
+    w, start = world(worlds / row["contents"])
+    before = then(w, row, number - 1)["changes"]
+    goal = merged(w, [before[i] for i in row["lines"][number - 1].get("when", {}).get("done", ()) if not known(before[i]["op"]).look])
+    return lambda obs: not missing(goal, start, facts(obs.state))
+
+
+def begins(row: Row, worlds: Path) -> tuple[Task, str] | None:
+    """What is clear before the request is over, as a task of its own, and the words that tell it."""
+    if "early" not in row:
+        return None
+    changes = row["early"]["changes"]
+    return build(row | {"changes": changes, "goal": merged(world(worlds / row["contents"])[0], changes)}, worlds), row["early"]["text"]
+
+
 def made_task(row: Row, worlds: Path, any_route: bool) -> Task:
     """With `any_route`, the next steps on all routes are given, the one of the task first."""
-    first, *others = parts = tuple(open_task(row, worlds) if "asks" in each and "said" not in each else one_part(each, worlds, any_route) for each in wanted(row, worlds))
+    request, *lines = wanted(row, worlds)
+    first = look_task(row, worlds) if "looks" in row else open_task(row, worlds) if "asks" in row else one_part(request, worlds, any_route)
     if "about" in row:
         return about(first, row)
-    if not others:
+    if not lines and "asks" not in row:
         return first
-    more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts"), line.get("when", {}).get("soon", False)) for line in row["lines"])
+    parts = first, *(one_part(each, worlds, any_route) for each in lines)
+    more = tuple(Line(line["kind"], line["text"], line.get("when", {}).get("acts"), line.get("when", {}).get("soon", False), holds(row, worlds, number)) for number, line in enumerate(row["lines"], 1))
     return Talk(row["id"], first.spec, first.lang, first.tier, first.utterance, first.app, lambda obs: said(obs) == len(more) and parts[-1].done(obs),
                 lambda obs: parts[said(obs)].next_actions(obs), more=more, parts=parts, between=final.BETWEEN_SECONDS if "final" in row else None)
 

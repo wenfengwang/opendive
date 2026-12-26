@@ -13,6 +13,17 @@ talk = """The computer asks: "{question}"
 The person answers: "{answer}"
 """
 
+says_missing = """That isn't there. The computer looks for it here: {where}. Then it says: "{question}"
+"""
+not_there = "What the person wants isn't there."
+goes_on = """The person goes on: "{answer}"
+"""
+end = """At the end it says: "{done}"
+
+"""
+
+after = " Their first wish is off, because that thing isn't there. So write down what they want now that they have said \"{answer}\". If they take another thing instead, the same is to be done with that one."
+
 broken = " ... Here the person stops in the middle of the sentence, as they are meant to."
 cut = "It is meant to break off in the middle, so judge only what is there."
 
@@ -27,14 +38,38 @@ What there is: {fits}
 Then the computer does this, and nothing else:
 {changes}
 
-At the end it says: "{done}"
-
-Somebody who has checked this dialogue objects:
+{end}Somebody who has checked this dialogue objects:
 {objection}
 
 Is the objection right? Look at the words themselves and at what there is, not at what the other one says about them. Decide:
 - "right": yes. Whoever sat there would notice it: something is said that is not so, or something else was done than was asked for, or a question is asked that nobody needs, or the words make no sense.
-- "fussy": no. In everyday talk this is fine. For example, a name is shortened, a detail is left out, a sentence tells how things are now instead of what was done, a mail about something is called by it together with a word such as "mail" or "email", or one more look shows that it is so after all."""
+- "fussy": no. In everyday talk this is fine. For example, a name is shortened, a detail is left out, a sentence says where a thing is now, or that it is gone, open, on or off now, instead of what was done, a mail about something is called by it together with a word such as "mail" or "email", or one more look shows that it is so after all."""
+
+[missing]
+of = ["missing"]
+ask = """{start}
+But the computer looks for it and finds that it isn't there. It has looked here: {where}. Then it says: "{question}"
+
+Judge what the computer says, not what the person wants. First copy into `gone` its words for the thing that isn't there. Then copy into `places` its words for where it has looked, or write "" if it names no place. Then decide:
+- "good": what isn't there is the thing that the person has spoken of, in the same or in fewer words. It may go on and offer something else.
+- "other thing": the person has not spoken of the thing that it says isn't there.
+- "other place": it says that it has looked in a place that is not named above.
+- "unclear": one cannot tell from it that something isn't there."""
+[missing.fields]
+gone = 120
+places = 120
+verdict = {good = "", "other thing" = "The sentence \"{question}\" is wrong. The person has not spoken of this: {gone}", "other place" = "The sentence \"{question}\" is wrong. The computer has not looked there: {places}", unclear = "The sentence \"{question}\" is wrong. One cannot tell from it that something isn't there."}
+
+[function]
+of = ["missing"]
+ask = """{start}
+First write into `wants` how the computer is to be different after that, going only by the words that are said. Then compare it with this: "{function}" Decide:
+- "same": this is what the person wants, or a part of it, or nearly this.
+- "other": the person wants something else.
+- "nothing": one cannot tell from the words what is to be different."""
+[function.fields]
+wants = 200
+verdict = {same = "", other = "The request is about something else than this: {function} By their words, the person wants this: {wants}", nothing = "Nobody can tell from the request that this is wanted: {function}"}
 
 [settled]
 of = ["asks"]
@@ -62,15 +97,17 @@ After the request it is open {open}. Judge the question that the computer asks. 
 - "incomplete": it names some of the things that fit, but one more fits that it does not name.
 - "part": two things are open, such as the day and the hour, and it asks for only one of them.
 - "invented": it names something to choose from that is not there.
+- "wrong verb": it speaks of doing something else than what is to be done. For example, it asks what to write when a label is to be put on a mail.
+- "no match": the answer of the person does not go with these words, as if the computer had asked something else.
 - "unclear": one cannot tell what it wants to know, or it has wrong or missing words, so that nobody would say it."""
 [question.fields]
 wants = 160
-verdict = {good = "", other = "The question \"{question}\" is wrong. It asks about something else than the person spoke of.", known = "The question \"{question}\" is wrong. It asks for what the person has said already.", incomplete = "The question \"{question}\" is wrong. It names some of the things that fit, but one more fits.", part = "The question \"{question}\" is wrong. Two things are open, and it asks for only one of them.", invented = "The question \"{question}\" is wrong. It names something to choose from that is not there.", unclear = "The question \"{question}\" is wrong. One cannot tell what it wants to know, or it has wrong or missing words."}
+verdict = {good = "", other = "The question \"{question}\" is wrong. It asks about something else than the person spoke of.", known = "The question \"{question}\" is wrong. It asks for what the person has said already.", incomplete = "The question \"{question}\" is wrong. It names some of the things that fit, but one more fits.", part = "The question \"{question}\" is wrong. Two things are open, and it asks for only one of them.", invented = "The question \"{question}\" is wrong. It names something to choose from that is not there.", "wrong verb" = "The question \"{question}\" is wrong. It speaks of doing something else than what is to be done.", "no match" = "The answer \"{answer}\" does not go with the question \"{question}\".", unclear = "The question \"{question}\" is wrong. One cannot tell what it wants to know, or it has wrong or missing words."}
 
 [deed]
-of = ["asks", "whole"]
+of = ["asks", "whole", "missing"]
 ask = """{start}{talk}{then}
-First write into `wanted` what the person wanted: which action, on which thing, with which result. Then compare it with what the computer did, and decide:
+First write into `wanted` what the person wanted: which action, on which thing, with which result.{after} Then compare it with what the computer did, and decide:
 - "same": it did what the person wanted. The names may be shorter or a little different, as people talk.
 - "other action": the person wanted another kind of change. For example, they wanted something changed or replaced that is there already, and the computer added a new one. Or they wanted to order, and it only went into the cart. Or they wanted to archive, and it only got a label.
 - "other thing": it was done to another thing, or with another value, name, day or number than the person said.
@@ -82,7 +119,7 @@ wanted = 260
 verdict = {same = "", "other action" = "The person wanted another kind of change than the one that was made. They wanted this: {wanted}", "other thing" = "It was done to another thing, or with another value, name, day or number than the person said. They wanted this: {wanted}", "not all" = "The person wanted something more, and it was not done. They wanted this: {wanted}", "wrong name" = "The person calls something what it is not. They wanted this: {wanted}", "no request" = "The person does not ask for anything to be done."}
 
 [closing]
-of = ["asks", "whole"]
+of = ["asks", "whole", "missing"]
 ask = """{start}{talk}{then}
 At the end the computer says: "{done}"
 
@@ -99,7 +136,7 @@ things = [80, 120, "In the closing sentence \"{done}\", \"{words}\" is called wr
 clear = {clear = "", unclear = "In the closing sentence \"{done}\", words are wrong or missing, or one cannot tell what it means."}
 
 [natural]
-of = ["asks", "whole"]
+of = ["asks", "whole", "missing"]
 ask = """{start}{talk}
 Somebody has written this dialogue down, and there may be mistakes in it. Judge the words that are said, one after another, as if you heard them.
 - `kind`: what the person's first sentence is: "request" if they want something done, in whatever way they put it, "statement" if they only tell how things are or what is planned, "question" if they want to know something.
@@ -112,8 +149,7 @@ back = {natural = "", odd = "Nobody would say the question \"{question}\"."}
 answered = {natural = "", odd = "Nobody would say the answer \"{answer}\"."}
 
 [number]
-of = ["asks", "whole"]
-only = "cell"
+of = ["asks", "whole", "missing"]
 ask = """{start}
 This is about a number in a table:
 {changes}

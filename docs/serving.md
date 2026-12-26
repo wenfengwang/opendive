@@ -59,7 +59,7 @@ The last column is calculated from the share of right draws in each task.
 - **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
 - **Only the pictures that changed are encoded again.** On our desktops, 54% of the pictures of a new 1920x1080 screen are the same as in the one before, pixel by pixel. All of them still go into the history.
 - **No help from the graphics driver between two answers.** One process takes in sound and screens, and another runs the decoder. The vectors go from one to the other through host memory. So the service goes on while [other programs](#other-programs-on-the-machine) keep the driver busy.
-- **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it. If the checkpoint has a [resampler of its own](training.md#training-the-resampler-too), it takes the place of the base model's.
+- **The LoRA is added to the weights while the model loads.** If the checkpoint has a [resampler of its own](training.md#training-the-resampler-too), it takes the place of the base model's, and the service prints the SHA-256 of its file. It doesn't start if SGLang-Omni has loaded a decoder without the LoRA, or encoders without the resampler.
 - **The last layer runs in float32,** as in training.
 - **The base model can forget.** It was trained on short histories. `window=(8000, 6000)` drops the oldest seconds once a history is longer than 8,000 tokens, until 6,000 are left. A trained model doesn't need this.
 
