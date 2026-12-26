@@ -181,7 +181,7 @@ function showMsg(p) {
   const i = list.findIndex((x) => x.id === m.id);
   const atts = m.attachments.map((a, j) => `<div class="att" data-r="att_${j}" data-act="preview" data-arg="${j}"><span style="color:${a.kind === "pdf" ? "#d93025" : a.kind === "image" ? "#188038" : "#1a73e8"}">${K.icon(a.kind === "image" ? "image" : a.kind === "pdf" ? "file" : "doc", 22)}</span>
     <span class="grow"><div class="ellipsis small" style="font-weight:600">${K.esc(a.name)}</div><div class="tiny muted">${a.size}</div></span>
-    <span class="ah"><button class="ib sm tip" data-tip="${T.download}" data-r="att_dl_${j}" data-act="noop">${K.icon("download", 15)}</button><button class="ib sm tip" data-tip="${T.toDrive}" data-r="att_save_${j}" data-act="saveDrive" data-arg="${j}">${K.icon("cloud", 15)}</button></span></div>`).join("");
+    <span class="ah"><button class="ib sm tip" data-tip="${T.download}" data-r="att_dl_${j}" data-act="noop">${K.icon("download", 15)}</button>${K.has("drive") ? `<button class="ib sm tip" data-tip="${T.toDrive}" data-r="att_save_${j}" data-act="saveDrive" data-arg="${j}">${K.icon("cloud", 15)}</button>` : ""}</span></div>`).join("");
   const labs = m.labels.map((l) => { const L = labelOf(l); return L ? `<span class="lab" style="background:${L[2]}">${L[1]}</span>` : ""; }).join("");
   p.innerHTML = `<div class="tb"><button class="ib tip" data-tip="${T.back}" data-r="back" data-act="back">${K.icon("back", 18)}</button>
     ${m.folder === "inbox" ? `<button class="ib tip" data-tip="${T.archiveA}" data-r="m_archive" data-act="archive" data-arg="${m.id}">${K.icon("archive", 18)}</button>`
@@ -276,7 +276,7 @@ function drawCompose() {
     <div class="cf"><input id="c_subject" data-r="c_subject" placeholder="${T.subject}" value="${K.esc(c.subject)}"></div>
     <textarea id="c_body" data-r="c_body">${K.esc(c.body)}</textarea>
     <div id="c_atts" style="margin:0 16px">${c.att.map((a) => `<span class="chip" style="margin:0 6px 6px 0" data-r="c_att_${a}">${K.icon("clip", 12)}${K.esc(a)}</span>`).join("")}</div>
-    <div class="cb2"><button class="send" data-r="c_send" data-act="send">${T.send}</button><button class="ib tip" data-tip="${T.attach}" data-r="c_attach" data-act="attach">${K.icon("clip", 18)}</button>
+    <div class="cb2"><button class="send" data-r="c_send" data-act="send">${T.send}</button>${K.has("drive") ? `<button class="ib tip" data-tip="${T.attach}" data-r="c_attach" data-act="attach">${K.icon("clip", 18)}</button>` : ""}
       <button class="ib" data-r="c_format" data-act="noop">${K.icon("font", 18)}</button><button class="ib" data-r="c_link" data-act="noop">${K.icon("link", 18)}</button><button class="ib" data-r="c_emoji" data-act="noop">${K.icon("smile", 18)}</button>
       <span class="grow"></span><button class="ib tip" data-tip="${T.discard}" data-r="c_discard" data-act="discard">${K.icon("trash", 18)}</button></div>`;
   $("#c_to").addEventListener("input", suggest);

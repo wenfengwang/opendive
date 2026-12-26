@@ -1,14 +1,14 @@
 """OSWorld's tasks, read from a copy of its repository."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from closed_loop.apps import Ubuntu
 
 EXAMPLES = "evaluation_examples"
-SPOKEN = Path(__file__).parent / "spoken.json"
+REQUESTS = Path(__file__).parent / "requests.json"
 
 
 @dataclass(frozen=True)
@@ -24,23 +24,34 @@ class Task:
     """`spec` is the task as OSWorld wrote it. The user says all of it at the start."""
 
     id: str
+    lang: str
     utterance: str
     spec: dict[str, Any]
-    app: Ubuntu
+    copies: Copies
     cue_delay: float = 0.0
+
+    @property
+    def app(self) -> Ubuntu:
+        return Ubuntu(folders=((str(self.copies.code / "desktop_env" / "server"), "/osworld"),))
 
     def cues(self) -> tuple[()]:
         return ()
 
 
-def load(copies: Copies) -> dict[str, Task]:
-    """All tasks by names such as `libreoffice_calc/1e8df695`, which is enough of an id to be unique."""
-    spoken = json.loads(SPOKEN.read_text(encoding="utf-8"))
-    app = Ubuntu(folders=((str(copies.code / "desktop_env" / "server"), "/osworld"),))
+def every(copies: Copies) -> dict[str, Task]:
+    """All tasks in OSWorld's own words, by names such as `libreoffice_calc-1e8df695`. That is enough of an id to be unique."""
+    examples = copies.code / EXAMPLES
     tasks = {}
-    for group, ids in json.loads((copies.code / EXAMPLES / "test_all.json").read_text(encoding="utf-8")).items():
-        for name in ids:
-            spec = json.loads((copies.code / EXAMPLES / "examples" / group / f"{name}.json").read_text(encoding="utf-8"))
-            short = f"{group}/{name.split('-')[0]}"
-            tasks[short] = Task(short, spoken.get(short, spec["instruction"]), spec, app)
+    for group, ids in json.loads((examples / "test_all.json").read_text(encoding="utf-8")).items():
+        for long in ids:
+            spec = json.loads((examples / "examples" / group / f"{long}.json").read_text(encoding="utf-8"))
+            name = f"{group}-{long.split('-')[0]}"
+            tasks[name] = Task(name, "en", spec["instruction"], spec, copies)
     return tasks
+
+
+def load(copies: Copies) -> dict[str, Task]:
+    """The tasks to test with, each in every language it is asked for in: `libreoffice_calc-1e8df695_en` and `libreoffice_calc-1e8df695_zh`."""
+    tasks = every(copies)
+    requests = json.loads(REQUESTS.read_text(encoding="utf-8"))
+    return {f"{name}_{lang}": replace(tasks[name], id=f"{name}_{lang}", lang=lang, utterance=text) for name, said in requests.items() for lang, text in said.items()}
