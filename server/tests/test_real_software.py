@@ -178,6 +178,56 @@ def test_steps_that_nobody_would_miss():
         assert real.in_vain(steps(*rows)) == wanted
 
 
+def test_a_menu_that_is_left_for_another_one_is_in_vain():
+    page = screen(1)
+    sheet_menu, data_menu = (with_box(with_box(page, x, 45, x + 10, 55), x + 5, 60, x + 95, 200) for x in (75, 90))
+    submenu = with_box(sheet_menu, 200, 100, 300, 160)
+    sheet, entry, data = real.Move(Click((200, 200)), None, menu="sheet"), real.Move(Click((400, 400)), None), real.Move(Click((237, 200)), None, menu="data")
+    end = (real.Move(ONE, None), data_menu), (real.Move(FINISH, None), screen(5))
+    for rows, wanted in (([(sheet, page), (data, sheet_menu)], [0]), ([(sheet, page), (entry, sheet_menu), (data, submenu)], [0, 1]), ([(sheet, page), (sheet, sheet_menu)], [])):
+        assert real.in_vain([real.Step(move, pixels, np.False_) for move, pixels in (*rows, *end)]) == wanted
+
+
+def chart(*names):
+    """What a teacher does who opens these menus of the spreadsheet, the last of them to insert a chart."""
+    opens = [Click((real.MENUS_OF["scalc"][name], real.MENU_ROW + 1)) for name in names]
+    return [real.Move(ONE, screen(1)), *(real.Move(click, screen(2), menu=real.menu(click, "scalc")) for click in opens), real.Move(TWO, screen(3)), real.Move(FINISH, screen(4))]
+
+
+def test_wrong_menus_are_opened_and_closed_before_the_right_one():
+    row, rng = {"app": "scalc", "functions": ["InsertObjectChart"]}, random.Random(1)
+    first, entry, *rest = chart("insert")
+    for number, most in ((1, 1), (2, 2), (3, 3)):
+        out = real.astray([first, entry, *rest], row, number, rng)
+        assert out[0] == first and out[-3:] == [entry, *rest]
+        looks = out[1:-3]
+        assert [move.action for move in looks[1::2]] == [Press("escape")] * most and all(move.screen is entry.screen for move in looks[::2])
+        names = [move.menu for move in looks[::2]]
+        assert all(move.wrong for move in looks[::2]) and len({*names}) == most and [name for name in ("data", "format", "tools") if name in names] == names
+        assert [move.action.point[0] for move in looks[::2]] == [real.MENUS_OF["scalc"][name] for name in names]
+    # The teacher has looked into one of them anyway. No menu is open before that.
+    out = real.astray(chart("data", "insert"), row, 3, rng)
+    assert [move.menu for move in out] == ["", "format", "", "tools", "", "data", "insert", "", ""] and [move.wrong for move in out].count(True) == 2
+    # Another document is chosen, the function is on a toolbar, or nobody knows where else it might be.
+    for moves, other in ((chart("window"), row), (chart(), row), (chart("insert"), row | {"functions": ["InsertObjectChart", "Bold"]}), (chart("insert"), row | {"app": "files"})):
+        assert real.astray(moves, other, 2, rng) == moves
+
+
+def test_a_wrong_menu_is_not_learned_and_has_to_leave_everything_as_it_was(codec, monkeypatch):
+    monkeypatch.setattr(real, "PATIENCE", 3)
+    page, lit = screen(1), with_box(screen(1), 280, 64, 300, 88)
+    moves = real.astray([real.Move(Click((118, 68)), page, menu="insert"), real.Move(TWO, screen(3)), real.Move(FINISH, screen(4))], {"app": "simpress", "functions": ["InsertGraphic"]}, 2, random.Random(1))
+    wrote = [move.action for move in moves]
+    desk = Desk(page, screen(2), lit, screen(5), lit, screen(3), screen(4))
+    model = real.Again(desk, codec, random.Random(1), (0, 0), moves=moves)
+    assert [action for action in desk.play(model, 12) if action != WAIT] == wrote and len(wrote) == 7
+    assert model.summary()["astray"] == [moves[0].menu, moves[2].menu]
+    assert [note.get("detour", False) for note in model.notes.values()] == [True, False, True, False, False, False, False]
+    # Something else is open afterwards.
+    desk = Desk(page, screen(2), with_box(page, 300, 180, 400, 240), screen(5))
+    assert [action for action in desk.play(real.Again(desk, codec, random.Random(1), (0, 0), moves=moves), 10) if action != WAIT] == [*wrote[:2], STUCK]
+
+
 def test_a_look_at_the_finished_work_is_marked(codec):
     desk = Desk(*(screen(number) for number in range(1, 4)))
     model = again(desk, codec, (ONE, screen(1)), (TWO, screen(2)), (FINISH, screen(3)))
@@ -200,7 +250,7 @@ def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
                                                   for number, (actions, sentence, element) in enumerate(rows, 1)))
     for number in range(1, 6):
         Image.fromarray(screen(number)).save(tmp_path / f"{number}.png")
-    saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request)] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
+    saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request, "swriter")] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
     assert saved == [
         (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", False, False)]
     # Nobody has asked for the file to be saved.
