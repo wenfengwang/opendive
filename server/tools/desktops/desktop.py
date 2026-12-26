@@ -132,7 +132,7 @@ class Desktop:
             folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
         kind, stage, writable = "desktop", "", ("/tmp", "/user")
         if isinstance(self.app, Ubuntu):
-            kind, stage, writable = "ubuntu", "training" if self.app.for_training else "", ("/tmp", "/home", "/run/user")
+            kind, stage, writable = self.app.image, "training" if self.app.for_training else "", ("/tmp", "/home", "/run/user")
             folders += self.app.folders
         mounts = [arg for here, there in folders for arg in ("-v", f"{here}:{there}:ro")]
         mounts += [arg for place in writable for arg in ("--tmpfs", f"{place}:rw,size=1g,mode=1777")]
