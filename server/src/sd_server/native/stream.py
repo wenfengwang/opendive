@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from .base import MODEL_ID, load_base
-from .encoder import LEAD
+from .encoder import LEAD, enlarge
 from .format import AUDIO_SLOT, PROMPT, VIEW_SLOT, Action, Codec, History, Reply, Result, Settings, Span, Unit, Writer
 from .session_file import SAMPLE_RATE
 
@@ -93,7 +93,9 @@ class Stream:
 
     def views(self, screen: Image.Image) -> tuple[tuple[Image.Image, ...], ...]:
         """The views of a Unit. Each one is the whole screen, because the base model's processor cuts it itself."""
-        columns, rows = self.processor.image_processor.get_sliced_grid(screen.size, self.tiles) or (0, 0)
+        rules = self.processor.image_processor
+        screen = enlarge(screen, rules, self.tiles)
+        columns, rows = rules.get_sliced_grid(screen.size, self.tiles) or (0, 0)
         return ((screen,), *[(screen,) * columns] * rows)
 
     def read(self, spans: Sequence[Span]) -> Any:
