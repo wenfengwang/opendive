@@ -40,11 +40,12 @@ def opened(mid: str) -> Goal:
     return Goal(lambda o: is_open(o, mid), in_app("mail", step))
 
 
-OPS = {"archive": ("m_archive", "h_archive", "e"), "delete": ("m_delete", "h_delete", "#"), "star": ("m_star", "star", "s"), "read": ("m_unread", "h_read", None)}
+OPS = {"archive": ("m_archive", "h_archive", "tb_archive", "e"), "delete": ("m_delete", "h_delete", "tb_delete", "#"),
+       "star": ("m_star", "star", None, "s"), "read": ("m_unread", "h_read", "tb_unread", None)}
 
 
 def act(mid: str, op: str, done) -> Goal:
-    in_msg, in_list, key = OPS[op]
+    in_msg, in_list, for_ticked, key = OPS[op]
 
     def step(o: Obs) -> list[Action]:
         s = M(o)
@@ -56,8 +57,8 @@ def act(mid: str, op: str, done) -> Goal:
         if nav is not None:
             return nav
         out: list[Action] = [Click((f"mail.{in_list}_{mid}",))]
-        if op in ("archive", "delete"):
-            out += [Click((f"mail.tb_{op}",))] if s["sel"] == [mid] else [Click((f"mail.cb_{mid}",))]
+        if for_ticked:
+            out += [Click((f"mail.{for_ticked}",))] if s["sel"] == [mid] else [Click((f"mail.cb_{mid}",))]
         return out + [Click((row(mid),))]
 
     return Goal(done, in_app("mail", step))

@@ -36,7 +36,7 @@ from closed_loop import tasks
 from closed_loop.tasks import Obs
 from desktops.episode import Session, lines, said
 from PIL import Image
-from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, to_grid
+from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText, to_commands, to_grid
 from sd_server.native.stream import Step
 
 from .made import ADDING, Talk, turning
@@ -115,6 +115,47 @@ def spoken(text: str) -> list[str]:
         seconds[int(at)] = seconds.get(int(at), "") + word
         at += sum(0.3 if char.isdigit() else 0.2 if re.match(f"[{HAN}]", char) else 0.07 for char in word if char.isalnum())
     return list(seconds.values())
+
+
+def pixels(point: tuple[int, int]) -> Point:
+    return point[0] * SCREEN[0] / 1000, point[1] * SCREEN[1] / 1000
+
+
+def under(point: Point, obs: Obs) -> str | None:
+    """The element that gets a click at this point: the smallest one there."""
+    hit = [(box, name) for name, box in obs.rects.items() if tasks.contains(box, point)]
+    return min(hit, key=lambda each: (each[0][2] - each[0][0]) * (each[0][3] - each[0][1]))[1] if hit else None
+
+
+def rest(want: str, text: str) -> str | None:
+    """What is still to be typed after this beginning, or None if it is not a beginning."""
+    if want.startswith(text):
+        return want[len(text):]
+    ends = [end for end in range(1, len(want) + 1) if tasks.norm(text) and tasks.norm(want[:end]) == tasks.norm(text)]
+    return want[min(ends, key=lambda end: want[end - 1].casefold() != text[-1].casefold()):] if ends else None
+
+
+def belongs(action: Action, ways: Sequence[tasks.Action], obs: Obs, pointer: Point) -> bool:
+    """Whether this action is one of these steps. A click on something smaller inside the right element, such as the star of a mail, is not."""
+    def on(names: Sequence[str], point: Point) -> bool:
+        return any(tasks.contains(obs.rects[name], point) for name in names if name in obs.rects)
+
+    for way in ways:
+        if isinstance(way, tasks.Type) and isinstance(action, TypeText):
+            fits = rest(way.text, action.text) is not None
+        elif not tasks.matches(to_commands(action, SCREEN)[0], way, obs):
+            fits = False
+        elif isinstance(action, Click):
+            fits = action.count == way.count and under(pixels(action.point), obs) in way.names
+        elif isinstance(action, Drag):
+            fits = not way.to or on(way.to, pixels(action.end))
+        elif isinstance(action, Scroll):
+            fits = all(on(move.names, pointer) for move in ways if isinstance(move, tasks.MoveTo))
+        else:
+            fits = True
+        if fits:
+            return True
+    return False
 
 
 def coming(query: str, active: str) -> list[float]:
@@ -394,13 +435,19 @@ class Program:
     def steps(self, task: tasks.Task, obs: Obs) -> list[tasks.Action]:
         return task.next_actions(obs)
 
+    def pointed(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
+        """Before the first scroll comes a move to what is to be scrolled, even if the pointer happens to be there."""
+        pointer = obs.state["os"].get("pointer")
+        if self.placed or pointer not in obs.rects or not any(isinstance(way, tasks.Scroll) for way in ways):
+            return ways
+        return [tasks.MoveTo((pointer,)), *ways]
+
     def best(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """The ways that are equally good. Best is what the screen shows and what has not been tried in vain, and worst a shortcut that nobody can know."""
+        ways = self.pointed(ways, obs)
         if self.placed:
             # The page learns where the pointer is only once it moves, so it may ask for a move to where the pointer has been all the time.
             ways = [way for way in ways if not (isinstance(way, tasks.MoveTo) and tasks.contains(obs.rects[aim(way, obs)], self.pointer))] or ways
-        elif any(isinstance(way, tasks.Scroll) for way in ways):
-            ways = [way for way in ways if not isinstance(way, tasks.Scroll)] or [tasks.MoveTo((obs.state["os"]["pointer"],))]
         elsewhere = any(isinstance(way, tasks.MoveTo) for way in ways)
 
         def drawback(way: tasks.Action) -> tuple[bool, bool, bool]:
