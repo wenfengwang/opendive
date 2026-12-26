@@ -256,7 +256,7 @@ class Watched:
         row = {"step": unit, **seen, "written": int("action" in seen), "exact": True, "wrote": done.wrote, "problem": done.problem, "late": round(late, 3)}
         self.answers.write(json.dumps(row, ensure_ascii=False) + "\n")
         self.ending.count(seen.get("kind") == "action")
-        if seen.get("kind") == "finish" or self.ending.half_over:
+        if seen.get("kind") in ("finish", "impossible") or self.ending.half_over:
             # Some users wait with what they want to add until a part is done. If that takes too long, they say it anyway.
             desktop.annotate(overdue=True)
         return done

@@ -670,7 +670,7 @@ def test_live_ends_when_the_model_does_nothing(tmp_path):
 
 
 @pytest.mark.container
-@pytest.mark.parametrize("waits", [(Status("finish"),), (None,) * 5])
+@pytest.mark.parametrize("waits", [(Status("finish"),), (Status("impossible"),), (None,) * 5])
 def test_a_user_who_has_waited_long_enough_speaks_before_the_run_ends(waits, tmp_path):
     task = replace(known_tasks()["table_bulk_delete_en"], cue="Stop", cue_when=lambda o: o.state.get("overdue", False), done=lambda o: o.state.get("cue") == 1)
     row = trained(task, Limits(9), Trained(None, None, *waits, None, None, Status("finish")), {task.utterance: clip(1.5), "Stop": clip(0.8)}, tmp_path, "script")
