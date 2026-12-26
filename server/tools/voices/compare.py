@@ -16,6 +16,7 @@ _ORDINAL = "zeroth first second third fourth fifth sixth seventh eighth ninth te
 _TENS = "twenty thirty forty fifty sixty seventy eighty ninety"
 _NUMBERS = {word: n for words in (_SMALL, _ORDINAL) for n, word in enumerate(words.split())}
 _NUMBERS |= {form: 10 * n for n, word in enumerate(_TENS.split(), 2) for form in (word, f"{word[:-1]}ieth")}
+_LAST = re.compile(rf"\b({'|'.join(_ORDINAL.split())}|\w+ieth)\b", re.I)
 _SCALES = {"hundred": 100, "thousand": 10**3, "million": 10**6, "billion": 10**9}
 
 _HAN = {char: n for n, char in enumerate("零一二三四五六七八九")} | {"〇": 0, "两": 2}
@@ -49,8 +50,8 @@ def units(text: str, lang: str) -> list[str]:
 def numbers(text: str, lang: str) -> list[str]:
     """The digits of every number in a text, also of those that are written in words."""
     if lang == "zh":
-        return re.findall(r"\d+", _HAN_NUMBER.sub(_mandarin, unicodedata.normalize("NFKC", text)))
-    parts = re.split(r"[,;:.!?]+(?:\s+|$)", text)
+        return re.findall(r"\d+", _HAN_NUMBER.sub(_mandarin, unicodedata.normalize("NFKC", text).replace("百分之", " ")))
+    parts = re.split(r"[,;:.!?]+(?:\s+|$)", _LAST.sub(r"\1, ", text))
     return [number for part in parts for number in re.findall(r"\d+", "".join(unit if unit.isdigit() else " " for unit in units(part, lang)))]
 
 

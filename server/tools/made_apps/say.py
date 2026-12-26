@@ -60,8 +60,12 @@ def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: l
         raise Bad(f"{said!r}: " + ("only English" if lang == "en" else "要用中文说"))
     if re.search(r"[\[\]{}<>*#_/\\\"“”|@=+~^%$&]", said):
         raise Bad(f"{said!r}: " + ("no symbols or quotation marks" if lang == "en" else "不要符号和引号"))
-    if re.search(r"\b(click|right-click|double-click|press|button|menu|checkbox|dropdown|drop-down)\b|点击|双击|右键|单击|按钮|下拉|菜单|勾选框", said, re.I):
+    if re.search(r"\b(click|right-click|double-click|press|button|menu|checkbox|dropdown|drop-down)\b|点击|双击|右键|单击|按钮|下拉|菜单|勾选框|点(一下|下)?(确定|确认|保存|取消|关闭)", said, re.I):
         raise Bad(f"{said!r}: " + ("say what is wanted, not where to click" if lang == "en" else "说想要什么，不说点哪里"))
+    if unsaid := re.search(r"(?i:\b(ltd|dept|approx|qty|etc|dash|hyphen|underscore)\b)|\bid\b", said if lang == "en" else ""):
+        raise Bad(f"{said!r}: write {unsaid[0]!r} the way people say it, or leave it out")
+    if (its := "computer" if lang == "en" else "电脑") in said.casefold() and its not in (row["screen"] + " ".join(row["asked"])).casefold():
+        raise Bad(f"{said!r}: " + ("the computer is not mentioned" if lang == "en" else "不提“电脑”"))
     if lost := [text for text in typed if flat(text).replace(" ", "") not in flat(said).replace(" ", "")]:
         raise Bad(f"{said!r}: " + ("lacks the words " if lang == "en" else "缺少原词 ") + " / ".join(lost))
     if odd := strange(said, row, lang):
@@ -74,16 +78,16 @@ def written(row: Row, design: Row, lang: str, writer: Model, seed: int, tries: l
     return said
 
 
-def heard(row: Row, design: Row, said: str, reader: Model) -> tuple[str, list[int], list[int]]:
-    """How the request sounds to the second model, which statements it chose in which order, and which were right."""
+def heard(row: Row, design: Row, said: str, reader: Model) -> tuple[str, list[tuple[str, int]], list[int]]:
+    """How the request sounds to the second model, which statement it finds for each of its parts, and which are right."""
     rng = random.Random(f"options/{row['id']}")
     options = [*dict.fromkeys([*row["asked"], *row["same"], *row["others"]])]
     rng.shuffle(options)
-    schema = {"type": "object", "properties": {"sounds": {"enum": ["clear", "odd", "no request"]}, "wanted": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": len(options)}, "maxItems": 6}},
-              "required": ["sounds", "wanted"], "additionalProperties": False}
+    part = {"type": "object", "properties": {"asks": {"type": "string", "maxLength": 160}, "is": {"type": "integer", "minimum": 0, "maximum": len(options)}}, "required": ["asks", "is"], "additionalProperties": False}
+    schema = {"type": "object", "properties": {"sounds": {"enum": ["clear", "odd", "no request"]}, "parts": {"type": "array", "items": part, "maxItems": 8}}, "required": ["sounds", "parts"], "additionalProperties": False}
     ask = fill(ASK["hear"]["ask"], what=design["purpose"], screen=row["screen"][:SCREEN], request=said, options="\n".join(f"{i}. {text}" for i, text in enumerate(options, 1)))
-    got = reader.ask(ask, system=ASK["hear"]["system"], schema=schema, temperature=0, tokens=200)
-    return got["sounds"], [*dict.fromkeys(got["wanted"])], [options.index(text) + 1 for text in row["asked"]]
+    got = reader.ask(ask, system=ASK["hear"]["system"], schema=schema, temperature=0, tokens=600)
+    return got["sounds"], [(part["asks"], part["is"]) for part in got["parts"]], [options.index(text) + 1 for text in row["asked"]]
 
 
 def say(row: Row, design: Row, writer: Model, reader: Model) -> Row:
@@ -93,9 +97,12 @@ def say(row: Row, design: Row, writer: Model, reader: Model) -> Row:
     for seed in range(TRIES):
         try:
             said = written(row, design, lang, writer, seed, tries)
-            sounds, got, right = heard(row, design, said, reader)
+            sounds, parts, right = heard(row, design, said, reader)
+            got, more = [*dict.fromkeys(number for _, number in parts if number)], [words for words, number in parts if not number]
             if sounds != "clear":
                 raise Bad(f"{said!r}: " + ("sounds odd" if lang == "en" else "听着不像人话"))
+            if more:
+                raise Bad(f"{said!r}: " + (f"nobody wants this: {more[0]}" if lang == "en" else f"没有要办这件事：{more[0]}"))
             if {*got} != {*right}:
                 raise Bad(f"{said!r}: " + (("asks for something else as well" if {*got} - {*right} else "leaves something out") if lang == "en" else ("听的人会以为还要别的，或分不清是哪一个" if {*got} - {*right} else "漏了要办的事")))
             if got != right:

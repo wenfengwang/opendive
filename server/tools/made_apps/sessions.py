@@ -141,13 +141,18 @@ def listed(path: Path) -> list[Row]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def spoken(task: Row) -> str:
+    """What the recording of a request is called. It changes with the words, because an application can get other tasks later."""
+    return f"{task['id']}-{hashlib.sha256(task['request'].encode()).hexdigest()[:6]}"
+
+
 def requests(root: Path, out: Path, size: int, without: set[str]) -> int:
     """Writes the requests for training that are not in `without` as lists for voices.casual, each with up to `size` of them."""
     rows = []
     for app in sorted(path.parent for path in root.glob("*/steps")):
         row = last(app)
         if row["next"] == "ready" and row["design"]["use"] == "training":
-            rows += [{"id": task["id"], "lang": task["lang"], "split": "train", "text": task["request"]} for task in row["said"] if "request" in task and task["id"] not in without]
+            rows += [{"id": spoken(task), "lang": task["lang"], "split": "train", "text": task["request"]} for task in row["said"] if "request" in task and spoken(task) not in without]
     random.Random(len(without)).shuffle(rows)
     out.mkdir(parents=True, exist_ok=True)
     for start in range(0, len(rows), size):
@@ -166,8 +171,8 @@ def jobs(root: Path, speech: list[Path]) -> Iterator[tuple[Path, Row, Row, Path]
     for app in sorted(path.parent for path in root.glob("*/steps")):
         row = last(app)
         if row["next"] == "ready":
-            said = {task["id"] for task in row["said"] if "request" in task}
-            yield from ((app, task, *clips[task["id"]]) for task in listed(app / "play" / "tasks.jsonl") if task["id"] in said & clips.keys())
+            said = {task["id"]: spoken(task) for task in row["said"] if "request" in task}
+            yield from ((app, task, *clips[said[task["id"]]]) for task in listed(app / "play" / "tasks.jsonl") if said.get(task["id"]) in clips)
 
 
 def version() -> str:

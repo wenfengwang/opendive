@@ -150,7 +150,7 @@ const goals = [
   ['key', 'ctrl+s'], ['key', 'enter']
   ['click', 'ok'], ['click', 'cancel']: the buttons of a box that alert or confirm has opened
   Each control has to be on the screen when its turn comes. Menus and dialogs have to be opened first.
-- `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets.
+- `result` says in one English sentence what is different at the end, never how to get there. It names things exactly as they are shown on the screen, in quotation marks and in the language of the screen, with enough details to tell the thing from all others. The assistant knows nothing but this sentence, so every text that is typed and every option that is chosen in `steps` stands in it. It has nothing that the user learns only afterwards, such as how many entries a filter finds or which number a new thing gets. For something that is turned on or off, opened or closed, it says which of the two it is then, never that it was toggled.
 
 Choose things that a person really wants: {{mix}}. Cover different parts of the application and different ways to operate it{{ways}}. Let `choices` also give things far down in long lists and on other pages, and let some goals lie behind tabs, menus and dialogs. Do not ask for things that can't be undone by accident, such as "delete everything", nor for printing, exporting and other things that change nothing in the state. Every one has a different kind of result.
 
@@ -216,17 +216,19 @@ How people talk:
 - In their own words. They do not read out labels, lists or field names, and they do not explain where to click. They say what they want.
 - They say just enough for somebody who sees the screen to know which thing is meant and what should become of it. Everything that has to be different is asked for, and nothing else.
 - Everyday words, no quotation marks, no brackets, no symbols. Written down like a line in a novel, with capitals and punctuation.
-- They ask the computer to do it, and never say that they do a part of it themselves. They do not know yet what will come out, such as how many entries will be found.
-- Every number, date, time and unit is written in words, the way it is spoken: twenty-three, March fifth, half past two. No digits at all. Numbers and names are complete and right: Truck 222 is truck two twenty-two."""
+- They ask the computer to do it, and never say that they do a part of it themselves. They do not know yet what will come out, such as how many entries will be found. About other things on the screen, such as a notice that is in the way, they say nothing.
+- Every number, date, time and unit is written in words, the way it is spoken: twenty-three, March fifth, half past two. No digits at all. Numbers and names are complete and right: Truck 222 is truck two twenty-two.
+- Everything can be read out as it stands: limited and not Ltd, department and not dept, ID in capitals. What has a name is called by its name, not by a code of letters, dashes and numbers, unless nothing else tells it from the others."""
 zh = """你写一个人用中文对电脑开口说的话，这台电脑会替他办事。你会知道屏幕上有什么、办完以后是什么样；说话的人就是请电脑办到这些。JSON 里的 `request` 只放说出口的话，从第一个字到最后一个字都是。
 
 人们平时这样说话：
 - 用自己的话，不念标签，不列条目，也不解释去哪里点；只说想要什么。
 - 说得刚好够：看着屏幕的人能听出指的是哪一样、要变成什么样。要办的每件事都说到，别的不提。
 - 用日常的词，不用引号和括号，不用符号，不用书面腔，量词要用对。
-- 事情是请电脑做的，不说自己来做其中哪一件。做完才会知道的事不说，比如会筛出几条。
+- 话是直接对着电脑说的，事情全由它来做，不说自己来做其中哪一件，也不提“电脑”两个字。做完才会知道的事不说，比如会筛出几条。屏幕上别的东西，比如挡着的提示框，提都不提。
 - 办完以后的样子是用英文写的，话里不要夹英文；只有屏幕上本来就用英文写的名字可以照说。
-- 数字、日期、时间和单位都写成汉字，按口语念法：二十三、三月五号、两点半。话里一个阿拉伯数字都不能有，数字和名字要说全、说对。"""
+- 数字、日期、时间和单位都写成汉字，按口语念法：二十三、三月五号、两点半。话里一个阿拉伯数字都不能有，数字和名字要说全、说对。
+- 有名字的东西就叫名字，不念由字母、横线和数字拼成的编号；除非只有编号才分得清是哪一个。"""
 
 [ask]
 en = """On the screen now ({{what}}):
@@ -270,4 +272,5 @@ Which of these are to be true once the computer has done what was asked? The per
 {{options}}
 
 `sounds`: clear = somebody could say this out loud and it says what is to be done; odd = some words do not fit, a number is garbled, or it is a list and not speech; no request = nothing is asked for, or the speaker is going to do some of it alone.
-`wanted`: the numbers of the statements that the request asks for. If the request fits several statements equally well although only one is meant, give all of them. If it asks for something that no statement says, give 0 as well. Put them in the order in which they are asked for."""
+`parts`: everything that the request asks for, one by one in the order in which it is said. `asks` repeats the words of the request, and `is` is the number of the statement that comes true by it, or 0 if there is none. \
+Several parts have the same number if one statement covers them. If the words fit several statements equally well although only one is meant, each of these gets an entry. Reasons and polite words are not parts."""
