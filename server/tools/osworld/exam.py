@@ -18,7 +18,7 @@ from desktops.episode import LIMIT_SECONDS, Agent, play
 from desktops.voice import Clip
 from sd_server import eventlog
 
-from .tasks import Copies, Task
+from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
 LOOK_SECONDS = 0.2
@@ -37,17 +37,17 @@ main.app.run(host='127.0.0.1', port=5000)
 class Exam:
     """What OSWorld's code reports while it works goes into the file `log`."""
 
-    def __init__(self, task: Task, desktop: Desktop, copies: Copies, log: str | Path):
+    def __init__(self, task: Task, desktop: Desktop, log: str | Path):
         self.desktop = desktop
         self._log = open(log, "x", encoding="utf-8")
         alone = [f for f in ISOLATION if not f.startswith("--network")]
-        mounts = {copies.code: "/osworld", copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
+        mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
             "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
             *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
-        print(json.dumps(task.spec), file=self._process.stdin, flush=True)
+        print(json.dumps([task.spec, desktop.app.size]), file=self._process.stdin, flush=True)
 
     def __enter__(self) -> "Exam":
         return self
@@ -73,6 +73,11 @@ class Exam:
         """From 0 to 1. `impossible` is whether the task was given up as impossible, which is the right answer to some."""
         return self._ask("score", impossible)
 
+    def save_files(self, archive: Path) -> None:
+        """What the user has at the end, without the settings of the programs."""
+        with archive.open("xb") as file:
+            podman("exec", self.desktop.name, "tar", "-c", "-C", "/home/user", "--exclude=./.*", ".", stdout=file, stderr=self._log).wait()
+
     def _ask(self, name: str, *arguments: Any) -> Any:
         with self._server():
             print(json.dumps([name, arguments]), file=self._process.stdin, flush=True)
@@ -83,17 +88,20 @@ class Exam:
 
     @contextmanager
     def _server(self) -> Iterator[None]:
-        server = podman("exec", "-i", self.desktop.name, "python3", "-I", "-c", SERVER, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = podman("exec", "-i", "--workdir", "/home/user", self.desktop.name, "python3", "-I", "-c", SERVER,
+                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             yield
         finally:
             server.communicate()
 
 
-def run(task: Task, copies: Copies, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS) -> float:
-    """Runs one episode, logs it in `path` and returns OSWorld's score. The rest is as for our own tasks."""
-    with Desktop(task.app) as desktop, Exam(task, desktop, copies, Path(path).with_suffix(".osworld.txt")) as exam:
+def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
+    """Runs one episode, logs it in `path`, saves the user's files beside it and returns OSWorld's score. The rest is as for our own tasks."""
+    with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
         claims = eventlog.load(path).all("model.status")
-        return exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        score = exam.score(bool(claims) and claims[-1]["status"] == "impossible")
+        exam.save_files(Path(path).with_suffix(".files.tar"))
+        return score

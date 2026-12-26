@@ -8,9 +8,10 @@ from dataclasses import replace
 from hashlib import sha1
 from itertools import count
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, NamedTuple, TextIO
 
 import numpy as np
+import osworld.exam
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task, good
 from desktops.desktop import Desktop, Screen
@@ -26,15 +27,23 @@ from sd_server.native.stream import Step
 from .ask import read, seed_for, spell, split_thought, written_actions
 from .model import ModelFailed
 
-SCREEN = (1280, 720)
 REACTION_SECONDS = 0.3
 STILL_SECONDS = 0.1
 SETTLE_LIMIT_SECONDS = 3.0
 TRIES = 3
-WAIT_SECONDS = 10
-LIVE_LIMIT_SECONDS = 600.0
 
 Ask = Callable[..., dict[str, Any]]
+
+
+class Limits(NamedTuple):
+    """What ends a live run. The seconds without an action are seconds of sound, counted from the user's last word or the last action."""
+
+    actions: int
+    seconds_without_action: float = 10
+    seconds: float = 600
+
+
+OSWORLD_LIMITS = Limits(actions=100, seconds_without_action=30, seconds=360)
 
 
 def settled(desktop: Desktop) -> tuple[Screen, Obs]:
@@ -57,8 +66,10 @@ def off_by(at: list[int], task: Task, obs: Obs) -> float | None:
 
 
 def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
-    """Whether the action moves the task on, and whether the task was already done before it."""
-    command = to_commands(action, SCREEN)[0]
+    """Whether the action moves the task on, and whether the task was already done before it. OSWorld only judges how a run ends."""
+    if not isinstance(task, Task):
+        return {"action": spell(action)}
+    command = to_commands(action, task.app.size)[0]
     return {"action": spell(action), "useful": good(command, obs, task), "done": task.done(obs)} | ({"off_by": off_by(command["at"], task, obs)} if isinstance(action, Click) else {})
 
 
@@ -88,7 +99,7 @@ class Trial:
                "action": reading.action and spell(reading.action), **reply, "text": answer, "thought": thought}
         if reading.kind == "action":
             row |= judged(reading.action, self.task, self.obs)
-            actions = [self.desktop.send(command, requested=answered, step=step) for command in to_commands(reading.action, SCREEN)]
+            actions = [self.desktop.send(command, requested=answered, step=step) for command in to_commands(reading.action, self.task.app.size)]
             result = to_result([action.wait() for action in actions])
             self.result = {"status": result.status} | ({"code": result.code} if result.code else {})
             row["result"] = self.result
@@ -102,9 +113,9 @@ class Trial:
         return reading.kind
 
 
-def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str) -> dict[str, Any]:
+def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str | np.ndarray, folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The model sees one still screen, answers, and sees the next one only after its action has shown. Nothing moves meanwhile."""
-    with Desktop(task.app) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
+    with Desktop(task.app, pointer=pointer) as desktop, open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
         log = desktop.record(folder / f"{folder.name}.jsonl", episode=folder.name, task=task.id, agent=agent, condition=condition)
         trial = Trial(task, desktop, log, folder, answers)
         unusable = 0
@@ -129,10 +140,10 @@ def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str
 
 
 class Ending:
-    """Why a live run is over, if it is. WAIT_SECONDS of sound without an action end it, counted from the user's last word or the last action."""
+    """Why a live run is over, if it is."""
 
-    def __init__(self, session: Session, limit: int, request: Clip, settings: Settings):
-        self.session, self.limit, self.wait = session, limit, WAIT_SECONDS / settings.unit_seconds
+    def __init__(self, session: Session, limits: Limits, request: Clip, settings: Settings):
+        self.session, self.limit, self.wait = session, limits.actions, limits.seconds_without_action / settings.unit_seconds
         self.since = settings.unit_at(request.end) + 1
         self.units = self.actions = 0
         self.talking = False
@@ -154,14 +165,14 @@ class Ending:
         return "silent" if self.units - self.since >= self.wait else None
 
 
-def in_real_time(task: Task, limit: int, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """The user speaks and the clock runs. If the model is slower than that, it hears the missed seconds one after the other."""
     about = {}
 
     def listen(session: Session) -> None:
         desktop, log, zero = session.desktop, session.log, session.voice.zero
         settings = Settings()
-        timer, ending, last, seen = ScreenTimer(settings), Ending(session, limit, clips[task.utterance], settings), "silent", []
+        timer, ending, last, seen = ScreenTimer(settings), Ending(session, limits, clips[task.utterance], settings), "silent", []
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             trial = Trial(task, desktop, log, folder, answers)
             for n in count():
@@ -199,7 +210,7 @@ def in_real_time(task: Task, limit: int, ask: Ask, clips: Mapping[str, Clip], fo
         about.update(stop=last, actions=len(trial.history), answers=n + 1)
 
     listen.__name__ = agent
-    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=LIVE_LIMIT_SECONDS)
+    success = run(task, listen, folder / f"{folder.name}.jsonl", clips=clips, limit=limits.seconds, pointer=pointer)
     return {"success": success, **about}
 
 
@@ -225,7 +236,7 @@ class Watched:
         def watch(action: Action) -> bool:
             obs = desktop.observe()
             if isinstance(action, Status):
-                seen.update(kind=action.value, action=spell(action), **({"useful": task.done(obs)} if action.value == "finish" else {}))
+                seen.update(kind=action.value, action=spell(action), **({"useful": task.done(obs)} if action.value == "finish" and isinstance(task, Task) else {}))
             else:
                 seen.update(kind="action", **judged(action, task, obs))
             return send(action)
@@ -244,13 +255,13 @@ class Watched:
         return done
 
 
-def trained(task: Task, limit: int, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str) -> dict[str, Any]:
+def trained(task: Task | osworld.tasks.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time."""
     about = {}
 
     def act(session: Session) -> None:
         pictures: dict[int, Image.Image] = {}
-        ending = Ending(session, limit, clips[task.utterance], engine.settings)
+        ending = Ending(session, limits, clips[task.utterance], engine.settings)
         with open(folder / "answers.jsonl", "x", encoding="utf-8") as answers:
             watched = Watched(engine, session, ending, answers)
             stop = play(watched, replace(session, over=watched), pictures)
@@ -260,5 +271,10 @@ def trained(task: Task, limit: int, engine: Remote, clips: Mapping[str, Clip], f
         about.update(stop=ending.reason if stop == "limit" else stop, actions=ending.actions, answers=ending.units)
 
     act.__name__ = agent
-    success = run(task, act, folder / f"{folder.name}.jsonl", clips=clips, limit=LIVE_LIMIT_SECONDS)
-    return {"success": success, **about}
+    path = folder / f"{folder.name}.jsonl"
+    if isinstance(task, Task):
+        result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)}
+    else:
+        score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
+        result = {"success": score == 1, "score": score}
+    return {**result, **about}

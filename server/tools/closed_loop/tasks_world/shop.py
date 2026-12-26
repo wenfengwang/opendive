@@ -30,6 +30,8 @@ def card_click(o: Obs, pid: str, rect: str) -> list[Action]:
     name = f"shop.{rect}_{pid}"
     if present(o, name):
         return [Click((name,))]
+    if present(o, f"shop.title_{pid}"):
+        return scroll(o, "shop.page", 1)
     return reveal(o, "shop.page", s["results"] or [], pid, lambda p: f"shop.title_{p}") or scroll(o, "shop.page", 1)
 
 

@@ -1,0 +1,4 @@
+{
+ "en": {"account": "Northwind Account", "laptop": "Alex's Laptop", "devices": [["buds", "Alex's Buds"], ["keys", "MX Keys"]], "known": [["home", "Home-5G", true, ""], ["office", "Office-Guest", true, ""], ["airport", "Airport_Free", false, ""]], "networks": [["coffee", "CoffeeHouse", true, "latte2026"], ["guest", "Northwind-Guest", true, "Maple-2026"], ["neighbor", "Neighbor_2G", true, "x"], ["xfinity", "xfinitywifi", false, ""]], "values": {}},
+ "zh": {"account": "北风账户", "laptop": "陈晓的笔记本", "devices": [["buds", "陈晓的耳机"], ["keys", "MX Keys"]], "known": [["home", "Home-5G", true, ""], ["office", "Office-Guest", true, ""], ["airport", "Airport_Free", false, ""]], "networks": [["coffee", "CoffeeHouse", true, "latte2026"], ["guest", "Northwind-Guest", true, "Maple-2026"], ["neighbor", "Neighbor_2G", true, "x"], ["xfinity", "xfinitywifi", false, ""]], "values": {}}
+}

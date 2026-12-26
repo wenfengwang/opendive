@@ -11,6 +11,7 @@ import pytest
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task
+from PIL import Image
 from sd_server import eventlog
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Scroll, Settings, Status, TypeText
 from sd_server.native.stream import Step
@@ -18,12 +19,12 @@ from test_native_format import ByteTokenizer
 
 from desktops.voice import RATE, Clip
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost.__main__ import claimed, known_tasks, main, most_actions, reference
-from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, RULES, SOUND, messages, read, split_thought, written_actions
-from realtime_cost.episodes import LIVE_LIMIT_SECONDS, WAIT_SECONDS, Ending, in_real_time, off_by, one_at_a_time, trained
+from realtime_cost.__main__ import chosen, claimed, known_tasks, main, most_actions, reference, show
+from realtime_cost.ask import CONDITIONS, DONE, IMAGE, OPEN_THOUGHT, OSWORLD, RULES, SOUND, messages, read, split_thought, written_actions
+from realtime_cost.episodes import OSWORLD_LIMITS, Ending, Limits, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
-from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, interval, load, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, NO_EFFECT, NOTHING, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, report, wrong_turn
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
 
@@ -239,11 +240,12 @@ def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():
     assert known_tasks().keys() >= TALKING.keys()
 
 
-def test_a_live_run_is_over_after_ten_seconds_in_which_nothing_happened():
-    talking, over = iter([0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), threading.Event()
+@pytest.mark.parametrize("limits, seconds", [(Limits(2), 10), (Limits(2, seconds_without_action=30), 30)])
+def test_a_live_run_is_over_when_nothing_happens_for_too_long(limits, seconds):
+    talking, over = iter([0, 0, 0, 0, 1, 1]), threading.Event()
     session = SimpleNamespace(over=over, user=SimpleNamespace(quiet=lambda: None if next(talking, 0) else Obs({}, {})))
-    ending, reasons = Ending(session, 2, clip(2.5), Settings()), []
-    for unit in range(17):
+    ending, reasons = Ending(session, limits, clip(2.5), Settings()), []
+    for unit in range(7 + seconds):
         ending.count(unit == 3)
         reasons.append(ending.reason)
     assert (reasons[-2:], ending.since) == ([None, "silent"], 7)
@@ -294,15 +296,17 @@ def test_a_failed_run_is_counted_where_it_first_went_wrong(acts, stop, turn):
     assert wrong_turn(acts, stop) == turn
 
 
-def finished(folder, task, condition, states, *steps, stop="finish", spoken=()):
-    """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read."""
+def finished(folder, task, condition, states, *steps, stop="finish", spoken=(), **result):
+    """A run in which each step takes a second. A step is a pair: the picture the model was given, if any, and how its answer was read.
+
+    A state is a time and whether the task is done then, or all that the page says."""
     run = folder / f"{task}-{condition}"
     run.mkdir(parents=True)
-    (run / "result.json").write_text(json.dumps({"task": task, "condition": condition, "success": False, "stop": stop}))
+    (run / "result.json").write_text(json.dumps({"task": task, "condition": condition, "success": False, "stop": stop, **result}))
     (run / "answers.jsonl").write_text("".join(json.dumps({"step": n, **row}) + "\n" for n, (_, row) in enumerate(steps)))
     log = eventlog.Recorder(run / f"{run.name}.jsonl", episode="1", task=task, agent="script", err=0.02)
-    for t, done in states:
-        log.write("state", t, value={"done": done})
+    for t, page in states:
+        log.write("state", t, value=page if isinstance(page, dict) else {"done": page})
     for end in spoken:
         log.write("user.word", end - 0.5, end=end, text="word", line="1")
     for n, (picture, row) in enumerate(steps):
@@ -311,6 +315,7 @@ def finished(folder, task, condition, states, *steps, stop="finish", spoken=()):
         log.write("model.step", n, id=n, end=n + 0.5, **({"screens": [n]} if picture else {}))
         if row.get("kind") == "action":
             log.write("action.requested", n + 0.5, action=f"cmd_{n}", command={}, step=n)
+            log.write("action.started", n + 0.5, action=f"cmd_{n}")
     log.close()
 
 
@@ -327,7 +332,7 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     talk = {"kind": "talk", "written": 0, "exact": False}
     finished(tmp_path, "mail_star_en", "typed", [(0, False), (0.6, True)], ("a", act(HERE)), ("b", {"kind": "finish", "useful": True, "written": 1, "exact": True}))
     finished(tmp_path, "mail_star_zh", "typed", [(0, False)], ("a", talk), ("a", {**far, "exact": False, "written": 3}), stop="talk")
-    finished(tmp_path, "mail_reply_en", "typed", [(0, False)], ("a", near), stop="crash")
+    finished(tmp_path, "mail_reply_en", "typed", [(0, False), (0.6, {"done": False, "submits": 1})], ("a", near), stop="crash")
     finished(tmp_path, "mail_star_en", "live", [(0, False), (2.6, True), (4.6, False)], ("a", {"late": 0.1}), (None, {**act(HERE), "late": 0.1}), ("b", {**act(ELSEWHERE), "late": 0.1}),
              ("c", {"late": 0.1}), ("d", {**act(CLOSE_BY, False), "late": 1.2}), ("d", {**act(HERE, False), "late": 0.1}), stop="action limit", spoken=(1.0, 2.0))
     finished(tmp_path, "mail_reply_en", "live", [(0, False)], ("a", {**near, "late": 0.1}), spoken=(0.2,))
@@ -338,12 +343,13 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert found["Tasks"] == ["3", "2"]
     assert [cell[:9] for cell in found["Done"]] == ["1 = 33% (", "0 = 0% (0"]
     assert [cell[:7] for cell in found["Done, and the model says so"]] == ["1 = 33%", "0 = 0% "]
+    assert [cell[:7] for cell in found["Real damage"]] == ["1 = 33%", "0 = 0% "]
     assert (found["English"], found["Mandarin"], found["1 action"]) == (["1 of 2", "0 of 2"], ["0 of 1", "0 of 0"], ["1 of 2", "0 of 1"])
     assert [cell[:7] for cell in found["First action right"]] == ["1 = 33%", "1 = 50%"]
     assert found["Wrong first clicks within 20 pixels"] == ["1 of 2", "1 of 1"]
     assert found["Acts before the user has finished"] == ["–", "1"]
-    assert found["Does the same thing 3 times or more"] == ["0", "1"]
-    assert found["Says it has finished when it hasn't"] == ["0", "1"]
+    assert found["Does the same thing 3 times or more in a row"] == ["0", "0"]
+    assert (found["Says it has finished when it hasn't"], found["Says so after a single action"]) == (["0", "1"], ["0", "1"])
     assert [cell[:7] for cell in found["Had done the task at some moment"]] == ["1 = 33%", "1 = 50%"]
     assert found["New screens after that which led to another action"] == ["0 of 1 = 0%", "1 of 2 = 50%"]
     assert (found["Acts again after that"], found["Spoils it after that"]) == (["0", "1"], ["0", "1"])
@@ -351,8 +357,65 @@ def test_the_table_shows_how_runs_failed(tmp_path):
     assert (found["Answers with several actions"], found["Answers in another form than asked for"]) == (["1", "0"], ["1", "0"])
     assert found["Runs with an answer more than 1 s late"] == ["–", "1"]
     assert found["Locked tasks done"] == ["0 of 0", "1 of 1"]
-    assert text.splitlines()[-1].split(" | ")[2:5] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 2]
+    assert text.splitlines()[-1].split(" | ")[2:6] == ["2", *["-50.0 points (-100.0 to +0.0)"] * 3]
     assert text.splitlines()[-1].endswith("| 0 | 1 | 0 |")
+
+
+def test_the_table_shows_what_changed_on_the_screen_before_a_long_wait(tmp_path):
+    for task, *shares in (("mail_star_en",), ("mail_star_zh", 0), ("mail_reply_en", 0, 0.009, 0), ("mail_reply_zh", 0.01), ("mail_delete_en", 0)):
+        acts = [(None, act(HERE))] * bool(shares)
+        finished(tmp_path, task, "live", [(0, False)], ("-", {"late": 0.1}), *acts, *[("-", {})] * len(shares), stop="silent")
+        for n, share in zip((0, 2, 3, 4), (0, *shares)):
+            pixels = np.zeros((100, 100), np.uint8)
+            pixels.flat[:round(share * pixels.size)] = 255
+            Image.fromarray(pixels).save(tmp_path / f"{task}-live" / f"screen-{n}.png")
+    found = figures(report({"live": load(tmp_path, reference(), CHECKED)}))
+    assert found["Waits to the end after its last action"] == ["nothing changed 2, under 1% changed 1, more changed 1"]
+    assert found[f"Fails: {NOTHING}"] == ["1"]
+
+
+@pytest.mark.parametrize("actions, times", [
+    ([], 0),
+    ([HERE], 1),
+    ([HERE, CLOSE_BY, HERE, ELSEWHERE, ELSEWHERE], 3),
+    ([HERE, ELSEWHERE, HERE, ELSEWHERE, HERE], 1),
+])
+def test_only_actions_in_a_row_are_repeats(actions, times):
+    assert in_a_row([act(action) for action in actions]) == times
+
+
+def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
+    again = [("a", {**act(HERE), "late": 0.1})] * 3
+    for name, before in (("first", True), ("second", False)):
+        folder = tmp_path / name
+        finished(folder, "mail_star_en", "live-trained", [(0, True)])
+        finished(folder, "libreoffice_calc-0001_en", "live-trained", [(0, None)], suite=OSWORLD, success=before, score=float(before))
+        finished(folder, "libreoffice_calc-0001_zh", "live-trained", [(0, None)], *again, suite=OSWORLD, score=0.5, spoken=(2.0,))
+        finished(folder, "chrome-0002_en", "live-trained", [(0, None)], suite=OSWORLD, success=True, score=1.0, stop="impossible")
+        finished(folder, "chrome-0002_zh", "live-trained", [], suite=OSWORLD, stop="crash")
+    show([tmp_path / "first", tmp_path / "second"])
+    ours, _, theirs, change = capsys.readouterr().out.strip().split("\n\n")
+    assert figures(ours)["Tasks"] == ["1", "1"]
+    found = figures(theirs)
+    assert (found["OSWorld"], found["Tasks"]) == (["first", "second"], ["4", "4"])
+    assert [cell[:7] for cell in found["Done"]] == ["2 = 50%", "1 = 25%"]
+    assert [cell[:7] for cell in found["Done, and the model says so"]] == ["2 = 50%", "1 = 25%"]
+    assert (found["libreoffice_calc"], found["chrome"]) == (["1 of 2", "0 of 2"], ["1 of 2", "1 of 2"])
+    assert [cell[:9] for cell in found["Score, with tasks done in part"]] == ["2.5 = 62%", "1.5 = 38%"]
+    assert (found["Does the same thing 3 times or more in a row"], found["Acts before the user has finished"]) == (["1", "1"], ["1", "1"])
+    assert (found["Says it has finished when it hasn't"], found["Crashes"]) == (["1", "2"], ["1", "1"])
+    assert "First action right" not in found
+    assert change.splitlines()[-1].split(" | ")[2] == "4" and change.splitlines()[-1].endswith("| 1 | 1 | 0 |")
+
+
+def test_osworlds_tasks_come_from_the_copies(monkeypatch, tmp_path):
+    monkeypatch.setattr("osworld.tasks.load", lambda copies: {"chrome-0002_en": (copies.code, copies.files)})
+    args = SimpleNamespace(osworld=[tmp_path / "code", tmp_path / "files"], task=None)
+    assert chosen(args) == {"chrome-0002_en": ((tmp_path / "code", tmp_path / "files"), OSWORLD_LIMITS)}
+
+
+def test_an_action_in_an_osworld_task_is_written_down_but_not_judged():
+    assert judged(Click((54, 426)), SimpleNamespace(id="chrome-0002_en"), Obs({}, {})) == {"action": FIRST}
 
 
 MODEL = """import json, sys
@@ -377,6 +440,21 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     main()
     assert len(started.read_text().split()) == 2
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
+
+
+def test_models_see_the_pointer_only_if_asked_for(tmp_path, monkeypatch):
+    commands = []
+
+    def logged(command, path):
+        commands.append(command)
+        raise SystemExit
+
+    monkeypatch.setattr("realtime_cost.__main__.logged", logged)
+    for options in ([], ["--pointer"]):
+        monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(tmp_path), *options, "--", "model", "{links}"])
+        with pytest.raises(SystemExit):
+            main()
+    assert ["--pointer" in command for command in commands] == [False, True]
 
 
 def test_the_interval_treats_both_languages_as_one_sample():
@@ -476,7 +554,7 @@ def test_a_task_in_real_time(tmp_path):
         given.append((len(audio), image is not None, result))
         return {"text": next(replies) if n > 2 else None, "where": "call", "said": "", "wrote": "", "kept": "", "misfit": False, "width": n, "seconds": 0.0}
 
-    row = in_real_time(task, 9, ask, {task.utterance: clip(2.5)}, tmp_path, "script")
+    row = in_real_time(task, Limits(9), ask, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert (row["success"], row["stop"], row["actions"]) == (True, "finish", len(DELETING))
     assert given == [(RATE, True, None), *[(RATE, False, None)] * 3, *[(RATE, True, {"status": "succeeded"})] * len(DELETING)]
     assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
@@ -505,7 +583,7 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
     task = known_tasks()["table_bulk_delete_en"]
     clicks = [Click(tuple(json.loads(text)["CLICK"])) for text in DELETING]
     engine = Trained(None, None, None, Click((500, 990)), *(step for click in clicks for step in (click, None)), Status("finish"))
-    row = trained(task, 9, engine, {task.utterance: clip(2.5)}, tmp_path, "script")
+    row = trained(task, Limits(9), engine, {task.utterance: clip(2.5)}, tmp_path, "script")
     assert row == {"success": True, "stop": "finish", "actions": 5, "answers": 13}
     assert engine.given[:4] == [(RATE, True, None), *[(RATE, False, None)] * 3] and engine.given[4][2] == "succeeded"
     rows = [json.loads(line) for line in (tmp_path / "answers.jsonl").read_text().splitlines()]
@@ -518,14 +596,13 @@ def test_a_trained_model_is_judged_like_the_others(tmp_path):
 @pytest.mark.container
 def test_a_trained_model_that_does_nothing_ends_like_the_others(tmp_path):
     task = known_tasks()["table_bulk_delete_en"]
-    row = trained(task, 9, Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
-    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
+    row = trained(task, Limits(9), Trained(), {task.utterance: clip(1.5)}, tmp_path, "script")
+    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}
 
 
 @pytest.mark.container
 def test_live_ends_when_the_model_does_nothing(tmp_path):
     silent = {"text": None, "where": None, "said": "", "wrote": "", "kept": "", "misfit": False, "width": 0, "seconds": 0.0}
     task = known_tasks()["table_bulk_delete_en"]
-    row = in_real_time(task, 9, lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
-    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + WAIT_SECONDS}
-    assert WAIT_SECONDS < LIVE_LIMIT_SECONDS
+    row = in_real_time(task, Limits(9), lambda **_: {**silent}, {task.utterance: clip(1.5)}, tmp_path, "script")
+    assert row == {"success": False, "stop": "silent", "actions": 0, "answers": 2 + 10}

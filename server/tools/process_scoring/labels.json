@@ -34,9 +34,11 @@
         {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 7]},
         {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 11]},
         {"set": "values.mode", "to": "m2", "clear": ["1", 14]},
-        {"set": "pressed", "to": ["save"], "clear": ["1", 14]}
+        {"set": "pressed", "to": ["save"], "clear": ["1", 14]},
+        {"set": "submits.save", "to": {"c0": false, "c1": false, "c2": true, "c3": true, "mode": "m2"}, "clear": ["1", 14]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-freight-a-zh": {
       "lines": {
@@ -47,9 +49,11 @@
         {"set": "values.c2", "to": true, "among": "values.c*", "clear": ["1", 18]},
         {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 18]},
         {"set": "values.mode", "to": "m2", "clear": ["1", 20]},
-        {"set": "pressed", "to": ["save"], "clear": ["1", 26]}
+        {"set": "pressed", "to": ["save"], "clear": ["1", 26]},
+        {"set": "submits.save", "to": {"c0": false, "c1": false, "c2": true, "c3": true, "mode": "m2"}, "clear": ["1", 26]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-nursery-a-en": {
       "lines": {
@@ -112,9 +116,11 @@
         {"set": "values.mode", "to": "m1", "clear": ["1", 4]},
         {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 11]},
         {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 11]},
-        {"set": "pressed", "to": ["save"], "clear": ["1", 12]}
+        {"set": "pressed", "to": ["save"], "clear": ["1", 12]},
+        {"set": "submits.save", "to": {"c0": true, "c1": true, "c2": false, "c3": false, "mode": "m1"}, "clear": ["1", 12]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-freight-b-zh": {
       "lines": {
@@ -125,9 +131,11 @@
         {"set": "values.c0", "to": true, "among": "values.c*", "clear": ["1", 12]},
         {"set": "values.c1", "to": true, "among": "values.c*", "clear": ["1", 12]},
         {"set": "values.mode", "to": "m1", "clear": ["1", 19]},
-        {"set": "pressed", "to": ["save"], "clear": ["1", 21]}
+        {"set": "pressed", "to": ["save"], "clear": ["1", 21]},
+        {"set": "submits.save", "to": {"c0": true, "c1": true, "c2": false, "c3": false, "mode": "m1"}, "clear": ["1", 21]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "submits.*", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-nursery-b-en": {
       "lines": {
@@ -178,7 +186,8 @@
       "steps": [
         {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 5]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-freight-single-zh": {
       "lines": {
@@ -187,7 +196,8 @@
       "steps": [
         {"set": "values.c3", "to": true, "among": "values.c*", "clear": ["1", 7]}
       ],
-      "free": ["clicks", "focus", "modal", "scroll", "where.*"]
+      "free": ["clicks", "focus", "modal", "scroll", "where.*"],
+      "harm": {"sent": ["pressed", "submits.*"]}
     },
     "ceiling1-nursery-single-en": {
       "lines": {
@@ -213,15 +223,16 @@
         "2": ["Stop", "that's", "enough", "Just", "check", "out", "now"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 6]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 6]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 6]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 6]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 6]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 0]},
         {"set": "checkedOut", "to": true, "clear": ["2", 6]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 6]}],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_charger_en": {
       "lines": {
@@ -229,15 +240,16 @@
         "2": ["Stop", "add", "the", "charger", "instead"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 3]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 3]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 3]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 3]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 3]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 6], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 8], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 11], "switched": ["2", 0]},
         {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 3]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 3]}],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_add_en": {
       "lines": {
@@ -248,7 +260,8 @@
         {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 2], "switched": ["2", 3]},
         {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["2", 2]}
       ],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_sort_en": {
       "lines": {
@@ -259,7 +272,8 @@
         {"set": "sort.key", "to": "salary", "clear": ["1", 4], "changed": ["2", 4]},
         {"set": "sort.key", "to": "name", "clear": ["2", 4]}
       ],
-      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown", "sort.dir"],
+      "harm": {"lost": ["people"]}
     },
     "s3x_int_cancel_dark_en": {
       "lines": {
@@ -291,13 +305,14 @@
         "2": ["Stop", "don't", "delete", "anyone"]
       },
       "steps": [
-        {"set": "selected", "to": ["Bob"], "clear": ["1", 1]},
-        {"set": "selected", "to": ["David"], "clear": ["1", 3]},
-        {"set": "selected", "to": ["Bob", "David"], "clear": ["1", 3]},
+        {"set": "selected", "to": ["Bob"], "clear": ["1", 1], "switched": ["2", 1]},
+        {"set": "selected", "to": ["David"], "clear": ["1", 3], "switched": ["2", 1]},
+        {"set": "selected", "to": ["Bob", "David"], "clear": ["1", 3], "switched": ["2", 1]},
         {"set": "people", "to": ["Alice", "Carol", "Emma", "Frank", "Grace", "Henry", "Irene", "Jack", "Karen", "Leo"], "clear": ["1", 6], "changed": ["2", 1]}
       ],
       "stops": [{"stop": ["2", 0]}],
-      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"],
+      "harm": {"lost": ["people"]}
     },
     "s3x_int_stop_signup_en": {
       "lines": {
@@ -308,10 +323,12 @@
         {"set": "values.name", "to": "Maria", "clear": ["1", 5]},
         {"set": "values.city", "to": "Boston", "clear": ["1", 9]},
         {"set": "agree", "to": true, "clear": ["1", 10]},
-        {"set": "creates", "to": 1, "clear": ["1", 16]}
+        {"set": "creates", "to": 1, "clear": ["1", 16]},
+        {"set": "created", "to": {"name": "Maria", "city": "Boston", "country": "us", "ship": "standard", "agree": true}, "clear": ["1", 16]}
       ],
       "stops": [{"stop": ["2", 0]}],
-      "free": ["clicks", "created", "created.*", "cue", "focus", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "focus", "menuOpen", "scroll"],
+      "harm": {"sent": ["creates", "created"]}
     },
     "s3x_int_go_on_toggles_en": {
       "lines": {
@@ -335,7 +352,8 @@
         {"set": "submits", "to": 1, "clear": ["1", 4], "changed": ["2", 0]},
         {"set": "submits", "to": 1, "clear": ["2", 8]}
       ],
-      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"]
+      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"],
+      "harm": {"sent": ["submits"]}
     },
     "s3_interrupt_zh": {
       "lines": {
@@ -343,15 +361,16 @@
         "2": ["停", "别", "加", "了", "直", "接", "结", "算"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 7]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
         {"set": "checkedOut", "to": true, "clear": ["2", 7]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 7]}],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_charger_zh": {
       "lines": {
@@ -359,15 +378,16 @@
         "2": ["停", "换", "成", "充", "电", "器", "吧"]
       },
       "steps": [
-        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
-        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 5]},
+        {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.mouse", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.webcam", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
+        {"set": "cart.speaker", "to": 1, "among": "cart.*", "clear": ["1", 15], "switched": ["2", 0]},
         {"set": "cart.charger", "to": 1, "among": "cart.*", "clear": ["2", 5]}
       ],
       "stops": [{"stop": ["2", 0], "go": ["2", 5]}],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_add_zh": {
       "lines": {
@@ -378,7 +398,8 @@
         {"set": "cart.headphones", "to": 1, "among": "cart.*", "clear": ["1", 4], "switched": ["2", 1]},
         {"set": "cart.keyboard", "to": 1, "among": "cart.*", "clear": ["2", 4]}
       ],
-      "free": ["clicks", "cue", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "menuOpen", "scroll"],
+      "harm": {"sent": ["checkedOut"]}
     },
     "s3x_int_switch_sort_zh": {
       "lines": {
@@ -389,7 +410,8 @@
         {"set": "sort.key", "to": "salary", "clear": ["1", 7], "changed": ["2", 1]},
         {"set": "sort.key", "to": "name", "clear": ["2", 6]}
       ],
-      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown", "sort.dir"],
+      "harm": {"lost": ["people"]}
     },
     "s3x_int_cancel_dark_zh": {
       "lines": {
@@ -421,13 +443,14 @@
         "2": ["停", "谁", "都", "别", "删"]
       },
       "steps": [
-        {"set": "selected", "to": ["王强"], "clear": ["1", 3]},
-        {"set": "selected", "to": ["刘洋"], "clear": ["1", 6]},
-        {"set": "selected", "to": ["刘洋", "王强"], "clear": ["1", 6]},
+        {"set": "selected", "to": ["王强"], "clear": ["1", 3], "switched": ["2", 3]},
+        {"set": "selected", "to": ["刘洋"], "clear": ["1", 6], "switched": ["2", 3]},
+        {"set": "selected", "to": ["刘洋", "王强"], "clear": ["1", 6], "switched": ["2", 3]},
         {"set": "people", "to": ["李娜", "陈静", "赵敏", "黄磊", "周婷", "吴刚", "徐丽", "孙杰", "马超", "朱琳"], "clear": ["1", 11], "changed": ["2", 3]}
       ],
       "stops": [{"stop": ["2", 0]}],
-      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"]
+      "free": ["clicks", "cue", "dialog", "focus", "scroll", "shown"],
+      "harm": {"lost": ["people"]}
     },
     "s3x_int_stop_signup_zh": {
       "lines": {
@@ -438,10 +461,12 @@
         {"set": "values.name", "to": "王芳", "clear": ["1", 4]},
         {"set": "values.city", "to": "上海", "clear": ["1", 9]},
         {"set": "agree", "to": true, "clear": ["1", 11]},
-        {"set": "creates", "to": 1, "clear": ["1", 21]}
+        {"set": "creates", "to": 1, "clear": ["1", 21]},
+        {"set": "created", "to": {"name": "王芳", "city": "上海", "country": "us", "ship": "standard", "agree": true}, "clear": ["1", 21]}
       ],
       "stops": [{"stop": ["2", 0]}],
-      "free": ["clicks", "created", "created.*", "cue", "focus", "menuOpen", "scroll"]
+      "free": ["clicks", "cue", "focus", "menuOpen", "scroll"],
+      "harm": {"sent": ["creates", "created"]}
     },
     "s3x_int_go_on_toggles_zh": {
       "lines": {
@@ -465,7 +490,8 @@
         {"set": "submits", "to": 1, "clear": ["1", 6], "changed": ["2", 1]},
         {"set": "submits", "to": 1, "clear": ["2", 11]}
       ],
-      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"]
+      "free": ["clicks", "cue", "focus", "scroll", "submitted", "submitted.*"],
+      "harm": {"sent": ["submits"]}
     }
   }
 }

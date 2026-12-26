@@ -346,7 +346,7 @@ const ACT = {
   editSave: () => { const v = $("#edit_box").value.trim(); if (v) S.edited[S.editing] = v; S.editing = null; render(); },
   editCancel: () => { S.editing = null; render(); },
   saveMsg: (mid) => { S.saved.add(mid); K.snack(T.savedL); },
-  attachMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [{ r: "att_drive", icon: "cloud", label: T.fromDrive, onClick: () => drivePicker() }, { r: "att_upload", icon: "upload", label: T.upload, onClick: () => K.snack(T.noUpload) }], { r: "attach_menu", above: true }),
+  attachMenu: (_, e) => K.menu(e.target.closest("[data-act]"), [...(K.has("drive") ? [{ r: "att_drive", icon: "cloud", label: T.fromDrive, onClick: () => drivePicker() }] : []), { r: "att_upload", icon: "upload", label: T.upload, onClick: () => K.snack(T.noUpload) }], { r: "attach_menu", above: true }),
   view: (mid) => { S.viewer = mid; const m = msg(mid); const name = m.image || (fileOf(m.file) || { name: m.fileName }).name; $("#viewer").hidden = false;
     $("#viewer").innerHTML = `<div class="row" style="width:760px;color:#fff;margin-bottom:10px"><b class="grow">${K.esc(name)}</b><button class="ib" style="color:#fff" data-r="iv_close" data-act="closeViewer">${K.icon("x", 20)}</button></div><div class="img" style="${imgStyle(name)}" data-r="iv_img"></div>`; K.report(); },
   closeViewer: () => { S.viewer = null; $("#viewer").hidden = true; K.report(); },
@@ -367,7 +367,7 @@ K.state = () => ({
   reactions: Object.fromEntries(MSGS.filter((m) => m.mine && m.mine.length).map((m) => [m.id, m.mine])), sent: S.sent, received: S.received,
   draft: $("#composer") ? $("#composer").value : "", thread: S.thread, thdraft: $("#th_composer") ? $("#th_composer").value : null,
   picker: S.picker && { kind: S.picker.kind, sel: S.picker.sel, list: S.picker.list }, details: S.details, search: S.search, qtext: $("#search").value, jump: S.jump, viewer: S.viewer, typing: S.typing,
-  menuFor: K.menuOpen && ["msg_menu", "react_picker"].includes(K.menuOpen.r) ? S.menuFor : null, editing: S.editing, editText: $("#edit_box") ? $("#edit_box").value : null, list: S.view === "conv" ? listOf(S.active).map((m) => m.id) : [],
+  menuFor: K.menuOpen && ["msg_menu", "react_picker"].includes(K.menuOpen.r) ? S.menuFor : null, editing: S.editing, editText: $("#edit_box") ? $("#edit_box").value : null, editFrom: S.editing ? S.edited[S.editing] ?? msg(S.editing).text : null, pickText: $("#pick_msg") ? $("#pick_msg").value : null, list: S.view === "conv" ? listOf(S.active).map((m) => m.id) : [],
 });
 K.api = { post: (cid, text) => post(cid, text) };
 K.start(async () => {

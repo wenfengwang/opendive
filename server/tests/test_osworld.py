@@ -1,5 +1,6 @@
 import json
 import os
+import tarfile
 import time
 from pathlib import Path
 from subprocess import PIPE
@@ -29,12 +30,15 @@ def copies(tmp_path, *names, **changes):
     return tasks.Copies(tmp_path, tmp_path / "files")
 
 
-def test_a_task_says_what_osworld_wrote_unless_it_is_said_differently(tmp_path, monkeypatch):
-    monkeypatch.setattr(tasks, "SPOKEN", tmp_path / "spoken.json")
-    tasks.SPOKEN.write_text(json.dumps({"libreoffice_calc/0002": "Sum column B."}))
-    found = tasks.load(copies(tmp_path, "0001-a", "0002-b"))
-    assert {name: task.utterance for name, task in found.items()} == {"libreoffice_calc/0001": 'Sum column "B".', "libreoffice_calc/0002": "Sum column B."}
-    assert found["libreoffice_calc/0002"].spec["id"] == "0002-b"
+def test_a_task_is_asked_for_in_every_language_that_has_a_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(tasks, "REQUESTS", tmp_path / "requests.json")
+    tasks.REQUESTS.write_text(json.dumps({"libreoffice_calc-0002": {"en": "Sum column B.", "zh": "给 B 列求和。"}}))
+    here = copies(tmp_path, "0001-a", "0002-b")
+    assert {name: task.utterance for name, task in tasks.every(here).items()} == {"libreoffice_calc-0001": 'Sum column "B".', "libreoffice_calc-0002": 'Sum column "B".'}
+    found = tasks.load(here)
+    assert {name: (task.id, task.lang, task.utterance) for name, task in found.items()} == {
+        "libreoffice_calc-0002_en": ("libreoffice_calc-0002_en", "en", "Sum column B."), "libreoffice_calc-0002_zh": ("libreoffice_calc-0002_zh", "zh", "给 B 列求和。")}
+    assert found["libreoffice_calc-0002_zh"].spec["id"] == "0002-b"
 
 
 def test_downloads_come_from_the_copy(tmp_path, monkeypatch):
@@ -67,20 +71,29 @@ def test_an_answered_task_starts_with_the_correct_files():
     assert examiner.answered(before, found) == after
 
 
+def test_the_document_has_the_keyboard_when_it_is_saved():
+    def python(code):
+        return [{"type": "sleep", "parameters": {"seconds": 0.5}}, {"type": "execute", "parameters": {"command": ["python", "-c", f"import pyautogui; {code}"]}}]
+
+    for save in ("pyautogui.hotkey('ctrl', 's');", 'pyautogui.hotkey("ctrl", "s"); time.sleep(0.5);'):
+        assert examiner.focused(python(save)) == python(f"pyautogui.hotkey('ctrl', 'f6'); {save}")
+    other = python("pyautogui.hotkey('ctrl', 'alt', 't');")
+    assert examiner.focused(other) == other
+
+
 @container
 @needs_copies
 def test_an_untouched_task_fails_and_a_known_answer_passes(tmp_path):
-    copies = tasks.Copies(*map(Path, COPIES))
-    for name in ("libreoffice_calc/6e99a1ad", "libreoffice_calc/2bd59342"):
-        row = prove(tasks.load(copies)[name], copies, tmp_path)
+    every = tasks.every(tasks.Copies(*map(Path, COPIES)))
+    for name in ("libreoffice_calc-6e99a1ad", "libreoffice_calc-2bd59342"):
+        row = prove(every[name], tmp_path)
         assert (row["untouched"], row["answered"]) == (0, 1)
 
 
 @container
 @needs_copies
 def test_a_task_is_done_by_mouse_and_keyboard_alone(tmp_path):
-    copies = tasks.Copies(*map(Path, COPIES))
-    found = {}
+    task, found = tasks.every(tasks.Copies(*map(Path, COPIES)))["libreoffice_calc-6e99a1ad"], {}
 
     def two_decimals(session):
         look = "import os, socket; print(socket.socket().connect_ex(('127.0.0.1', 5000)), os.path.exists('/files'))"
@@ -90,8 +103,11 @@ def test_a_task_is_done_by_mouse_and_keyboard_alone(tmp_path):
             time.sleep(1)
         session.log.write("model.status", session.log.now(), status="finish")
 
-    assert run(tasks.load(copies)["libreoffice_calc/6e99a1ad"], copies, two_decimals, tmp_path / "log.jsonl") == 1
+    assert run(task, two_decimals, tmp_path / "log.jsonl") == 1
     log = eventlog.load(tmp_path / "log.jsonl")
     assert eventlog.check(log) == []
     assert log.all("state")[-1]["value"] == {"windows": ["Keep_Two_decimal_points.xlsx - LibreOffice Calc"]}
     assert found["other ways"] == ["111", "False"]
+    with tarfile.open(tmp_path / "log.files.tar") as files:
+        table = files.extractfile("./Keep_Two_decimal_points.xlsx").read()
+    assert table[:2] == b"PK" and table != next(Path(COPIES[1]).rglob("Keep_Two_decimal_points.xlsx")).read_bytes()
