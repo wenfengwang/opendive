@@ -254,7 +254,8 @@ def sort(folder, value):
 def volume():
     """To ten percent, which is as exactly as anybody sets a slider without numbers."""
     told = lambda what: subprocess.run(["pactl", f"get-sink-{what}", "@DEFAULT_SINK@"], check=True, capture_output=True, text=True).stdout
-    return "0%" if "yes" in told("mute") else f"{round(int(re.search(r'(\d+)%', told('volume'))[1]) / 10) * 10}%"
+    loud = int(re.search(r"(\d+)%", told("volume"))[1])
+    return "0%" if "yes" in told("mute") else f"{round(loud / 10) * 10}%"
 
 
 def alert():
