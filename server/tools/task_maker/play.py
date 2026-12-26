@@ -16,10 +16,9 @@ from desktops.episode import opened, to_command
 from task_pool.facts import facts, lasting
 
 from .operations import OPERATIONS
-from .tasks import accepted, build, done_already, ignored, left_open, missing, then, went_on, world, wrong
+from .tasks import QUIET, accepted, build, done_already, ignored, left_open, missing, then, went_on, world, wrong
 
 MOST = 60
-QUIET = {"newmail": "", "chatin": "", "updnote": "99999", "popat": "9999"}
 # Pointing at something changes nothing, and dragging it does so only at the end.
 NO_CHANGE = ("computer.move", "computer.drag")
 
