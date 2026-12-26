@@ -240,7 +240,7 @@ const Plan = (() => {
     let text, broken;
     for (const state of states) {
       try { text = g.result(clone(state), p); } catch (error) { broken = error; continue; }
-      if (typeof text === 'string' && !/undefined|\[object|NaN/.test(text)) return text;
+      if (typeof text === 'string' && !/undefined|\[object|NaN/.test(text)) return text.trim().replace(/^"((?:[^"]|(?<=[\s(])"[^"]+")*)"$/, '$1');
     }
     if (text === undefined && broken) throw broken;
     return text;
@@ -283,6 +283,75 @@ const Plan = (() => {
       return [...least.map(([path, is]) => [`data.${path}`, is, at(goal.data, path)]), ...(look ? Object.entries(seen).filter(([path, was]) => !equal(valueAt(end.ui, path), was)).map(([path, was]) => [`ui.${path}`, valueAt(end.ui, path) ?? null, was]) : [])];
     } };
   }
+  const texts = new Map();
+  // All words that a state shows, also those that are further down in a list.
+  function text(app, state) {
+    const key = copy([state.data, state.ui]);
+    if (!texts.has(key)) {
+      const page = draw(app, state), walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT), found = [];
+      while (walk.nextNode()) found.push(walk.currentNode.data);
+      for (const el of page.querySelectorAll('input, textarea, option, [title], [placeholder], [aria-label]')) found.push(el.getAttribute('value'), el.value, el.title, el.getAttribute('placeholder'), el.getAttribute('aria-label'));
+      const raw = found.filter(Boolean).join('\n').toLowerCase();
+      texts.set(key, { raw, plain: plainly(raw) });
+    }
+    return texts.get(key);
+  }
+  const word = value => new RegExp(`(?<![\\p{L}\\p{N}])${low(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu');
+  const shown = (views, value) => views.some(({ raw, plain }) => word(value).test(raw) || plainly(value).length > 5 && plain.includes(plainly(value)));
+
+  // Every list in the data. An object that has only entries is a list too.
+  function lists(at, path = '', out = []) {
+    if (!at || typeof at !== 'object') return out;
+    const each = Object.values(at);
+    if (path && each.length > 1 && each.every(one => one && typeof one === 'object' && !Array.isArray(one))) out.push(path);
+    for (const [key, one] of Object.entries(at)) lists(one, path ? `${path}.${key}` : key, out);
+    return out;
+  }
+  const keyed = (list, other) => new Map(Object.entries(list).map(([at, one]) => [one?.id !== undefined ? low(one.id) : !Array.isArray(list) ? at : list.length === other?.length ? `#${at}` : copy(one), one]));
+  const values = one => Object.entries(one).filter(([, value]) => ['string', 'number'].includes(typeof value) && low(value).length > (typeof value === 'string' ? 1 : 0));
+  // What came into a list of plain values and what went, such as the open branches of a tree, for each of the paths that lies in such a list.
+  function swaps(was, is, paths) {
+    const all = [...new Set(paths.map(path => path.replace(/\.\d+$/, '')))].map(path => [path, valueAt(was, path), valueAt(is, path)]);
+    return new Map(all.filter(([, a, b]) => [a, b].every(list => Array.isArray(list) && list.every(scalar))).map(([path, a, b]) => [path, { came: b.filter(one => !a.includes(one)), went: a.filter(one => !b.includes(one)) }]));
+  }
+  // How much of an entry is in a new one, which is most for the entry that the new one is a copy of.
+  const likeness = (one, made) => values(one).filter(([key]) => key !== 'id').reduce((sum, [key, value]) => sum + (low(made[key]) === low(value) ? 1 : low(made[key]).includes(low(value)) ? 0.9 : 0), 0);
+  // Whether the sentence is about the entry of a list that changes. It has to name it with words that the user can see and that fit no other entry of the list.
+  function naming(app, state, done, seen, result) {
+    const look = Object.keys(seen).length > 0, views = [state, done.state, ...(done.states ?? [])];
+    const swapped = swaps(state.ui, done.state.ui, Object.keys(seen)), picked = new Set([...swapped.values()].flatMap(({ came, went }) => [...came, ...went]).concat(Object.entries(seen).filter(([path]) => !swapped.has(path.replace(/\.\d+$/, ''))).flatMap(([path, value]) => [path.split('.').at(-1), value]))
+      .filter(value => scalar(value) && typeof value !== 'boolean').map(low));
+    const found = lists(state.data).map(path => [path, valueAt(state.data, path), valueAt(done.state.data, path)]).map(([path, were, are]) => [path, keyed(were, are), are && typeof are === 'object' ? keyed(are, were) : new Map()]);
+    const claims = new Set(), all = new Set(found.flatMap(([, entries]) => [...entries.values()].flatMap(values).map(([, value]) => low(value))).filter(value => low(result).includes(value)));
+    let rest = low(result);
+    for (const value of [...all].sort((a, b) => b.length - a.length)) if (word(value).test(rest)) { claims.add(value); rest = rest.replace(word(value), ' '); }
+    const claimed = one => values(one).filter(([, value]) => claims.has(low(value))), title = one => values(one).find(([key, value]) => key !== 'id' && /\p{L}/u.test(value))?.[1] ?? null;
+    const readable = one => claimed(one).filter(([key, value]) => key !== 'id' || !/\p{L}.*\d/u.test(value) || shown(views.map(each => text(app, each)), value));
+    let named = false, other, several, unseen;
+    for (const [, before, after] of found) {
+      const changed = ([key, one]) => !after.has(key) || Object.keys(differences(one, after.get(key))).some(name => !ASIDE.test(name));
+      const added = [...after].filter(([key]) => !before.has(key)).map(([, one]) => one), touched = [...before].filter(each => (look ? picked.has(each[0]) : changed(each))).map(([, one]) => one), others = [...before.values()].filter(one => !touched.includes(one));
+      const fits = said => others.some(one => said.every(([, value]) => values(one).some(([, its]) => low(its) === low(value))));
+      const stranger = others.map(one => claimed(one).find(([key, value]) => others.filter(each => low(each[key]) === low(value)).length === 1)).find(Boolean)?.[1];
+      if (added.length) {
+        const own = added.flatMap(values).map(([, value]) => low(value)), most = Math.max(...others.map(one => likeness(one, added[0])));
+        const source = others.find(one => claimed(one).some(([, value]) => value === stranger) && likeness(one, added[0]) === most);
+        if (source) named ||= readable(source).length > 0;
+        else if (stranger !== undefined && !own.some(value => word(value).test(low(result)) || value.includes(low(stranger)))) other ??= [stranger, title(added[0])];
+        if (source && !named) unseen ??= stranger;
+        continue;
+      }
+      for (const one of touched) {
+        const said = claimed(one), clear = readable(one);
+        if (clear.length && !fits(clear)) named = true;
+        else if (clear.length) several ??= clear.map(([, value]) => value);
+        else if (said.length) unseen ??= said[0][1];
+      }
+      if (touched.length && stranger !== undefined) other ??= [stranger, title(touched[0])];
+    }
+    return { named, other, several, unseen };
+  }
+
   function finish(app, done, right) {
     const early = done.states.findIndex(state => right(state));
     if (early > 0) return { way: done.way.slice(0, early), state: done.states[early] };
@@ -340,7 +409,9 @@ const Plan = (() => {
     if (typeof result !== 'string' || /undefined|\[object|NaN/.test(result)) return { problem: `result is wrong for ${copy(p)}: ${result}` };
     if (COUNTED.test(result.replace(/"[^"]*"|“[^”]*”/g, ''))) return { problem: `result tells how many there are (${result.slice(0, 120)}), which the user learns only afterwards. Leave the number out` };
     if (/\btoggl/i.test(result)) return { problem: `result says that something is toggled (${result.slice(0, 120)}), which leaves open how it is then. Say how it is at the end, such as on, off, shown, hidden, open or closed` };
-    const flags = Object.entries(look ? seen : changed).filter(([path]) => !ASIDE.test(path)), stated = result.replace(/"[^"]*"|“[^”]*”/g, '');
+    const [had, has, paths] = look ? [state.ui, done.state.ui, Object.keys(seen)] : [state.data, done.state.data, Object.keys(changed)], swapped = [...swaps(had, has, paths)];
+    const flags = swapped.length === 1 && paths.every(path => path.startsWith(`${swapped[0][0]}`)) && swapped[0][1].came.length + swapped[0][1].went.length === 1 ? [[swapped[0][0], swapped[0][1].came.length === 1]] : Object.entries(look ? seen : changed).filter(([path]) => !ASIDE.test(path));
+    const stated = result.replace(/"[^"]*"|“[^”]*”/g, '');
     if (flags.length === 1 && typeof flags[0][1] === 'boolean' && !INVERSE.test(flags[0][0]) && (flags[0][1] ? OFF : ON).test(stated) && !(flags[0][1] ? ON : OFF).test(stated)) return { problem: `result says "${result.slice(0, 120)}", but ${flags[0][0]} is ${flags[0][1]} at the end` };
     const known = copy(state.data), entered = new Set(done.way.map(c => low(c.value))), own = [];
     const collect = (value, key = '') => {
@@ -353,8 +424,12 @@ const Plan = (() => {
     if (often && !Object.values({ ...changed, ...seen }).some(value => computed(value) && judge.claimed(value))) return { problem: `${often.call} is clicked several times, but result does not say how much it is at the end. The user would have to ask for the number: put it into the sentence` };
     const said = plainly(result), unsaid = done.way.filter(c => ['type', 'select', 'range'].includes(c.op) && c.value !== '' && ![c.value, c.label].some(text => text && said.includes(plainly(text))));
     if (unsaid.length) return { problem: `${copy(unsaid[0].label || unsaid[0].value)} is ${unsaid[0].op === 'type' ? 'typed' : 'chosen'}, but result does not say so for ${copy(p).slice(0, 120)}. The user would have to ask for it: put it into the sentence, or leave the step out` };
+    const about = naming(app, state, done, look ? seen : {}, result);
+    if (!about.named && about.unseen) return { problem: `result says ${copy(about.unseen)}, which is on no screen, so that the user cannot know it. Name the thing as the screen does` };
+    if (!about.named && about.several) return { problem: `result names ${about.several.map(copy).join(' and ')}, but there are others like that. Say something that only this one has, or leave it out of choices` };
+    if (!about.named && about.other) return { problem: `result says ${copy(about.other[0])}, but for ${copy(p).slice(0, 120)} it is ${copy(about.other[1] ?? null)} that changes. Take the name from the choice p` };
     steps = done.way.map(again);
-    return { steps, typed: steps.map(read).filter(step => step.op === 'type' && step.value !== '').map(step => String(step.value)), result, data: clone(done.state.data), seen: look ? seen : {}, look, inputs: done.way.reduce((sum, c) => sum + inputs(c), 0) };
+    return { named: about.named, steps, typed: steps.map(read).filter(step => step.op === 'type' && step.value !== '').map(step => String(step.value)), result, data: clone(done.state.data), seen: look ? seen : {}, look, inputs: done.way.reduce((sum, c) => sum + inputs(c), 0) };
   }
 
   function combine(app, list, picks) {
@@ -400,11 +475,15 @@ const Plan = (() => {
       if (!Array.isArray(choices)) { bad('choices does not return an array'); continue; }
       const spread = choices.length <= most ? choices : Array.from({ length: most }, (_, i) => choices[Math.floor(i * choices.length / most)]);
       for (const p of spread) {
-        const got = outcome(app, g, first.data, p);
+        let got;
+        try { got = outcome(app, g, first.data, p); } catch (error) { got = { problem: `the page cannot be drawn after the steps for ${copy(p).slice(0, 120)}: ${error.name}: ${error.message}` }; }
         if (got.problem) { bad(p?.none ? `choices is empty in the first state, and without a choice: ${got.problem}` : got.problem); continue; }
         g.known.set(copy(p), got.steps);
-        row.cases.push({ p, result: got.result, typed: got.typed, inputs: got.inputs, look: got.look, steps: got.steps });
+        row.cases.push({ p, result: got.result, typed: got.typed, inputs: got.inputs, look: got.look, steps: got.steps, named: got.named, end: copy([got.data, got.seen]) });
       }
+      const alone = c => c.named || !row.cases.some(d => d.result === c.result && d.end !== c.end), lost = row.cases.find(c => !alone(c));
+      if (lost) bad(`result is the same for several choices, though different things change: ${lost.result.slice(0, 120)}. Say what p is`);
+      row.cases = row.cases.filter(alone).map(({ named, end, ...c }) => c);
     }
     patience = 0;
     return { goals: out };

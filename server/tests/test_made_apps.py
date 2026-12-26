@@ -19,7 +19,7 @@ from made_apps.model import Gate  # noqa: E402
 from made_apps.page import Unusable, improved, mark, mended, page, parts, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
 from made_apps.steps import last, leave, work  # noqa: E402
-from made_apps.trying import rare  # noqa: E402
+from made_apps.trying import Trying, rare  # noqa: E402
 
 PURPOSES = [f"purpose {i}" for i in range(50)]
 
@@ -288,3 +288,37 @@ def test_what_is_rare():
     click = {"kind": "click", "box": [100, 100, 200, 120]}
     assert not rare({"log": [click, {"kind": "type"}]}, [1280, 720])
     assert all(rare({"log": [click, line]}, [1280, 720]) for line in ({"kind": "scroll"}, click | {"count": 2}, click | {"box": [100, 100, 130, 150]}))
+
+
+GOAL = """{{ id: '{id}', choices: s => {choices}, goal: (s, p) => {{ {goal} }}, steps: (s, p) => [{steps}], result: (s, p) => {result} }}"""
+NOTES, GONE, MENU = "s.data.notes", "s.data.notes = s.data.notes.filter(n => n.id !== p.id);", "['rightclick', `openMenu('${p.id}')`], ['click', `remove('${p.id}')`]"
+GOALS = [
+    ("right", NOTES, GONE, MENU, '`The note "${p.title}" is gone.`'),
+    ("another", NOTES, GONE, MENU, '`The note "Milk" is gone.`'),
+    ("nameless", NOTES, GONE, MENU, "`The note is gone.`"),
+    ("number", NOTES, GONE, MENU, "`The note ${p.id} is gone.`"),
+    ("copy", "[s.data.notes[0]]", "s.data.notes.push({ ...s.data.notes[0], id: 'new', title: 'Milk (copy)' });", "['rightclick', `openMenu('${p.id}')`], ['click', `copy('${p.id}')`]", '`There is a copy of "Milk".`'),
+    ("copy of another", "[s.data.notes[0]]", "s.data.notes.push({ ...s.data.notes[0], id: 'new', title: 'Milk (copy)' });", "['rightclick', `openMenu('${p.id}')`], ['click', `copy('${p.id}')`]", '`There is a copy of "Bread".`'),
+    ("closed", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is closed.`'),
+    ("open", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is open.`'),
+]
+
+
+@pytest.mark.container
+def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en"}
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {}}))
+    css = ".app { height: 100%; position: relative; } .menu { position: absolute; background: #fff; border: 1px solid #888; } .row { padding: 4px; } .chosen { background: #cde; }"
+    goals = [{"id": name, "before": "", "code": GOAL.format(id=name, choices=choices, goal=goal, steps=steps, result=result)} for name, choices, goal, steps, result in GOALS]
+    app = {"design": row, "css": css, "js": (Path(__file__).parent / "made_app.js").read_text(), "goals": goals, "asked": 1}
+    Trying(None, tmp_path / "icons", None, 0, "").prove(tmp_path, app)
+    proof = {goal["id"]: goal for goal in json.loads((tmp_path / "play" / "proof.json").read_text())["goals"]}
+    held = {name: [case["p"].get("title") for case in goal["cases"]] for name, goal in proof.items()}
+    assert held["right"] == ["Milk", "Bread", "Candles", "Ladder", "Batteries", "Blankets", "Garden hose", "Tea"]
+    assert "there are others like that" in proof["right"]["problems"][0]
+    assert held["another"] == ["Milk"]
+    assert held["nameless"] == held["number"] == held["copy of another"] == held["open"] == []
+    assert "is the same for several choices" in proof["nameless"]["problems"][0]
+    assert "is on no screen" in proof["number"]["problems"][0]
+    assert len(held["copy"]) == len(held["closed"]) == 1
