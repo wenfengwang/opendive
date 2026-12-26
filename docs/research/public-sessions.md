@@ -19,7 +19,7 @@ Then these are left out:
 | Email addresses, phone numbers, accounts, passwords, home addresses, and names of ordinary people in the goal or in the typed text | Privacy. Names that everybody knows, such as singers, may stay. Patterns find addresses and numbers, and an open model finds the rest. It is asked a second time only for names, because it overlooked 13 tasks with names at first. Unclear cases are left out |
 | A screen that looks like one of ScreenSpot-v2 | It is our test set for clicks. The outlines of both pictures, at 192 × 108 pixels, may agree by at most 0.6 |
 | A screen or a request that is almost the same as one in our own test sessions | The outlines agree by 0.95 or more, or the requests share 60% of their words |
-| The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models compare every step with the request ([#57](https://github.com/wenfengwang/opendive/issues/57)). For the first list this wasn't checked |
+| The recording does something that the request doesn't say, or the goal is unclear | The model would learn to do things that nobody asked for. Two open models compare every step with the request ([#57](https://github.com/wenfengwang/opendive/issues/57)) |
 | Random letters are typed | Nobody can tell from the request what to type |
 | Longer than the context of the model | |
 
@@ -29,9 +29,11 @@ Every task becomes one session at most, in English or in Mandarin. Chance decide
 | --- | --- | ---: | ---: | ---: |
 | First training list | English, the goals as they are | 1,000 | 9.5 | 15,757 |
 | Test list, never in training | English, said by other people | 100 | 1.0 | 1,738 |
-| Second training list | English and Mandarin | @@ | @@ | @@ |
+| Second training list | English and Mandarin | 2,207 | 20.1 | 32,104 |
 
-The first list only has goals that can be spoken as they are. In the second one, @@ requests are such goals. An open model wrote the others from the goals, @@ in English and @@ in Mandarin ([#57](https://github.com/wenfengwang/opendive/issues/57)).
+The first list only has goals that can be spoken as they are. In the second one, 700 requests are such goals. An open model wrote the others from the goals, 671 in English and 836 in Mandarin ([#57](https://github.com/wenfengwang/opendive/issues/57)).
+
+**A third of the goals don't fit their recording.** Two open models compared 1,007 English goals with the recorded steps before we used them as requests. 221 goals leave out something that the recording does, and 124 can't be understood. All of these tasks were left out. The first list is older than this check and is being checked now.
 
 ## What a session looks like
 
@@ -41,7 +43,7 @@ The first list only has goals that can be spoken as they are. In the second one,
 - **New screen** together with the result in 60% of the steps, one second later in 30%, and two seconds later in 10%.
 - **Next action** as soon as the new screen is there. If the screen stays the same, it comes one second after the result.
 - **Long texts** are typed in several actions, because the model can write 48 tokens per unit. No screen comes between them.
-- **Quiet noise** at −60 dBFS runs from the first to the last second, so that silence gives nothing away. Louder noise in a clip would end together with the request, so a clip may have none. @@ clips had been recorded with background noise. `voices.speak` had mixed it in, so it was known to the sample and could be taken out again. Before the first word, in every pause and after the last word, these clips are now within 1 dB of −60 dBFS.
+- **Quiet noise** at −60 dBFS runs from the first to the last second, so that silence gives nothing away. Louder noise in a clip would end together with the request, so a clip may have none. 171 clips had been recorded with background noise. `voices.speak` had mixed it in, so it was known to the sample and could be taken out again. Before the first word, in every pause and after the last word, these clips are now within 1 dB of −60 dBFS.
 
 All random choices depend on the id of the task only. The same command writes the same files.
 
@@ -69,6 +71,12 @@ A second version of the sessions has a short thought before every action, such a
 | 1 | It ends the task because of a message that is no longer on the screen |
 
 Two more are loosely worded but name the right thing. The most frequent cause is a target without any text of its own.
+
+**A second look.** These 100 sentences are from the first list. In the second list, 5 of the first 21 that we looked at were wrong. The model sees its own earlier sentences, and it repeats a mistake over several steps. So we ask it again without them: what is in the ring, what does the sentence name, and is it the same thing? It said no for 9% of the clicks, among them all 5 wrong sentences and none of the 16 right ones. These sentences are written again, and the new one has to pass the same question.
+
+- Of the 32,021 sentences in the second list, 2,778 were replaced. 114 of the 2,207 sessions still have a sentence that doesn't pass. They only exist without sentences.
+- For drags the question is a poor judge: 14 of 24 sentences that it refused were right. For `finish`, the new sentences were often worse. Both keep their first sentence unless a simple rule finds a fault.
+- Claude then looked at 40 new random sentences. **2 were wrong** (Wilson 95%: 1.4% to 16.5%), and the bar was 2. No person has checked them.
 
 **What did not help:**
 
