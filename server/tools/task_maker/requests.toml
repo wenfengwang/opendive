@@ -153,7 +153,6 @@ aloud = "nothing is read out or told: it only comes up on the screen, so say sho
 labelled = "the mail stays where it is and only gets a label: say label, and not folder"
 unsaid = "no word says what should become of this: {points}"
 short = "people do not say {short}: they say {full} for something"
-tied = "“{word}” is not used this time"
 one_go = "the first thing is not asked for by itself before the rest is added"
 joined = "it makes one thing the purpose or the reason of another one, but they are separate wishes: {words}"
 unclear_act = "the words do not say what the computer should do: {words}"
@@ -197,7 +196,7 @@ later = "This time only the first point is asked for at first, in a sentence of 
 refers = "This time a thing that has been named once is not named again. After that the person says it, that one, them or there, the way people do."
 not_refers = "it names the same thing twice instead of saying it or that one"
 
-# What ties one wish to the next: how often it is picked, and what it looks like if it may not come up where another one was picked.
+# What ties one wish to the next: how often it is picked, and what it looks like, so that it is struck out where another one was picked.
 [en.ties]
 "" = [9, '']
 "also" = [3, '\balso\b']
@@ -291,7 +290,6 @@ aloud = "电脑只把东西显示在屏幕上，不会念出来或说出来，�
 labelled = "邮件留在原处，只是加上标签，话里要说标签，不能说文件夹"
 unsaid = "没有说清要拿它怎么办：{points}"
 short = "人们不说“{short}”，说“{full}”"
-tied = "这一次不用“{word}”"
 one_go = "头一件没有单独说完，再补别的"
 joined = "把一件事说成了另一件事的目的或原因，其实是两件不相干的事：{words}"
 unclear_act = "听不出要电脑做什么：{words}"
@@ -341,14 +339,14 @@ not_refers = "同一样东西说了两遍名字，没有用“它”“那个”
 "另外" = [2.5, '另外(?![一那两几])']
 "接着" = [2.5, '接着']
 "最后" = [2, '最后(?![一那两几])']
-"完了" = [2.5, '(弄|做|办|搞)?完了|(弄|做|办|搞)完']
+"完了" = [2.5, '(弄|做|办|搞)?完了|(弄|做|办|搞)完(以后|之后)?']
 "弄好以后" = [2, '(弄|做|办|搞)好(以后|之后|了)']
 "再就是" = [2, '再(有)?就是']
 "同时" = [1.5, '同时']
 "还想" = [1.5, '还想']
 "还要" = [1.5, '还要']
 "还得" = [1, '还得']
-"除了这个" = [1, '除了(这|那)']
+"除了这个" = [1, '除了[这那][^，。]{0,6}']
 "哦" = [1.5, '哦|噢']
 "顺手" = [1.5, '顺手|顺带']
 "顺便" = [0.5, '顺便']

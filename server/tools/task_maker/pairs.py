@@ -35,11 +35,11 @@ SORTS = {
 }
 TOLD = {"event_new": "event from a message", "cell": "number from a message", "cart": "product from a message"}
 # How many of a hundred tasks stay in one application, with one change and with several.
-PLACES = {"across": (0, 39), "calendar": (6, 11), "sheet": (4, 13), "chat": (4, 6), "mail": (1, 3), "settings": (3, 6), "shop": (1, 2), "photos": (0, 1)}
+PLACES = {"across": (0, 39), "calendar": (6, 11), "sheet": (4, 13), "chat": (4, 6), "mail": (1, 5), "settings": (2, 5), "shop": (1, 2), "photos": (0, 1)}
 SIZES = {False: {2: 45, 3: 32, 4: 23}, True: {2: 10, 3: 35, 4: 55}}
 # How much more often some sorts come up: they came up least in the tasks before, and were done worst.
 WEIGHTS = {"slider": 30, "days shown": 10, "event added": 6, "whole day added": 5, "calendar hidden": 7, "list of a setting": 3, "several mails moved": 3, "several mails labelled": 3, "all mails of a list moved": 3,
-           "mail folder opened": 3, "page of the settings opened": 3, "page of the shop opened": 3, "album opened": 3, "cell": 3}
+           "mail folder opened": 3, "page of the settings opened": 3, "page of the shop opened": 3, "album opened": 3, "cell": 3, "next mail opened": 6, "product into the cart": 2}
 # The same for what is chosen among changes of one sort, and for the way to do them.
 CHOICES, WAYS = {"holidays": 10}, {("calendar_to", "small month"): 3, ("event_new", "button"): 2}
 LINKED, REFERS, NEAR, LEAST = 0.7, 0.6, 0.4, 8

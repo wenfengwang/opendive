@@ -43,9 +43,9 @@ ONE_DAY = {"en": r"\b(only|just|alone|single|nothing (but|except)|by itself|day 
 THERE = {"en": r"\b(move|reschedule|push|shift|postpone)\b[^.,;!?]{{0,14}}{title}", "zh": "[把将][^，。；！？]{{0,6}}{title}[^，。；！？]{{0,4}}[挪改移调换推]"}
 EDITS = {"en": r"\b(add|update|change|set|pin|edit)\b[^,.]{0,40}\b(description|topic|member count|members|people|info|introduction)", "zh": "置顶|(加上|加个|加一?下|添加|更新|改成|改为|换成|设置?)[^，。]{0,12}(简介|介绍|说明|人数|公告|多少人)|(简介|介绍|说明|人数)[^，。]{0,8}(更新|加上|改)"}
 CALLS = {"en": r"(hey|hi|ok|okay)?,? ?({names}), ", "zh": "(嘿|哎|喂|那个)?[，,]?([\u4e00-\u9fff]{{1,3}}(师傅|老师|经理|医生|哥|姐|总|工|叔|阿姨|老板)|({names})[啊呀哎]?)[，,]"}
-ALOUD = {"en": r"\b(tell|let) me\b|\bread (it |them |that )?(out|to me)", "zh": "告诉我|跟我说|说给我|念给我|念一下"}
+ALOUD = {"en": r"\b(tell me|let me (know|hear))\b|\bread (it |them |that )?(out|to me)", "zh": "告诉我|跟我说|说给我|念给我|念一下"}
 PAGES = ("wifi", "bluetooth", "notifications", "sound", "focus", "general", "appearance", "displays", "battery", "privacy", "datetime")
-FIRST_CONVERSATION, CALENDARS = "ch_general", ("week", "week", "week", "day", "month")
+FIRST_CONVERSATION, CALENDARS = "ch_general", ("week", "week", "month", "day", "month")
 # How many changes a task asks for, and whether it starts where the first of them is made.
 SIZES = [(1, True, 35), (1, False, 30), (2, True, 10), (2, False, 15), (3, False, 7), (4, False, 3)]
 # The share of the tasks that take about so many inputs or fewer. Longer requests are thrown away more often, so more of them are picked.
@@ -348,6 +348,18 @@ def plain(w: World, said: str) -> str:
     return said
 
 
+def untied(said: str, lang: str, kept: str) -> str:
+    """The request without the words that tie one wish to the next, except the one that was picked. Models use the same few of them all the time."""
+    for word, (_, looks) in SAY[lang]["ties"].items():
+        if looks and word != kept:
+            # Within a clause these two join things and not wishes.
+            joins = {"plus": "and ", "还有": "和"}.get(word, "")
+            said = re.sub(rf"(?:{looks})[,:，：]?\s*", lambda m: joins if re.search(r"[^\s.,:;?!，。：；？！、]\s*$", m.string[: m.start()]) else "", said, flags=re.I)
+    for old, new in ((r"\s+([.,?!;])", r"\1"), (r"[,，、]\s*([.,?!;，。！？；])", r"\1"), (r"([.?!;])\s*,\s*", r"\1 "), (r"([。！？；])[，、]", r"\1"), (r"^[\s,，、.。]+", "")):
+        said = re.sub(old, new, said)
+    return said.strip() if lang == "zh" else re.sub(r"(^|[.?!]\s+)([a-z])", lambda m: m[1] + m[2].upper(), said.strip())
+
+
 def faithful(w: World, changes: list[Row], said: str, alone: bool = True) -> None:
     """What a program can tell about whether these changes are what is asked for. Words that are not alone may come back to what was said before."""
     if lost := [x for c in changes for x in exact(w, c) if not mentions(said, x)]:
@@ -394,16 +406,13 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> t
         notes="\n".join(f"- {x}" for x in notes), style=rng.choice(say["styles"]),
         rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=other[0]) if other else "", "\n" + say["ways"][way] if way else "", "\n" + (say["tie"].format(word=tie) if tie else say["loose"]) if len(changes) > 1 else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
     said = plain(w, writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip())
+    if len(changes) > 1 and not any(re.search(looks, x, re.I) for _, looks in ties.values() if looks for x in words):
+        said = untied(said, w.lang, tie)
     faithful(w, changes, said)
     if other and mentions(said, other[0]):
         raise Bad(f"{said!r}: uses the name on the screen: {other[0]}")
     if len(tok(said)) < len(tok("".join(words))) + (8 if w.lang == "zh" else 15):
         raise Bad(f"{said!r}: " + ("does not ask for anything" if w.lang == "en" else "没有说要做什么"))
-    bare = said
-    for x in words:
-        bare = re.sub(re.escape(x), " ", bare, flags=re.I)
-    if others := [word for word, (_, looks) in ties.items() if len(changes) > 1 and looks and word != tie and re.search(looks, re.sub(ties[tie][1] or "$", " ", bare, flags=re.I), re.I)]:
-        raise Bad(f"{said!r}: " + say["tied"].format(word=others[0]))
     if way in WAYS and not re.search(WAYS[way][w.lang], said, re.I):
         if not last:
             raise Bad(f"{said!r}: " + (say["ways"]["not_refers"] if way == "refers" else say["one_go"]))

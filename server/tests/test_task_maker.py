@@ -205,17 +205,24 @@ def test_nobody_reads_out_a_head_that_is_cut_short(world, monkeypatch):
     assert ("March" if world.lang == "en" else "上月") in make.note(world, change)
 
 
-def test_wishes_are_tied_together_with_the_word_that_was_picked(world):
+def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
     row = task(world, MUTE, LIGHT)
-    said = [f"Mute the computer. {tie} make everything light again" for tie in ("Also,", "Then", "Oh, and", "By the way,", "And")] if world.lang == "en" else [f"把电脑静音。{tie}把界面调回浅色" for tie in ("另外", "然后", "哦，", "对了，", "")]
-    kept = set()
-    for seed in range(60):
-        for i, request in enumerate(said):
-            with suppress(contents.Bad):
-                make.written(world, row | {"id": f"{world.name}-{seed}"}, Fake({"request": request}), make.TRIES - 1, [])
-                kept.add((seed, i))
-    often = Counter(i for _, i in kept)
-    assert often[3] == 0 and 0 < often[0] < 20 and 0 < often[1] < 20 and 0 < often[2] < 20 and often[4] == 60
+    said, bare = {"en": ("Mute the computer. Oh, and also make everything dark, then.", "Mute the computer. And make everything dark."), "zh": ("把电脑静音。对了，另外把界面换成深色", "把电脑静音。把界面换成深色")}[world.lang]
+    heard = Counter()
+    for n in range(200):
+        heard[make.written(world, row | {"id": f"{world.name}-{n}"}, Fake({"request": said}), make.TRIES - 1, [])[0]] += 1
+    assert heard[bare] > 100 and 2 <= len(heard) <= 5 and all(n < 40 for request, n in heard.items() if request != bare)
+
+
+@pytest.mark.parametrize("lang, said, kept, left", [
+    ("en", "Open the mail from Ann, and then archive it. While you're at it, hide the Holidays calendar as well.", "", "Open the mail from Ann, and archive it. Hide the Holidays calendar."),
+    ("en", "Add two plates plus one cup to the cart. Once that's done, can you also open the settings, too?", "also", "Add two plates and one cup to the cart. Can you also open the settings?"),
+    ("en", "Take the one that is too dark and put it away", "", "Take the one that is too dark and put it away"),
+    ("zh", "把豆单、日常还有豆谱标成未读，然后翻到下一周。对了，还有，顺便打开设置", "", "把豆单、日常和豆谱标成未读，翻到下一周。打开设置"),
+    ("zh", "先把音量调到三成，弄完以后再打开最后那封邮件，另外那封删掉", "", "先把音量调到三成，再打开最后那封邮件，另外那封删掉"),
+])
+def test_the_words_that_tie_wishes_together_are_struck_out(lang, said, kept, left):
+    assert make.untied(said, lang, kept) == left
 
 
 def test_a_request_that_does_not_hold_together_is_written_again(world):
