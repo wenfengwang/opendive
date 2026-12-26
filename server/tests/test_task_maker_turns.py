@@ -291,12 +291,14 @@ def test_somebody_may_change_their_mind_twice(world):
     ("drop", False, [0], ("back", "unclear"), False),
     ("switch", True, [0], ("stays", "off"), True),
     ("switch", True, [0], ("back", "off"), False),
-    ("switch", False, [0], ("back", "other"), True),
+    ("switch", False, [0], ("back", "off"), True),
+    ("switch", False, [0], ("back", "other"), False),
+    ("correct", False, [0], ("other", "wanted"), True),
 ])
 def test_both_models_say_what_becomes_of_every_single_thing(world, kind, stays, done, answers, good):
     row = task(world, MUTE, LIGHT) | {"request": "x"}
     wifi = change(world, "setting", {"name": "wifi", "value": "False"})
-    line = say(world, row, kind, row["changes"][1] if kind == "drop" else wifi, done=done) | ({"stays": True} if stays else {})
+    line = say(world, row, kind, *([] if kind == "switch" else row["changes"][1:]), *([] if kind == "drop" else [wifi]), done=done) | ({"stays": True} if stays else {})
     answer = {"wants": ""} | {f"thing_{i}": a for i, a in enumerate(answers, 1)}
     one, other = Fake(answer), Fake(answer)
     assert (turns.becomes(world, row, line, "y", one, other) is None) == good
@@ -375,6 +377,8 @@ def test_half_of_the_lines_that_take_something_back_begin_with_the_word_stop(wor
     ("cancel", None, {"en": " ".join(["never"] * 40), "zh": "不要了" * 30}),
     ("cancel", None, {"en": "Wait, cancel the last thing", "zh": "等一下，最后那个不要了"}),
     ("cancel", None, {"en": "No, start all over again", "zh": "不对，从头再来"}),
+    ("cancel", None, {"en": "Never mind, the volume is fine", "zh": "算了，声音这样挺好"}),
+    ("switch", ("setting", {"name": "wifi", "value": "False"}), {"en": "Turn off the Wi-Fi", "zh": "把无线网关掉"}),
     ("cancel", None, {"en": "Never mind, put it all back", "zh": "算了，都改回去吧"}),
 ])
 def test_a_program_finds_what_is_wrong_with_a_line(world, kind, new, bad):

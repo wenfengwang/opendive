@@ -48,6 +48,9 @@ STOP, EARLY = 0.5, 0.7
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch|bring)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
 KEEP = {"en": r"\b(don't|do not|no need to|never)\b[^.,;]{0,12}\b(restore|undo|revert|(bring|put)\b.{0,24}\bback)\b", "zh": r"(别|不要|不用|无需|不必)[^，。；]{0,4}(恢复|撤|还原|[改放]回)"}
+# What tells at all that something wanted before is off, and what sounds as if it were all right.
+OFF = {"en": r"\b(stop|no|not|wait|hold|never|sorry|actually|cancel|forget|scratch|\w+n't|leave|skip|drop|instead|undo|revert|restore|back|rather|wrong|mistaken?|meant?|changed my mind|ignore)\b", "zh": r"[停不别算错撤换]|取消|恢复|还原|[改变]回|改成|而是|作废|慢着|打住"}
+FINE = {"en": r"\b(is|are|looks?) (just )?(fine|good|okay|ok|perfect|great)\b", "zh": r"[挺很]好|就好|没问题|可以了"}
 # Words for something that is there already, which a new event is not.
 MOVES = {"en": r"\b(move|reschedule|rename|change|push)\b", "zh": "[改移挪推]到"}
 LAST = {"en": r"\blast\b", "zh": "最后"}
@@ -276,6 +279,10 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
         raise Bad(f"{said!r}: " + say["all_again"])
     if kind != "add" and not undone and re.search(BACK[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["nothing_back"])
+    if kind == "switch" and not re.search(OFF[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["one_more"])
+    if kind == "cancel" and re.search(FINE[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["all_right"])
     if undone and not line.get("stays") and re.search(KEEP[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["left_so"])
     if name := once_more(w, row, line, said):
@@ -331,12 +338,12 @@ def becomes(w: World, row: Row, line: Row, said: str, *models: Model) -> str | N
             return {"stays", "back", "wanted", "off", "other"}
         if not off[i] or line.get("stays") and i in line["done"]:
             return {"stays", "wanted"}
-        return {"back"} if i in line["done"] and line["kind"] != "correct" else {"back", "off"}
+        return {"back", "off", "other"} if line["kind"] == "correct" else {"back"} if i in line["done"] else {"back", "off"}
 
     for model in models:
         got = model.ask(SAY["reader"], prompt, form, temperature=0, seed=1, tokens=500)
         for i in range(len(old)):
-            if got[f"thing_{i + 1}"] not in right(i) | ({"other"} if off[i] and line["kind"] in ("correct", "switch") else set()):
+            if got[f"thing_{i + 1}"] not in right(i):
                 return SAY[w.lang]["unclear_thing"].format(thing=note(w, old[i], True))
     return None
 
