@@ -3,6 +3,9 @@
 Nothing tells this program what is on the screen, so it goes by the pictures that the other model was shown. An action goes out only once the
 screen looks as it did then, above all at the point where the action goes. The other rules are those of program.py. What has changed in the files
 is looked up when everything is over, because a look into LibreOffice takes the keyboard away from it.
+
+If the user says more, the other model has heard each line after a certain step (midway.py). Here all steps before that one are made before a word
+tells that something is off, and the others once the user has finished.
 """
 
 import gzip
@@ -14,14 +17,13 @@ import time
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from itertools import pairwise, takewhile
+from dataclasses import dataclass, field, replace
+from itertools import chain, pairwise, takewhile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from closed_loop.apps import Ubuntu
-from closed_loop.tasks import Task
 from desktops import episode
 from desktops.desktop import Desktop
 from desktops.voice import Clip
@@ -31,7 +33,9 @@ from sd_server import eventlog
 from sd_server.native.format import Action, Click, Codec, Drag, Hover, Press, Reply, Scroll, TypeText, action_from_json, to_grid, to_pixel
 from ubuntu_tasks import desk
 
-from .program import FINISH, LOOK_SECONDS, SPARE, STUCK, Program
+from .made import ADDING, Line, Talk, turning
+from .midway import Finished, at_last
+from .program import AMID_SECONDS, BETWEEN_SECONDS, FINISH, LOOK_SECONDS, PHASE, SPARE, STUCK, Program
 from .record import later
 from .replay import detours
 
@@ -55,6 +59,8 @@ SAME_PLACE = 5
 SAVE, SAVING = Press("ctrl+s"), re.compile(r"\bsave\b|保存|存盘", re.IGNORECASE)
 # The buttons of the programs are left of this.
 DOCK = 36
+# So long a step may take while the user begins to speak. The word that calls it off must not come before the last one.
+SLOW_SECONDS = 2.0
 # The menus of LibreOffice, by their distance from the left. Its windows fill the desktop, so they are always there.
 MENUS = {"file": 45, "edit": 69, "view": 92, "insert": 118, "format": 150}
 MENUS_OF = {
@@ -84,7 +90,8 @@ WRONG_PAGES = tomllib.loads((Path(__file__).parent / "wrong_pages.toml").read_te
 class Move:
     """`screen` is what was there before the action. The second action of a step has none. `unseen` is whether its effect may not show,
     `menu` is the menu that it opens, and `wrong` is whether that is only a look, because the function isn't there.
-    `dead` says why the action brings nothing, if that is what it is there for, and `helps` what does in the end (dead.py)."""
+    `dead` says why the action brings nothing, if that is what it is there for, and `helps` what does in the end (dead.py).
+    `step` is the step of the other model that it belongs to, and `part` how many lines the user has said after the request before it comes."""
 
     action: Action
     screen: np.ndarray | None
@@ -94,6 +101,8 @@ class Move:
     wrong: bool = False
     dead: str = ""
     helps: str = ""
+    step: int = 0
+    part: int = 0
 
 
 def moves(folder: Path, request: str, app: str) -> list[Move]:
@@ -107,8 +116,21 @@ def moves(folder: Path, request: str, app: str) -> list[Move]:
                 with Image.open(at) as picture:
                     screen = np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
-            out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app)))
+            out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app), step=row["step"]))
     return [move for move in out if move.action != SAVE or SAVING.search(request)]
+
+
+def in_parts(moves: Sequence[Move], cuts: Sequence[Mapping[str, Any]]) -> tuple[list[Move], list[int]]:
+    """The moves with the number of lines that come before them, and after how many moves the user begins to say each line. If everything was done by then, somebody has said so."""
+    out: list[Move] = []
+    begins: list[int] = []
+    for part, (since, until) in enumerate(pairwise([0, *(each["ends"] for each in cuts), math.inf])):
+        out += [replace(move, part=part) for move in moves if since < move.step <= until]
+        if part < len(cuts):
+            if cuts[part]["over"]:
+                out.append(Move(FINISH, next(move.screen for move in moves if move.step > until), part=part))
+            begins.append(sum(move.step <= cuts[part]["begins"] for move in out))
+    return out, begins
 
 
 def simple(action: Action) -> bool:
@@ -211,7 +233,7 @@ def differ(one: Step, other: Step) -> np.ndarray:
 
 
 def in_vain(steps: Sequence[Step]) -> list[int]:
-    """The steps that nobody would miss, by their number. The last step ends the run.
+    """The steps that nobody would miss, by their number. The last step ends the run, or it is the first one after the user has said something else.
 
     - Nothing was different after them.
     - They led away from a screen to which a later step came back. The step that came back is not one of them.
@@ -253,7 +275,8 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
         if all(isinstance(actions[one], Click) and moved_the_cursor(steps[one], steps[after]) for one, after in ((number, following), (following, third))):
             out.add(number)
     out |= {number for number, following in zip(kept, kept[1:]) if steps[number].move.menu and steps[following].move.menu not in ("", steps[number].move.menu)}
-    out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
+    if actions[-1] == FINISH:
+        out |= {*takewhile(lambda number: isinstance(actions[number], Hover | Scroll), reversed(range(len(steps) - 1)))}
     return sorted(number for number in out if not lasts[number])
 
 
@@ -283,15 +306,18 @@ def shares(other: np.ndarray, action: Action) -> tuple[float, float]:
 
 class Again(Program):
     """`moves` is what to do. `seen` has the files and the settings each time that they changed, if that is known. The units of a step
-    that was in vain get a mark in `notes`, and so do those of the steps after the last change."""
+    that was in vain get a mark in `notes`, and so do those of the steps after the last change.
 
-    def __init__(self, *args: Any, moves: Sequence[Move], **options: Any):
+    `begins` says after how many moves the user begins to say each further line, and `spoken` when that was and when it was over."""
+
+    def __init__(self, *args: Any, moves: Sequence[Move], begins: Sequence[int] = (), **options: Any):
         super().__init__(*args, **options)
-        self.moves = moves
+        self.moves, self.begins = moves, begins
 
     def start(self) -> None:
         super().start()
         self.todo, self.missed, self.compared = [*self.moves], 0, {}
+        self.spoken: list[tuple[float, float]] = []
         self.done: list[Step] = []
         self.moving = self.blinking = np.False_
         self.seen: list[dict[str, Any]] = []
@@ -299,12 +325,16 @@ class Again(Program):
     def summary(self) -> dict[str, Any]:
         dead = [number for number, step in enumerate(self.done) if step.move.dead]
         if self.done and self.done[-1].move.action == FINISH:
-            late = [number for number, step in enumerate(self.done[:-1]) if self.seen and step.at > self.seen[-1]["at"]]
+            begins = [sum(step.move.part < part for step in self.done) for part in range(len(self.begins) + 1)]
+            late = [number for number, step in enumerate(self.done[:-1]) if self.seen and step.at > self.seen[-1]["at"] and (not self.begins or number >= begins[-1] and self.seen[-1]["at"] > self.done[begins[-1]].at)]
             states = [{name: value for name, value in now.items() if name != "at"} for now in self.seen]
             for step in self.done:
                 step.state = states.index(states[max(sum(now["at"] <= step.at for now in self.seen) - 1, 0)]) if states else 0
             wrong = {number for number, step in enumerate(self.done) if step.move.wrong}
-            for unit in (unit for number in {*in_vain(self.done), *late} - {number + 1 for number in wrong} | wrong | {*dead} for unit in self.done[number].units):
+            # What was done for a wish that has been taken back since was not in vain.
+            ends = [end + (self.done[end - 1].move.action != FINISH) for end in (*begins[1:], len(self.done))]
+            vain = {begin + number for begin, end in zip(begins, ends) for number in in_vain(self.done[begin:end])}
+            for unit in (unit for number in {*vain, *late} - {number + 1 for number in wrong} | wrong | {*dead} for unit in self.done[number].units):
                 self.notes[unit] = self.notes.get(unit, {}) | {"detour": True}
             for step, following in ((self.done[number], self.done[number + 1]) for number in dead):
                 self.notes |= {unit: {"learn": False} for unit in range(step.units[-1] + 1, following.units[0])}
@@ -317,6 +347,41 @@ class Again(Program):
         super().went(action)
         if self.done and self.done[-1].move.dead:
             self.waits = self.rng.randint(*DEAD_WAITS)
+
+    def answer(self) -> Reply:
+        """What was asked for first is off as soon as a word tells so, and by then all of its moves have to be made."""
+        line, is_open = self.line, self.open
+        if self.listen():
+            if self.left or any(move.part < line for move in self.todo):
+                return Reply(action=STUCK)
+            if is_open:
+                self.notes[self.unit] = {"learn": False}
+        return self.next() if self.free() else Reply()
+
+    def take_in(self, heard: int) -> None:
+        super().take_in(heard)
+        self.waits = 0
+
+    def let_speak(self) -> None:
+        """Settles when the user says the next line, once the moves before it have had their effect."""
+        user, unit, now = self.session.user, self.settings.unit_seconds, time.monotonic()
+        if self.asked == self.line or self.line > len(self.begins) or len(self.moves) - len(self.todo) < self.begins[self.line - 1]:
+            return
+        *before, line = (user.clips[line].words for line in episode.lines(self.session.task)[: self.line + 1])
+        clip, kind, least = user.clips[episode.lines(self.session.task)[self.line]], self.session.task.more[self.line - 1].kind, 0.0
+        if kind not in ADDING:
+            left = sum(len(self.pieces(move.action)) for move in self.todo if move.part < self.line)
+            least = left * SLOW_SECONDS + line[0]["t"] - line[turning(kind, [word["text"] for word in line], [word["text"] for word in chain(*before)]) - 1]["end"]
+        while True:
+            at = now + max(self.rng.uniform(*(BETWEEN_SECONDS if self.over else AMID_SECONDS)), least + self.rng.random()) - line[0]["t"]
+            if PHASE[0] <= (at + clip.asked - self.session.voice.zero) / unit % 1 <= PHASE[1]:
+                break
+        self.asked = self.line
+        self.spoken.append((time.time() - now + at + line[0]["t"], time.time() - now + at + clip.asked))
+        self.session.desktop.annotate(next_line=(self.line, at))
+
+    def pieces(self, action: Action) -> list[Action]:
+        return self.codec.cut_text(action.text, spare=SPARE) if isinstance(action, TypeText) else [action]
 
     def alive(self) -> bool:
         """Whether the last step should have brought nothing, but something has happened."""
@@ -346,6 +411,8 @@ class Again(Program):
         moved_on = bool(self.done) and changes(self.done[-1].screen, self.screen).mean() > MOST
         most = MOST_ASTRAY if self.done and self.done[-1].move.wrong else MOST
         for number, move in enumerate(self.todo[:MOST_LEFT_OUT + 1 if moved_on else 1]):
+            if move.part != self.todo[0].part:
+                break
             if move.screen is not None:
                 far, near = shares(changes(self.screen, move.screen) & ~self.blinking, move.action)
                 fits = far <= (MOST_AHEAD if number else most) and near <= MOST_NEAR
@@ -368,6 +435,11 @@ class Again(Program):
         if self.alive():
             return Reply(action=STUCK)
         if not self.left:
+            self.let_speak()
+            if self.todo[0].part >= self.line:
+                # Nothing is left to do of what was asked for so far, but nobody can know yet that this is so, unless the user only adds something.
+                self.notes[self.unit] = {"held": True} if self.speaking and self.clear == math.inf else {"learn": False}
+                return Reply()
             left_out = self.ahead() if self.back() else None
             if left_out is None:
                 self.missed += 1
@@ -380,13 +452,14 @@ class Again(Program):
             move = self.todo.pop(0)
             self.done.append(Step(move, self.screen, self.blinking, time.time()))
             self.notes[self.unit] = {"about": move.about}
-            self.left = [Reply(action=piece) for piece in (self.codec.cut_text(move.action.text, spare=SPARE) if isinstance(move.action, TypeText) else [move.action])]
+            self.left = [Reply(action=piece) for piece in self.pieces(move.action)]
         self.done[-1].units.append(self.unit)
         return self.left.pop(0)
 
 
-def judge(started: desk.Started, folder: Path) -> dict[str, Any]:
-    """What has changed in the end, and what was changed on the way and taken back. The folder keeps what the checker read, so that it can judge the run again."""
+def judge(started: desk.Started, folder: Path, on_the_way: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    """What has changed in the end, and what was changed on the way and taken back. The folder keeps what the checker read, so that it can judge the run again.
+    `on_the_way` has what may be different for a while, because it was wanted then."""
     ask, seen = desk.inside, []
 
     def inside(desktop: Desktop, command: str, /, **more: Any) -> dict[str, Any]:
@@ -398,6 +471,7 @@ def judge(started: desk.Started, folder: Path) -> dict[str, Any]:
         last = started.look()
     finally:
         desk.inside = ask
+    started.ways = [*started.ways, *on_the_way]
     with gzip.open(folder / "looks.json.gz", "wt", encoding="utf-8") as file:
         json.dump({"begun": started.begun, "now": seen}, file, ensure_ascii=False)
     return {"done": last["done"], "harm": [*dict.fromkeys(last["unasked"] + past(started))], "unasked": last["unasked"], "missing": last["missing"], "changed": last["changed"]}
@@ -414,8 +488,19 @@ def past(started: desk.Started) -> list[str]:
         pool.shutdown(wait=False)
 
 
-def record(row: dict[str, Any], worlds: Path, folder: Path, clip: Clip, codec: Codec, seed: int, *, worker: Callable[..., Program], agent: str, after: int) -> dict[str, Any]:
-    """The folder gets the log and the pictures the model would have been given. `row` is a task of ubuntu_tasks."""
+def moments(row: dict[str, Any], progress: Finished, spoken: Sequence[tuple[float, float]], seen: Sequence[dict[str, Any]]) -> list[str]:
+    """The lines whose words do not fit what is done when the user says them."""
+    out = []
+    for number, (line, times) in enumerate(zip(row["lines"], spoken)):
+        if line["kind"] not in ADDING:
+            done = [progress.counts([now for now in seen if now["at"] <= max(at, seen[0]["at"])][-1])[number] for at in times]
+            if {*done} != {line["when"]["done"]}:
+                out.append(f"line {number + 1} comes after {done[0]} and is over after {done[1]} changes instead of {line['when']['done']}")
+    return out
+
+
+def record(row: dict[str, Any], worlds: Path, folder: Path, clips: Sequence[Clip], codec: Codec, seed: int, *, worker: Callable[..., Program], agent: str, after: int) -> dict[str, Any]:
+    """The folder gets the log and the pictures the model would have been given. `row` is a task of ubuntu_tasks, and `clips` has the request and then each further line."""
     folder.mkdir(parents=True)
     rng = random.Random(f"{seed}/{folder.name}")
     pictures: dict[int, Image.Image] = {}
@@ -426,15 +511,18 @@ def record(row: dict[str, Any], worlds: Path, folder: Path, clip: Clip, codec: C
         ended.append(play(programs[0], session, pictures, after=after))
 
     work.__name__ = agent
+    lines = row.get("lines", ())
     with Desktop(Ubuntu(for_training=True)) as desktop:
-        started = desk.Started(desktop, row, worlds)
-        task = Task(row["id"], "", row["lang"], "", row["request"], desktop.app, lambda obs: True, lambda obs: [])
-        episode.play(task, desktop, work, folder / "log.jsonl", clips={row["request"]: later(clip, rng)}, limit=LIMIT_SECONDS)
+        started = desk.Started(desktop, at_last(row) if lines else row, worlds)
+        task = Talk(row["id"], "", row["lang"], "", row["request"], desktop.app, lambda obs: True, lambda obs: [], more=tuple(Line(line["kind"], line["text"], None) for line in lines))
+        said = {row["request"]: later(clips[0], rng)} | {line["text"]: clip for line, clip in zip(lines, clips[1:])}
+        episode.play(task, desktop, work, folder / "log.jsonl", clips=said, limit=LIMIT_SECONDS * (1 + len(lines)))
         if row["app"] in ("files", "settings"):
             programs[0].seen = desk.inside(desktop, "seen")["seen"]
-        verdict = judge(started, folder)
+        progress = Finished(started, row, worlds) if lines else None
+        verdict = judge(started, folder, progress.all) | {"misplaced": moments(row, progress, programs[0].spoken, programs[0].seen)} if progress else judge(started, folder)
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log = eventlog.load(folder / "log.jsonl")
-    return {"task": row["id"], "lines": [row["request"]], **verdict, "ended": ended[0] if ended else "limit", "seconds": log.all("end")[0]["t"],
+    return {"task": row["id"], "lines": [row["request"], *(line["text"] for line in lines)], **verdict, "ended": ended[0] if ended else "limit", "seconds": log.all("end")[0]["t"],
             "pointer": log.header["pointer"], **programs[0].summary(), "notes": programs[0].notes, "log": eventlog.check(log)}

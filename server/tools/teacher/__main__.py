@@ -16,7 +16,7 @@ def attempt(name: str, made: dict[str, Any] | None, reference: int, args: argpar
     from task_maker.play import QUIET
 
     from .ask import Teacher
-    from .solve import OnPages, OnUbuntu, most_actions, solve
+    from .solve import OnPages, OnUbuntu, most_actions, solve, solve_in_parts
 
     folder = args.out / name
     result = folder / "result.json"
@@ -25,10 +25,13 @@ def attempt(name: str, made: dict[str, Any] | None, reference: int, args: argpar
     shutil.rmtree(folder, ignore_errors=True)
     try:
         number = int(sha256(f"{args.seed}/{name}".encode()).hexdigest()[:6], 16)
-        real = made and "functions" in made
-        task = OnUbuntu(made, args.worlds) if real else OnPages(made_task(made | {"start": QUIET | made["start"]}, args.worlds, any_route=True) if made else TASKS[name])
-        row = solve(task, Teacher(args.url, args.model, args.temperature), folder, args.most or most_actions(reference), number)
-        log = eventlog.load(folder / "log.jsonl")
+        real, teacher, most = made and "functions" in made, Teacher(args.url, args.model, args.temperature), args.most or most_actions(reference)
+        if real and "lines" in made:
+            row = solve_in_parts(made, args.worlds, teacher, folder, most, number)
+        else:
+            task = OnUbuntu(made, args.worlds) if real else OnPages(made_task(made | {"start": QUIET | made["start"]}, args.worlds, any_route=True) if made else TASKS[name])
+            row = solve(task, teacher, folder, most, number)
+        log = eventlog.load(folder / str(row.get("part", "")) / "log.jsonl")
         row |= {"reference": reference, "source": args.source, "log": eventlog.check(log)}
         if not real:
             row["harm"] = harm(made, args.worlds, (event["value"] for event in log.all("state"))) if made else []

@@ -1,17 +1,23 @@
 import json
+import math
 import random
 import time
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from desktops import episode
+from desktops.episode import User
+from desktops.voice import WORD_ERR_SECONDS, Clip
 from PIL import Image
 from sd_server.native.format import Click, Codec, Hover, Press, Result, Scroll, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import Source
 from test_native_format import ByteTokenizer
 
-from desktop_sessions import program, real
+from desktop_sessions import midway, program, real
 from desktop_sessions.convert import REAL, made_by
+from desktop_sessions.made import Line, Talk
+from ubuntu_tasks import desk, switches
 
 SIZE = (400, 240)
 FINISH, STUCK, WAIT = Status("finish"), Status("impossible"), None
@@ -343,3 +349,148 @@ def test_a_session_names_the_programs_and_the_models_behind_the_task():
     made = {"functions": ["Bold"], "sources": {"contents": "maker/model 1a", "task": "a program", "request": "maker/model 1a", "understood": "other/model 2b", "license": "Apache-2.0"}}
     assert made_by("en000-1-000", made) == [*REAL, Source("maker/model", "1a", "Apache-2.0", "contents of en000-1-000"), Source("maker/model", "1a", "Apache-2.0", "request of en000-1-000"),
                                             Source("other/model", "2b", "Apache-2.0", "understood of en000-1-000")]
+
+
+class Talking(Desk):
+    """The user says more while the program works. A unit is over one second after the other by the clock of this desk, and each word takes half a second."""
+
+    def __init__(self, *screens, lines, **more):
+        super().__init__(*screens, **more)
+        self.now, self.next = 0.0, None
+        texts = ["Go", *(text for _, text in lines)]
+        clips = {text: Clip(np.zeros(0), tuple({"t": n / 2, "end": n / 2 + 0.5, "text": word} for n, word in enumerate(text.split()))) for text in texts}
+        self.task = Talk("a", "", "en", "", "Go", None, None, None, more=tuple(Line(kind, text, None) for kind, text in lines))
+        self.user = User(self.task, self, None, clips, None, None)
+        self.user._times, self.user._ends = [(-9.0, -8.5)], [-8.5]
+
+    def annotate(self, next_line):
+        self.next = next_line
+
+    def play(self, model, units, monkeypatch):
+        monkeypatch.setattr(real, "time", SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now, sleep=lambda seconds: None))
+        model.start()
+        wrote, is_open = [], False
+        for unit in range(units):
+            self.now = unit + 1.3
+            if self.next and self.next[1] <= unit + 1:
+                clip = self.user.clips[episode.lines(self.task)[self.next[0]]]
+                self.user._times.append((self.next[1], self.next[1] + clip.asked))
+                self.user._ends, self.next = [self.next[1] + word["end"] for word in clip.words], None
+            action = model.step(np.zeros(0), Image.fromarray(self.screen().pixels), Result("succeeded") if is_open else None, lambda action: None).reply.action
+            self.coming = self.coming[1:]
+            is_open = action not in (None, FINISH, STUCK)
+            if is_open:
+                self.at, self.coming = min(self.at + 1, len(self.screens) - 1), [*self.slow]
+            wrote.append(action)
+        return wrote
+
+
+THREE, FOUR = Click((500, 250)), Click((500, 750))
+
+
+def in_two(desk, codec, *moves, begins, over=False, ends):
+    cuts = [{"begins": begins, "ends": ends, "over": over}]
+    todo, starts = real.in_parts([real.Move(action, screen(number), step=number) for number, action in enumerate(moves, 1)], cuts)
+    return real.Again(desk, codec, random.Random(1), (0, 0), moves=todo, begins=starts)
+
+
+def test_the_moves_for_the_old_wish_are_made_until_a_word_calls_it_off_and_the_new_ones_once_the_user_has_finished(codec, monkeypatch):
+    desk = Talking(*(screen(number) for number in range(1, 7)), lines=[("switch", "Uh no do the other one now")])
+    model = in_two(desk, codec, ONE, TWO, THREE, FOUR, FINISH, begins=1, ends=3)
+    wrote = desk.play(model, 16, monkeypatch)
+    begin, end = desk.user._times[-1]
+    clear, over = math.floor(begin + 1.0 + WORD_ERR_SECONDS), math.floor(end)
+    # The user speaks once the first click has had its effect. The other clicks for the old wish follow each other, although somebody speaks.
+    assert wrote[:3] == [ONE, TWO, THREE] and 2 <= begin and [action for action in wrote if action] == [ONE, TWO, THREE, FOUR, FINISH] and 3 <= clear
+    assert wrote.index(FOUR) == math.ceil(end) - 1 and over <= wrote.index(FOUR)
+    # Nobody learns to do nothing before that word comes, but everybody learns to listen after it.
+    assert {unit for unit, note in model.notes.items() if not note.get("learn", True)} == {*range(3, clear)}
+    assert [step.move.part for step in model.done] == [0, 0, 0, 1, 1]
+
+
+def test_a_run_is_given_up_if_the_old_wish_is_off_before_all_of_its_moves_are_made(codec, monkeypatch):
+    monkeypatch.setattr(real, "SLOW_SECONDS", 0)
+    desk = Talking(*(screen(number) for number in range(1, 7)), lines=[("cancel", "Stop it")], slow=[screen(9), screen(8)])
+    wrote = desk.play(in_two(desk, codec, ONE, TWO, THREE, FOUR, FINISH, begins=0, ends=3), 9, monkeypatch)
+    assert STUCK in wrote and FOUR not in wrote
+
+
+def test_what_the_user_only_adds_disturbs_nothing(codec, monkeypatch):
+    desk = Talking(*(screen(number) for number in range(1, 7)), lines=[("add", "And no other one")])
+    model = in_two(desk, codec, ONE, TWO, THREE, FOUR, FINISH, begins=0, ends=2)
+    wrote = desk.play(model, 12, monkeypatch)
+    assert wrote[:2] == [ONE, TWO] and wrote.index(THREE) == math.ceil(desk.user._times[-1][1]) - 1
+    assert [model.notes[unit] for unit in range(2, wrote.index(THREE))] in ([{"held": True}] * (wrote.index(THREE) - 2), [{"learn": False}] + [{"held": True}] * (wrote.index(THREE) - 3))
+
+
+def test_if_the_user_speaks_after_everything_is_done_the_work_is_over_twice(codec, monkeypatch):
+    desk = Talking(*(screen(number) for number in range(1, 7)), lines=[("drop", "No put the last one back")])
+    model = in_two(desk, codec, ONE, TWO, THREE, FINISH, begins=2, ends=2, over=True)
+    wrote = desk.play(model, 20, monkeypatch)
+    begin, _ = desk.user._times[-1]
+    assert [action for action in wrote if action] == [ONE, TWO, FINISH, THREE, FINISH] and wrote[:3] == [ONE, TWO, FINISH]
+    assert program.BETWEEN_SECONDS[0] <= begin - 3.3 <= program.BETWEEN_SECONDS[1] and not any(note.get("learn") is False for note in model.notes.values())
+
+
+def test_what_is_taken_back_later_was_not_in_vain(codec, monkeypatch):
+    desk = Talking(screen(1), screen(5), screen(1), lines=[("drop", "No put it back")])
+    todo, begins = real.in_parts([real.Move(ONE, screen(1), step=1), real.Move(TWO, screen(5), step=2), real.Move(FINISH, screen(1), step=3)], [{"begins": 1, "ends": 1, "over": False}])
+    model = real.Again(desk, codec, random.Random(1), (0, 0), moves=todo, begins=begins)
+    desk.play(model, 12, monkeypatch)
+    model.summary()
+    assert [step.move.action for step in model.done] == [ONE, TWO, FINISH] and not any(note.get("detour") for note in model.notes.values())
+
+
+@pytest.mark.parametrize("done, when, kind, count, wanted", [
+    # Two more steps are made while the user begins to speak, but never one that finishes the next change.
+    ([0, 0, 1, 1, 1, 1], (1, False), "drop", 3, (2, 4)),
+    ([0, 0, 1, 1, 2], (1, False), "drop", 3, (2, 3)),
+    ([0, 0, 1, 1, 1], (1, True), "drop", 3, None),
+    ([0, 0, 1, 1, 1, 1], (1, True), "drop", 3, (3, 5)),
+    ([0, 0, 1, None], (1, False), "switch", 3, (2, 2)),
+    ([0, 0, 0], (0, True), "switch", 3, None),
+    ([0, None, 1], (0, False), "correct", 1, (0, 0)),
+    # What is added comes after everything else.
+    ([0, 0, 1, 1], (1, True), "add", 2, None),
+    ([0, 0, 1, 1, 2], (1, True), "add", 2, (3, 4)),
+    ([0, 0, 1, 1, 2], (2, False), "cancel", 2, (4, 4, True)),
+    # Another change was made first.
+    ([0, None, 2], (1, False), "drop", 3, None),
+])
+def test_where_a_line_comes(done, when, kind, count, wanted):
+    line = {"kind": kind, "when": dict(zip(("done", "into"), when))}
+    assert midway.cut(done, line, count, 0, 2) == (wanted and midway.Cut(*wanted))
+
+
+def test_the_next_change_may_be_over_before_the_user_can_break_in():
+    with pytest.raises(midway.Passed):
+        midway.cut([0, 1, 2], {"kind": "drop", "when": {"done": 1, "into": True}}, 3, 0, 2)
+
+
+def test_nobody_knows_that_something_is_off_before_a_word_says_so():
+    row = {"request": "Rename the notes and delete the photo.", "lines": [{"kind": "drop", "text": "Stop, leave the photo."}, {"kind": "drop", "text": "The notes with the photo from the summer and everything else, no."}]}
+    assert [midway.meanwhile(row, number) for number in (0, 1)] == [2, 3]
+
+
+def test_how_many_changes_are_finished(tmp_path):
+    (tmp_path / "en001").mkdir()
+    (tmp_path / "en001/files.json").write_text(json.dumps({"files": {name: {"kind": "txt"} for name in ("Documents/a.txt", "Documents/b.txt")}}))
+    changes = [{"function": "view.rename", "place": {"kind": "file", "path": "Documents/a.txt"}, "value": "Plan"}, {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Documents/b.txt"}, "value": None}]
+    row = {"app": "files", "contents": "en001", "start": {}, "changes": changes, "goal": {"ways": [], "typed": ["Plan"]}, "lines": [{"kind": "drop", "changes": changes[1:], "goal": {"ways": []}}]}
+    started = desk.Started.__new__(desk.Started)
+    started.words, started.begun = ["Plan"], {"files": {"Documents/a.txt": "one", "Documents/b.txt": "two"}, "trash": {}, "bookmarks": [], "starred": []}
+    progress = midway.Finished(started, row, tmp_path)
+    renamed, thrown = {"Documents/plan.txt": "one", "Documents/b.txt": "two"}, {"files": {"Documents/a.txt": "one"}, "trash": {"Documents/b.txt": "two"}}
+    counts = [progress.counts(started.begun | now) for now in ({}, {"files": renamed}, {"files": {"Documents/plan.txt": "one"}, "trash": thrown["trash"]}, thrown, {"files": {"Documents/a.txt": "one"}})]
+    assert counts == [[0, 0], [1, None], [2, None], [None, 1], [None, None]] and midway.at_last(row)["goal"] == {"ways": [], "typed": ["Plan"]}
+
+
+def test_how_many_switches_are_set(tmp_path):
+    one, two = [switch for switch in switches.SWITCHES if switch.app == "settings" and [*switch.options] == ["on", "off"]][:2]
+    change = lambda switch: {"function": switch.id, "place": switch.place, "value": "on" if switch.default == "off" else "off"}
+    row = {"app": "settings", "start": {}, "changes": [change(one), change(two)], "goal": {}, "lines": [{"kind": "cancel", "changes": [], "goal": {}}]}
+    started = desk.Started.__new__(desk.Started)
+    before = one.options[one.default] | two.options[two.default]
+    started.words, started.begun = [], {"files": {}, "trash": {}, "bookmarks": [], "starred": [], "settings": before}
+    now = lambda *done: started.begun | {"settings": before | {key: value for switch in done for key, value in switch.options[change(switch)["value"]].items()}}
+    assert [midway.Finished(started, row, tmp_path).counts(each) for each in (now(), now(one), now(two), now(one, two))] == [[0, 0], [1, None], [None, None], [2, None]]
