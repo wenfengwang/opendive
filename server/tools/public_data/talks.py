@@ -5,6 +5,7 @@ as in sessions.py:
 - Every request is carried out like the one in sessions.py. The model writes `finish` when the last screen arrives, or one to three
   units after the last result if the screen stays the same.
 - An action that changes a tenth of the screen or more can take up to 8 seconds, as when a page is loaded.
+- The steps of a part that went to a wrong place are not learned, and the next action goes out as soon as this place is there.
 - The next request starts 2 to 6 seconds later.
 - While the user works alone, the next screen arrives after 1 to 5 seconds, its unit has "by hand" in its info, and the model does
   nothing.
@@ -83,7 +84,7 @@ def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown:
             begins, ends, over = wait + own(words)[0]["t"], wait + end_of_request(words), wait + words[-1]["end"]
             delays = [rng.choice(SLOW if share >= LARGE else SCREEN_DELAYS) for share in row["changed"]]
             part = {"id": f"{task['id']}/{row['part']}", "system": task["system"], "steps": [*mine, FINISH]}
-            piece = timeline(part, plan(part, [None] * len(part["steps"])), [screen, *after], int(ends), codec, delays=delays)
+            piece = timeline(part, plan(part, [None] * len(part["steps"])), [screen, *after], int(ends), codec, delays=delays, wrong=row.get("wrong", ()))
             units |= {number: unit for number, unit in enumerate(piece) if number >= int(ends)}
             last, screen = len(piece) - 1, after[-1]
             context = {key: row[key] for key in ("back", "full", "kind", "needed") if "back" in row}

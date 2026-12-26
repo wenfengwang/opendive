@@ -23,7 +23,7 @@ from .format import AUDIO_SLOT, IGNORE, VIEW_SLOT, Click, Codec, Drag, History, 
 from .session_file import SAMPLE_RATE, Session, read, replay
 
 LAYERS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
-GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other")
+GROUPS = ("waiting", "action start", "coordinates", "typing", "speech", "other", "unwanted")
 ADAPTER = "adapter_model.safetensors"
 OTHER_MEMORY = 3  # what a batch needs besides the activations it keeps, counted in layers of it
 NOT_TRAINING = {"train", "watch", "adapter", "out", "model", "first", "max_views", "workers", "log_every", "watch_every", "checkpoint_minutes"}
@@ -33,7 +33,7 @@ Write = Callable[[Session, Path, Codec, Views], Iterable[tuple[Sequence[Span], S
 
 
 def write_session(session: Session, folder: Path, codec: Codec, views: Views) -> Iterator[tuple[Sequence[Span], Sequence[int]]]:
-    """The spans of a session, and for each token its id if it is learned or else IGNORE.
+    """The spans of a session, and for each token its id if it is learned or else IGNORE. The weight of a learned token is that of its span.
 
     A session that outgrows the context gives several of these, one for each stretch that serving would answer without reading its history again.
     """
@@ -48,9 +48,12 @@ def write_session(session: Session, folder: Path, codec: Codec, views: Views) ->
 
 
 def groups(codec: Codec, spans: Sequence[Span]) -> list[int]:
-    """The group in which each token is counted in the log."""
+    """The group in which each token is counted in the log. All that has a negative weight is one group."""
     names = []
     for span in spans:
+        if span.learned < 0:
+            names += ["unwanted"] * len(span.ids)
+            continue
         if span.part != "action":
             names += [{"listen": "waiting", "speech": "speech"}.get(span.part, "other")] * len(span.ids)
             continue
@@ -69,6 +72,7 @@ class Example:
     session: int
     ids: list[int]
     labels: list[int]
+    weights: list[float]
     groups: list[int]
     views: list[np.ndarray]
     mel: np.ndarray
@@ -122,11 +126,12 @@ def batch(examples: Sequence[Example]) -> dict[str, Any]:
     learned = [(row, column - 1, label, example.groups[column])
                for row, example in enumerate(examples) for column, label in enumerate(example.labels) if label != IGNORE]
     rows, columns, targets, kinds = np.array(learned, np.int64).reshape(-1, 4).T
+    weights = [weight for example in examples for label, weight in zip(example.labels, example.weights, strict=True) if label != IGNORE]
     return {
         "sessions": [example.session for example in examples], "ids": ids,
         "patches": patches, "sizes": sizes, "views": np.array([number[key] for key in keys]),
         "mel": np.concatenate([example.mel for example in examples]), "seconds": [len(example.mel) for example in examples],
-        "rows": rows, "columns": columns, "targets": targets, "groups": kinds,
+        "rows": rows, "columns": columns, "targets": targets, "weights": np.array(weights, np.float32), "groups": kinds,
     }
 
 
@@ -163,7 +168,7 @@ class Updates:
 
     def _example(self, number: int, spans: Sequence[Span], labels: list[int], views: Views) -> Example:
         sound = np.concatenate([np.ravel(span.payload) for span in spans if span.part == "audio"])
-        return Example(number, [token for span in spans for token in span.ids], labels, groups(self.codec, spans),
+        return Example(number, [token for span in spans for token in span.ids], labels, [span.learned for span in spans for _ in span.ids], groups(self.codec, spans),
                        [views(picture)[row][place] for span in spans if span.part == "screen" for picture, row, place in span.payload],
                        spectrogram(sound.reshape(-1, SAMPLE_RATE), self.processor))
 
@@ -308,6 +313,11 @@ def judge(scores, part: dict[str, Any]):
     return loss, right, counts.index_add_(0, part["groups"], torch.stack([torch.ones_like(loss), loss.detach(), right], 1).double())
 
 
+def objective(loss, weights, tokens):
+    """What an update minimizes. tokens is the number of all its learned tokens on all cards, whatever their weights and sessions."""
+    return (loss * weights).sum() / tokens
+
+
 def no_counts():
     import torch
 
@@ -325,6 +335,27 @@ def rate(step: int, steps: int, peak: float, warmup: float, floor: float) -> flo
     if step <= rising:
         return peak * step / rising
     return peak * (floor + (1 - floor) * (1 + math.cos(math.pi * (step - rising) / (steps - rising))) / 2)
+
+
+def learn(model: Model, optimizer, parts: list[dict[str, Any]], rates: Sequence[float], clip: float):
+    """One update with the batches that this card takes in it. All cards have to call it together.
+
+    Returns the counts of judge() on this card, and the length of the gradient of each group of the optimizer before it was cut to clip.
+    """
+    import torch
+
+    tokens, counts = over_cards(torch.tensor(sum(len(part["targets"]) for part in parts), device="cuda")), no_counts()
+    for part in parts:
+        loss, _, added = judge(model.scores(part), part)
+        objective(loss, part["weights"], tokens).backward()
+        counts += added
+    over_cards(model.gradient)
+    norms = [torch.nn.utils.clip_grad_norm_(group["params"], clip, error_if_nonfinite=True) for group in optimizer.param_groups]
+    for group, now in zip(optimizer.param_groups, rates, strict=True):
+        group["lr"] = now
+    optimizer.step()
+    model.gradient.zero_()
+    return counts, norms
 
 
 def code_version(write: Write) -> str:
@@ -496,19 +527,10 @@ def main(argv: Sequence[str] | None = None, write: Write = write_session) -> Non
         parts = next(incoming)
         waited += time.monotonic() - asked
         torch.manual_seed(int(np.random.SeedSequence([args.seed, step, card]).generate_state(1)[0]))
-        tokens = over_cards(torch.tensor(sum(len(part["targets"]) for part in parts), device="cuda"))
-        for part in parts:
-            loss, _, added = judge(model.scores(part), part)
-            (loss.sum() / tokens).backward()
-            counts += added
-            positions += part["ids"].numel()
+        added, norms = learn(model, optimizer, parts, [rate(step, steps, group["highest"], args.warmup, args.floor) for group in optimizer.param_groups], args.clip)
+        counts += added
+        positions += sum(part["ids"].numel() for part in parts)
         sessions += len(learning.plan[step - 1])
-        over_cards(model.gradient)
-        norms = [torch.nn.utils.clip_grad_norm_(group["params"], args.clip, error_if_nonfinite=True) for group in optimizer.param_groups]
-        for group in optimizer.param_groups:
-            group["lr"] = rate(step, steps, group["highest"], args.warmup, args.floor)
-        optimizer.step()
-        model.gradient.zero_()
 
         logged = step % args.log_every == 0 or step == steps
         if logged:

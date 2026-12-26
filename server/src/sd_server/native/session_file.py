@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import sys
 import wave
 from collections import Counter, defaultdict
@@ -48,13 +49,13 @@ class Source:
 
 @dataclass(frozen=True)
 class StoredUnit:
-    """screen is the path of a picture and is only given when the picture has changed. Without learn, training ignores the reply."""
+    """screen is the path of a picture and is only given when the picture has changed. learn is the weight of the reply in training, which ignores it with 0."""
 
     screen: str | None = None
     result: Result | None = None
     reply: Reply = Reply()
     info: dict[str, Any] = field(default_factory=dict)
-    learn: bool = True
+    learn: float = 1
 
     def __post_init__(self):
         if self.screen is not None:
@@ -62,7 +63,7 @@ class StoredUnit:
         _require(isinstance(self.reply.thought, str) and isinstance(self.reply.speech, str), "thought and speech are text")
         _require(isinstance(self.reply.speech_ends, bool), "speech_ends is true or false")
         _require(isinstance(self.info, dict), "info is an object")
-        _require(isinstance(self.learn, bool), "learn is true or false")
+        _require(isinstance(self.learn, (int, float)) and math.isfinite(self.learn), "learn is true, false or a number")
 
 
 @dataclass(frozen=True)
@@ -104,7 +105,7 @@ def _unit_to_json(unit: StoredUnit) -> dict[str, Any]:
         "speech_ends": reply.speech_ends,
         "info": unit.info,
     }
-    return {name: value for name, value in fields.items() if value} | ({} if unit.learn else {"learn": False})
+    return {name: value for name, value in fields.items() if value} | ({} if unit.learn == 1 else {"learn": unit.learn})
 
 
 def _unit_from_json(value: Any) -> StoredUnit:
@@ -179,7 +180,7 @@ def read_audio(session: Session, folder: str | Path) -> np.ndarray:
     return np.pad(samples, (0, shape[0] * shape[1] - len(samples))).reshape(shape).astype(np.float32) / 32768
 
 
-def replay(session: Session, folder: str | Path, settings: Settings, views: Callable[[Path], tuple]) -> Iterator[tuple[Unit, Reply, bool]]:
+def replay(session: Session, folder: str | Path, settings: Settings, views: Callable[[Path], tuple]) -> Iterator[tuple[Unit, Reply, float]]:
     """The session as History takes it. views cuts a picture file into the views of a Unit."""
     _require(session.unit_seconds == settings.unit_seconds, f"units of {session.unit_seconds} s, but the model uses {settings.unit_seconds} s")
     timer, screen = ScreenTimer(settings), None

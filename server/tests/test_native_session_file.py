@@ -88,6 +88,14 @@ def test_a_unit_can_be_kept_from_training(tmp_path):
     assert [(reply, learn) for _, reply, learn in replay(stored, tmp_path, Settings(), lambda path: ())] == [(Reply(), True), (CLICK, False), (Reply(), True)]
 
 
+def test_a_unit_can_have_a_weight(tmp_path):
+    record(tmp_path / "s.wav", [])
+    stored = session("s", units=(StoredUnit("a.png"), StoredUnit(reply=CLICK, learn=-0.25), StoredUnit(result=DONE, learn=1.0)))
+    assert [unit.get("learn") for unit in to_json(stored)["units"]] == [None, -0.25, None]
+    assert from_json(json.loads(json.dumps(to_json(stored)))) == stored
+    assert [learn for *_, learn in replay(stored, tmp_path, Settings(), lambda path: ())] == [1, -0.25, 1]
+
+
 def test_silence_follows_the_end_of_the_recording(tmp_path):
     record(tmp_path / "s.wav", np.arange(24_000) % 1000 - 16_384)
     sound = read_audio(session("s", units=(StoredUnit("a.png"), StoredUnit(), StoredUnit())), tmp_path)
@@ -132,7 +140,8 @@ def test_a_list_is_replaced_only_when_the_new_one_is_complete(tmp_path):
     ({"units": [{"screen": "a.png", "action": {"CLICK": [1, 1001]}}]}, "unit 0: a point is"),
     ({"units": [{"screen": "a.png", "result": {"status": "failed"}}]}, "unit 0: a result has a code"),
     ({"units": [{"screen": "a.png", "speech_ends": True}]}, "unit 0: no speech to end"),
-    ({"units": [{"screen": "a.png", "learn": 0}]}, "unit 0: learn is true or false"),
+    ({"units": [{"screen": "a.png", "learn": "no"}]}, "unit 0: learn is true, false or a number"),
+    ({"units": [{"screen": "a.png", "learn": float("nan")}]}, "unit 0: learn is true, false or a number"),
 ])
 def test_lines_that_are_refused(change, message):
     with pytest.raises(ValueError, match=re.escape(message)):
