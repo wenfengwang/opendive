@@ -67,11 +67,24 @@ Two kinds of step are only marked at `(end)`:
 
 A model marks Mandarin requests by everything above. A program checks the marks afterwards and only ever moves one to a later character. The model does not see this section.
 
-- **Nothing is clear before the verb.** After 把购物车里的咖啡 the user could want the coffee removed, doubled or kept for later. Every step for it waits for the verb, such as 删掉.
+What a step waits for:
+
+- **Nothing is clear before the verb.** After 把购物车里的咖啡 the user could want the coffee removed, doubled or kept for later. Every step for it waits for the verb, such as 删掉. Characters that only look like a verb do not count, such as 统计 in 统计表.
+- **Two kinds of step do not need the verb.** The way to a place is clear once the user has said that something is in it. In 把购物车里的咖啡删掉, opening the cart waits for 里. Going to a slide or a tab that they have named changes nothing, so it does not wait either.
+- **Every part of a request needs its own verb.** People often say several things in a row without a pause. A part ends with its verb, or with the name or number that something is changed to or put into. In 音量调到三十购物车里的咖啡删掉 the coffee waits for 删掉.
+- **Finding something is not yet doing something with it.** After 找到第二段, selecting the paragraph waits for the next verb.
 - **A verb alone makes nothing clear.** If its object comes after it, the step waits for the end of the object. In 打开设置 that is 置.
+- **A step that sets a value waits for the value.** In 把音量调到三十, opening the sound settings is clear at 调到, but not setting the volume. A menu command also waits for the value, unless the user has said what kind of value it is. 把标题改成 can go on with a color or a font, and 把标题的颜色改成 only with a color.
+- **Names, texts, numbers, days, times and colors in a step wait for their last character**, wherever the user says them. After 十点 it could still be 十点半. A formula waits for what it computes, such as 平均. The model's tokenizer tells the program where a word ends.
 - **A step that decides where something goes waits for that place.** Clicking "Add to cart" waits for 购物车, and for the end if the user never says it. Opening the shop and searching do not wait.
-- **A text to type, a time, a number and a name wait for their last character.** After 十点 it could still be 十点半.
-- **If nobody knows what else is on the screen, a step also waits for what follows the verb.** In 把标题改成红色 even the click on the title waits for 色. The steps are in English, so the program cannot see which of them already contain the color.
+- **If nobody knows what else is on the screen, a step that was marked at a verb also waits for what follows it.** In 把标题改成红色 even the click on the title waits for 色. The steps are in English, so the program cannot see which of them already contain the color.
 - **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone.
-- **A step that the user does not mention waits for the next one that they do mention.** The two go out together, but the first one never before its own mark.
-- **Some requests wait for the end as a whole.** That is so if the user puts something on hold, goes on after a stop or sets a condition. It is also so if one would have to ask them something first. The model decides that in a short extra question, but only if it has a list of everything on the screen. Without the list it would want to ask for things that can be seen there. In these requests the models agreed on too few of the marks.
+
+Steps that the user does not mention:
+
+- **They go out together with the next step that the user does mention.**
+- **They go out earlier, at their own mark, if the user has named something since the last step that they mentioned, or if that step goes out at the same character.** A verb or a word such as 然后 is not enough. Opening another app, menu or window needs a word for it, such as 邮件 for Mail, or a name in the steps up to the next one that they mention. The name of a person is not enough, because people are in the mails and in the chats.
+- **"OK", "Enter" and "Save" never go out earlier.** They confirm what comes before them.
+- **Texts to type, days and times still wait until the user has said them.**
+
+Some requests wait for the end as a whole, because the models agreed on too few of their marks. That is so if the user puts something on hold, goes on after a stop or sets a condition. It is also so if one would have to ask them something first. The model decides that in a short extra question, but only if it has a list of everything on the screen. Without the list it would want to ask for things that can be seen there.

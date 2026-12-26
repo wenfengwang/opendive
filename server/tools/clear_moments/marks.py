@@ -7,11 +7,13 @@ import string
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
 from clear_moments import mandarin
-from clear_moments.later import PAUSE, later
+from clear_moments.english import PAUSE
+from clear_moments.later import later
 
 MODEL = {"name": "Qwen/Qwen3.6-35B-A3B-FP8", "version": "c653bba46dfa06e9658dcc0b0dc87fe4685f14a2", "license": "Apache-2.0"}
 DESIGN = Path(__file__).parents[3] / "docs" / "design"
@@ -21,7 +23,8 @@ TRIES = 3
 THINK, PER_STEP, UNDO_THINK, SAID_THINK, OPEN_THINK = 8000, 500, 2000, 1500, 1000
 CONDITIONS = {"if", "unless", "whether"}
 FINAL = re.compile(
-    r"^(?:(?:double-)?click|tap|choose|select|press enter)\b(?!.*\b(?:undo|cancel|search|checkbox|dropdown|radio|switch|toggle|input|field|box|dialog|to back|backward)\b)"
+    r"^(?:(?:double-)?click|tap|choose|select|press enter)\b"
+    r"(?!.*\b(?:undo|cancel|search|checkbox|dropdown|radio|switch|toggle|input|field|box|dialog|to back|backward)\b)"
     r".*\b(?:delete|send|submit|publish|pay|shut down|sign out|log out|discard|don't save)\b"
     "|^(?:点击|双击|选择|按回车).*(?:删除|发送|提交|付款|支付|发布|注销|关机|重启|清空)", re.I,
 )
@@ -190,15 +193,23 @@ class Server:
     def __init__(self, url: str, priority: int = 0):
         self.url, self.priority = url, priority
 
+    def post(self, path: str, body: dict[str, Any]) -> Any:
+        request = urllib.request.Request(f"{self.url}/{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=3600) as reply:
+            return json.load(reply)
+
     def ask(self, text: str, tokens: int, seed: int, reason: int = 0, **more: Any) -> str:
         body = {
             "model": "qwen", "messages": [{"role": "user", "content": text}], "priority": self.priority, "seed": seed,
             "max_tokens": tokens + reason, "chat_template_kwargs": {"enable_thinking": reason > 0},
             **({"temperature": 1.0, "top_p": 0.95, "top_k": 20, "thinking_token_budget": reason} if reason else {"temperature": 0.0}), **more,
         }
-        request = urllib.request.Request(f"{self.url}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=3600) as reply:
-            return json.load(reply)["choices"][0]["message"]["content"] or ""
+        return self.post("v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
+
+    def pieces(self, text: str) -> list[int]:
+        """Where each piece of the text ends that the model's tokenizer cuts it into. The server writes one character for every byte."""
+        tokens = self.post("tokenize", {"model": "qwen", "prompt": text, "add_special_tokens": False, "return_token_strs": True})["token_strs"]
+        return [len(text.encode()[:end].decode(errors="ignore")) for end in accumulate(map(len, tokens))]
 
     def value(self, text: str, name: str, kind: dict[str, Any], tokens: int, reason: int) -> Any:
         """The answer to a short question that asks for one value."""
@@ -240,18 +251,28 @@ class Server:
         raise ValueError("no readable answer")
 
     def mark(self, request: dict[str, Any], rules: str) -> dict[str, Any]:
-        plain = request | {"steps": [{"text": step["text"]} for step in request["steps"]]}
+        plain, words = request | {"steps": [{"text": step["text"]} for step in request["steps"]]}, request["words"]
+        waits, pieces = False, []
         try:
             final = self.final(plain) if any("undo" not in step for step in request["steps"]) else set()
             steps = [{"undo": letter not in final and not FINAL.match(step["text"])} | step for letter, step in zip(LETTERS, request["steps"], strict=False)]
             found, mentioned = self.read(request | {"steps": steps}, rules), self.mentioned(plain)
-            waits = request["language"] == "zh" and (mandarin.waits(request["words"]) or request.get("listed", False) and self.ambiguous(request))
+            if request["language"] == "zh":
+                waits = mandarin.waits(words) or request.get("listed", False) and self.ambiguous(request)
+                pieces = self.pieces("".join(word["text"] for word in words))
         except ValueError as error:
             return {"id": request["id"], "error": str(error)}
-        own = marked(steps, request, found, mentioned, waits)
-        places = later(own, request["words"], request["language"], request.get("listed", False))
+        places = finish(steps, request, found, mentioned, waits, pieces)
         shown = [{"mentioned": known, "marked": answer["marked"], "why": answer["why"]} for known, answer in zip(mentioned, found, strict=True)]
         return {"id": request["id"], "waits": waits, "steps": [step | place | more for step, place, more in zip(steps, places, shown, strict=True)]}
+
+
+def finish(
+    steps: list[dict[str, Any]], request: dict[str, Any], found: list[dict[str, Any]], mentioned: list[bool], waits: bool, pieces: list[int]
+) -> list[dict[str, Any]]:
+    """The place at which each step goes out, from what the model answered. It asks nothing, so it can be done again when the programs have changed."""
+    own = marked(steps, request, found, mentioned, waits)
+    return later(own, request["words"], request["language"], request.get("listed", False), pieces)
 
 
 def marked(steps: list[dict[str, Any]], request: dict[str, Any], found: list[dict[str, Any]], mentioned: list[bool], waits: bool) -> list[dict[str, Any]]:
