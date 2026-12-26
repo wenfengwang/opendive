@@ -97,6 +97,28 @@ This scores each task twice, on two new desktops. Nothing is done on the first, 
 
 LibreOffice opens the correct file and saves it again before the check looks at it, as it does with the user's file. So this also shows that the check accepts what our version of LibreOffice writes.
 
+## Keep training tasks away from the tests
+
+A task for training must not be one of the tests in other words. `near` compares a list that [`ubuntu_tasks`](../ubuntu_tasks) has made with the tests and says which tasks to leave out:
+
+```bash
+python -m osworld near TASKS TESTS OUT --others EARLIER_TASKS
+```
+
+A program decides this, so that every list is treated alike. A task goes if one of these holds:
+
+- **It calculates the same as a test, or as a part of one.** The formulas are compared by their form: the functions, whether they take a cell, a row, a column or a block, and how they are put together. So `=C2*D2/E2` and `=H9/L9*K9` are the same. The sum of one column doesn't count, because everybody who uses tables needs it.
+- **It says the same as a test about the same program.** What many requests have in common, such as "add a column to the right and call it", is taken out first. Otherwise it would hide the rest.
+- **Another change it asks for is described like a test**, or it is of a kind that nearly always is. The meaning is compared with [the model and the limits](../../../docs/research/public-data.md#anything-close-to-osworld) that we use for public recordings.
+
+Claude read 104 tasks with formulas and found 15 that were too close to a test. The program found these 15 and 12 more. It only keeps out what repeats a test: a task that practises something a test needs too, such as making a heading bold, may stay.
+
+`OUT/drop.txt` has only the ids of the tasks, so it can go to whoever makes them. `OUT/why.jsonl` names the tests, so it can't. Nor can `TESTS`, which is why it is not in this repository. It is a JSON file with
+
+- `texts`: the `id`, the `app` (such as `libreoffice_calc`) and a `text` for every wording of every test
+- `formulas`: for each test the formulas that its right result has and its start file doesn't. Where the right result has only numbers, somebody who tests writes down the formula
+- `kinds`: the kinds of change that are nearly always too close, each as `[program, command, language]`
+
 ## What runs where
 
 OSWorld's code comes from outside, so it never runs on the machine itself.

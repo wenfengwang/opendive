@@ -12,6 +12,7 @@ from desktops.desktop import Desktop, build
 from desktops.voice import clip_id
 from PIL import Image
 
+from . import near
 from .exam import IMAGE, Exam
 from .tasks import Copies, Task, every, load
 
@@ -84,6 +85,12 @@ proof = commands.add_parser("prove", parents=[several], help="show that these ta
 proof.add_argument("--out", type=Path, required=True, help="a new folder for results.jsonl, pictures and what OSWorld's code reported")
 proof.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
 proof.set_defaults(do=prove_tasks)
+close = commands.add_parser("near", help="find the tasks for training that come too close to a test")
+close.add_argument("tasks", type=Path, help="a list that `python -m ubuntu_tasks` has made")
+close.add_argument("tests", type=Path, help="the file with the tests, which whoever makes training data must not read")
+close.add_argument("out", type=Path, help="a new folder for drop.txt with the ids, and for why.jsonl with the reasons")
+close.add_argument("--others", type=Path, nargs="*", default=[], help="earlier lists of tasks, to know what many requests have in common")
+close.set_defaults(do=lambda args: near.write(args.tasks, args.tests, args.others, args.out))
 
 if __name__ == "__main__":
     args = parser.parse_args()
