@@ -1,22 +1,24 @@
 """Runs inside the Ubuntu desktop, for desk.py: python3 -I inside.py <command>, with JSON on the standard input and output.
 
-    prepare   puts things into the trash and the bookmarks, sets what the task wants set, and lets LibreOffice be asked from outside
+    prepare   puts things into the trash and the bookmarks, sets what the task wants set, tells the web browser what it remembers, and lets LibreOffice be asked from outside
     launch    starts a program and does not wait for it
     browse    waits for the web browser and shows a page in it, also one that it does not take when it is started
     office    waits for a file to be open in LibreOffice, and shows a sheet, a page or a slide of it
     trail     all files, the trash, the bookmarks, what has a star, and what can be undone and redone in LibreOffice
-    look      the same files, and if that is asked for the settings of the computer or of the web browser, and a copy of what is open in LibreOffice as it would be saved now. It takes the keyboard away from LibreOffice, and ends the web browser
+    look      the same files, and if that is asked for the settings of the computer or of the web browser, what this browser remembers, and a copy of what is open in LibreOffice as it would be saved now. It takes the keyboard away from LibreOffice, and ends the web browser
     undo      undoes the last thing in a file, if there is one, and then looks at this file
-    watch     writes down the files, the trash, the bookmarks, the stars and maybe the settings whenever they have changed, until the desktop is gone
+    watch     writes down the files, the trash, the bookmarks, the stars and maybe the settings or the bookmarks of the web browser whenever they have changed, until the desktop is gone
     seen      what `watch` has written down
 """
 
 import base64
 import configparser
 import hashlib
+import itertools
 import json
 import os
 import re
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -24,6 +26,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -51,6 +54,11 @@ BROWSER = HOME / ".config/google-chrome"
 ANSWERS = "http://127.0.0.1:1337/json"
 # What the web browser keeps for the whole computer and not for one person.
 OF_THE_COMPUTER = ("performance_tuning.", "background_mode.", "hardware_acceleration_mode.", "browser.hovercard.", "settings.a11y.overscroll_history_navigation")
+WEB_ROOTS = {"bookmark_bar": "Bookmarks bar", "other": "Other bookmarks"}
+# The web browser counts microseconds from the year 1601.
+BEFORE_1970 = 11_644_473_600
+# A link, from its beginning to its end.
+FOLLOWED = 0x30000000
 SEEN = Path("/tmp/seen.jsonl")
 WATCH_SECONDS = 0.3
 
@@ -82,7 +90,42 @@ def prepare(ask):
     if ask.get("bookmarks"):
         MARKS.parent.mkdir(parents=True, exist_ok=True)
         MARKS.write_text("".join(f"{(HOME / name).as_uri()}\n" for name in ask["bookmarks"]), encoding="utf-8")
+    if ask.get("web"):
+        remember(ask["web"])
     return {}
+
+
+def remember(web):
+    """Gives the web browser its bookmarks, its history and its list of downloads. The file for the last two is one that it makes itself."""
+    when = lambda minutes: int((time.time() - 60 * minutes + BEFORE_1970) * 1e6)
+    number = itertools.count(1)
+    node = lambda name, there: {"id": str(next(number)), "name": name, "date_added": str(when(60 * 24 * 30))} | ({"type": "url", "url": there} if isinstance(there, str) else {"type": "folder", "children": [node(*one) for one in there]})
+    trees = dict(web["bookmarks"])
+    (BROWSER / "Default").mkdir(parents=True, exist_ok=True)
+    (BROWSER / "Default/Bookmarks").write_text(json.dumps({"version": 1, "roots": {key: node(name, trees.get(name, [])) for key, name in (*WEB_ROOTS.items(), ("synced", "Mobile bookmarks"))}}), encoding="utf-8")
+    fresh = Path("/tmp/fresh")
+    first = subprocess.Popen(["/usr/bin/google-chrome", "--headless=new", f"--user-data-dir={fresh}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    end = time.monotonic() + WAIT_SECONDS
+    while not (fresh / "Default/History").exists() and time.monotonic() < end:
+        time.sleep(0.1)
+    time.sleep(1)
+    os.killpg(first.pid, signal.SIGTERM)
+    first.wait()
+    (fresh / "Default/History").rename(BROWSER / "Default/History")
+    shutil.rmtree(fresh, ignore_errors=True)
+    with closing(sqlite3.connect(BROWSER / "Default/History")) as db, db:
+        urls = {url: n for n, url in enumerate(dict.fromkeys(url for _, _, url in web["visits"]), 1)}
+        for url, n in urls.items():
+            some = [(minutes, title) for minutes, title, other in web["visits"] if other == url]
+            db.execute("INSERT INTO urls (id, url, title, visit_count, last_visit_time) VALUES (?, ?, ?, ?, ?)", (n, url, some[0][1], len(some), when(min(some)[0])))
+        db.executemany("INSERT INTO visits (url, visit_time, from_visit, transition, visit_duration) VALUES (?, ?, 0, ?, 60000000)", [(urls[url], when(minutes), FOLLOWED) for minutes, _, url in sorted(web["visits"], reverse=True)])
+        for n, (minutes, name, url) in enumerate(web["downloads"], 1):
+            path = HOME / "Downloads" / name
+            size = path.stat().st_size if path.exists() else 250_000 + 37_000 * n
+            row = {"id": n, "guid": str(uuid.uuid4()).upper(), "current_path": str(path), "target_path": str(path), "start_time": when(minutes), "end_time": when(minutes), "received_bytes": size, "total_bytes": size, "state": 1, "site_url": url, "tab_url": url, "referrer": url}
+            row = {column: row.get(column, 0 if kind == "INTEGER" else "") for _, column, kind, *_ in db.execute("PRAGMA table_info(downloads)")}
+            db.execute(f"INSERT INTO downloads ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", [*row.values()])
+            db.execute("INSERT INTO downloads_url_chains VALUES (?, 0, ?)", (n, f"{url.rstrip('/')}/{urllib.parse.quote(name)}"))
 
 
 def launch(ask):
@@ -210,14 +253,41 @@ def files():
     return {"files": out, "trash": trash, "bookmarks": marks, "starred": starred()}
 
 
+def web_bookmarks():
+    """The bookmarks of the web browser by their folders and names, and for each folder the order of what is in it."""
+    path, out = BROWSER / "Default/Bookmarks", {}
+
+    def walk(above, some):
+        out[f"in {above}"] = [one["name"] for one in some]
+        for one in some:
+            out[f"{above}/{one['name']}"] = one.get("url", "folder")
+            if "children" in one:
+                walk(f"{above}/{one['name']}", one["children"])
+
+    roots = json.loads(path.read_text(encoding="utf-8"))["roots"] if path.exists() else {}
+    for key, name in WEB_ROOTS.items():
+        walk(name, roots.get(key, {}).get("children", []))
+    return out
+
+
+def web_history():
+    """How often each page was visited, and which downloads are listed. Nobody can read this while the web browser runs."""
+    path = BROWSER / "Default/History"
+    if not path.exists():
+        return {}
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        out = {f"visits {url}": n for url, n in db.execute("SELECT u.url, count(*) FROM visits v JOIN urls u ON u.id = v.url WHERE NOT u.hidden GROUP BY u.url")}
+        return out | {f"download {Path(name).name}": "listed" for name, in db.execute("SELECT target_path FROM downloads")}
+
+
 def watch(ask):
     last = written = None
-    now_there = lambda: files() | ({"settings": settings()} if ask.get("settings") else {})
+    now_there = lambda: files() | ({"settings": settings()} if ask.get("settings") else {}) | ({"web bookmarks": web_bookmarks()} if ask.get("web") else {})
     with SEEN.open("w", encoding="utf-8") as out:
         while True:
             try:
                 now = now_there()
-            except (OSError, sqlite3.Error):
+            except (OSError, ValueError, sqlite3.Error):
                 now = None
             # What is there only for a moment belongs to a program that is just writing a file.
             if now and now == last != written:
@@ -342,6 +412,8 @@ def undo(ask):
 
 def look(ask):
     out = files() | ({"settings": settings()} if ask.get("settings") else {"settings": preferences(ask["preferences"])} if ask.get("preferences") else {})
+    if ask.get("web"):
+        out |= {"web bookmarks": web_bookmarks(), "web history": web_history()}
     running = desktop()
     front = running.ActiveFrame if running else None
     copies = {name: copied(name, doc) for name, doc in documents(running).items() if name in ask.get("copy", ())}

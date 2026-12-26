@@ -145,8 +145,8 @@ class Started:
         self.desktop, self.row, self.home = desktop, row, Path(worlds) / row["contents"] / "home"
         start = row["start"]
         copy_home(desktop, self.home)
-        inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks") if k in start})
-        self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}}.get(row["app"], {})
+        inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
+        self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
         goal = row["goal"]
         self.words = goal.get("typed", [])
@@ -169,7 +169,7 @@ class Started:
         for keys in start.get("keys", ()):
             desktop.act({"type": "computer.hotkey", "keys": keys})
             calm(desktop)
-        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings"})])
+        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
 
     def _wanted(self, goal: Row) -> list[Row]:
         """What is different afterwards, for every way to do it."""
@@ -247,6 +247,9 @@ class Started:
             out |= {f"{kind} {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if a.get(k) != b.get(k) and not (k in a and k in b and Path(k).suffix[1:] in OFFICE)}
         a, b = ({k: UNTOUCHED.get(k) if v is None else v for k, v in some.get("settings", {}).items()} for some in (self.begun, now))
         out |= {f"setting {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if b and a.get(k) != b.get(k)}
+        for kind in ("web bookmarks", "web history"):
+            a, b = heard(self.begun.get(kind, {}), self.words), heard(now.get(kind, {}), self.words)
+            out |= {f"{kind}: {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if kind in now and a.get(k) != b.get(k)}
         return out | {kind: [self.begun[kind], now[kind]] for kind in ("bookmarks", "starred") if self.begun[kind] != now[kind]}
 
     def look(self) -> Row:

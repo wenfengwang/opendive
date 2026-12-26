@@ -119,6 +119,9 @@ def settled(facts: Facts) -> Facts:
 
 
 def same(name: str, a: Any, b: Any) -> bool:
+    if isinstance(b, dict) and "anywhere" in b:
+        # What has come into a folder of bookmarks may stand between any two of the others.
+        return isinstance(a, list) and sorted(a) == sorted(b["others"] + b["anywhere"]) and [x for x in a if x not in b["anywhere"]] == b["others"]
     if a == b or not LENGTH.search(name):
         return a == b
     if isinstance(a, list) and isinstance(b, list):
