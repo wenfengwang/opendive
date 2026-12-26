@@ -18,6 +18,8 @@ RULES = """You operate a desktop computer for a user, with nothing but the mouse
 - Make exactly one tool call at a time. Points run from 0 to 1000 across and down the whole screenshot.
 - Look at the new screenshot to see whether your last action worked. If it did not, or if something went wrong, put it right.
 - If something covers what you need, close it first.
+- Do it as people do it in the windows of the programs. Never use a terminal.
+- A program may take some seconds to open. If you have just opened something and nothing has changed, wait before you try again.
 - What you type into a box of a toolbar or a dialog often takes effect only once you press enter.
 - As soon as the screen shows that the request is done, call finish. If the request is a question, find the answer on the screen and say it in finish."""
 
