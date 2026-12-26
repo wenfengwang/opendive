@@ -113,29 +113,36 @@ def test_what_a_program_sees_in_a_request():
     dictated = (step(typing("blue shoes")),)
     assert fault("Search for it.", dictated) == "typed text is missing"
     assert fault("Search for blue shoes.", dictated) is None
+    assert fault("Search for blue shoes and press Enter.", dictated) == fault("搜索 blue shoes 然后回车。", dictated, "zh") == "asks for Enter, which was not done"
+    assert fault("Search for blue shoes and press Enter.", (*dictated, step(keys("enter")))) is None
+    assert fault("Right-click row 7 and choose Delete.") == fault("右键点击第 7 行，选删除。", lang="zh") == "asks for a right-click, which was not done"
+    assert fault("Right-click row 7 and choose Delete.", (step(click() | {"button": "right"}), step(click()))) is None
+    assert fault("Scroll down and open row 7.") == "asks for scrolling, which was not done" and fault("双击第 7 行。", lang="zh") == "asks for a double-click, which was not done"
+    assert fault("Choose 'Drag and drop' for row 7.") is None
+    pasted = (step(keys("ctrl", "v")),)
+    assert fault("Change the title to Blue.", pasted) == "says nothing about pasting" and fault("Paste the title.", pasted) is None
 
 
 def test_every_request_is_carried_out_and_ends_with_finish(codec):
     recording = recorded("a.png", "b.png", "c.png", "c.png")
-    units, info, starts = laid_out(recording, [asked(0, 0, 2), asked(1, 2, 3)], codec)
-    first, second = info["requests"]
-    ends = [number for number, unit in enumerate(units) if unit.reply.action == FINISH]
-    assert ends == [first["finishes"], second["finishes"]]
-    assert [number for number, unit in enumerate(units) if unit.reply.action and unit.reply.action != FINISH][0::2] == [first["acts"], second["acts"]]
-    assert first["acts"] == int(first["ends"]) and units[first["finishes"]].screen == "c.png"
-    assert 2 <= second["starts"] - (first["finishes"] + 1) <= 6
-    assert units[second["finishes"] - 1].result and units[second["finishes"]].screen is None
-    assert 2 <= len(units) - 1 - second["finishes"] <= 6
+    units, (first, second), starts = laid_out(recording, [asked(0, 0, 2), asked(1, 2, 3)], codec)
+    acts = [number for number, unit in enumerate(units) if unit.reply.action]
+    assert [units[number].reply.action == FINISH for number in acts] == [False, False, True, False, True]
+    assert (acts[0], acts[3]) == (int(first["ends"]), int(second["ends"])) and units[acts[2]].screen == "c.png"
+    assert 2 <= second["starts"] - (acts[2] + 1) <= 6
+    assert units[acts[4] - 1].result and units[acts[4]].screen is None
+    assert 2 <= len(units) - 1 - acts[4] <= 6
     assert starts.keys() == {0, 1}
 
 
 def test_the_model_does_nothing_while_the_user_works_alone(codec):
     recording = recorded("a.png", "b.png", "b.png", "c.png", "d.png")
-    units, info, _ = laid_out(recording, [alone(0, 0, 3), asked(1, 3, 4)], codec)
-    (begins, last), = info["alone"]
-    assert begins == 1 and [unit.screen for unit in units[: last + 1] if unit.screen] == ["a.png", "b.png", "c.png"]
-    assert not any(unit.reply.action or unit.result for unit in units[: last + 1])
-    assert info["requests"][0]["starts"] >= last + 1 + 2
+    units, (request,), _ = laid_out(recording, [alone(0, 0, 3), asked(1, 3, 4)], codec)
+    by_hand = [number for number, unit in enumerate(units) if unit.info.get("by hand")]
+    assert [units[number].screen for number in by_hand] == ["b.png", "c.png"]
+    assert [number for number, unit in enumerate(units[: by_hand[-1] + 1]) if unit.screen] == [0, *by_hand]
+    assert not any(unit.reply.action or unit.result for unit in units[: int(request["ends"])])
+    assert request["starts"] >= by_hand[-1] + 1 + 2
 
 
 def test_long_stretches_without_a_request_at_both_ends_are_cut():
@@ -186,8 +193,9 @@ def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
     session = talks.build(recorded("a.png", "b.png", "c.png"), [asked(0, 0, 1), asked(1, 1, 2)], found, {0: ({**clip[0], "words": words}, clip[1]), 1: clip}, "train", out, codec, 0)
     first, second = session.info["requests"]
     assert [word["text"] for word in session.info["words"]] == ["open", "it", "open", "it"]
-    assert first["starts"] == session.info["words"][0]["t"] and first["ends"] == session.info["words"][1]["end"] and first["acts"] == int(first["ends"])
-    assert second["starts"] >= max(first["finishes"] + 1, first["ends"] + 0.4) + 2
+    assert first["starts"] == session.info["words"][0]["t"] and first["ends"] == session.info["words"][1]["end"]
+    acts = [number for number, unit in enumerate(session.units) if unit.reply.action]
+    assert acts[0] == int(first["ends"]) and second["starts"] >= max(acts[1] + 1, first["ends"] + 0.4) + 2
 
 
 def test_a_clip_with_a_noise_is_not_used(folder, codec, monkeypatch):
@@ -202,7 +210,7 @@ def test_a_clip_with_a_noise_is_not_used(folder, codec, monkeypatch):
     counts = talks.write(out, out, out / "asked.jsonl", [out / "speech"], "list", "train", codec, 1, [], 0)
     session, = read(out / "list.jsonl")
     assert counts["clips left out: a noise that stops with the clip"] == 1 and counts["sessions"] == 1
-    assert len(session.info["requests"]) == 1 and len(session.info["alone"]) == 1
+    assert len(session.info["requests"]) == 1 and [unit.screen for unit in session.units if unit.info.get("by hand")] == ["screens/b.webp"]
 
 
 def test_parts_that_do_not_fit_are_left_out(folder):
@@ -236,6 +244,33 @@ def test_a_request_has_to_lead_to_the_place_of_the_recording(folder):
 
     assert astray(x - 0.02, y - 0.02, x + 0.02, y + 0.02) is None and astray(x + 0.004, y, x + 0.02, y + 0.02) is None
     assert astray(x + 0.02, y, x + 0.04, y + 0.02) == "leads to something else: a menu" and astray(0, 0, 1, 1) == "leads to something else: a menu"
+
+
+def test_a_request_has_to_be_done_on_the_last_screen(folder):
+    out, _, _ = folder
+    mine = [step(click(), image="a.png", after="b.png") | {"look": {"text": "", "thing": "a menu", "effect": ""}}]
+
+    def unseen(state):
+        service = Scripted(**{"last+after+state": {"last": "open the menu", "after": "There is no menu.", "state": state}})
+        return parts.Part("Windows", mine, asked(0, 0, 1), out, service).unseen("Open the menu.")
+
+    assert unseen("done") is None and unseen("not done") == unseen("cannot be seen") == "not seen: There is no menu."
+
+
+def test_quotation_marks_are_not_read_out():
+    def aloud(spoken):
+        return parts.aloud("Type 'a_b' here.", "en", Scripted(spoken={"spoken": spoken}))
+
+    assert aloud("Type a underscore b here.") and aloud("Type apostrophe a underscore b apostrophe here.") is None
+
+
+@pytest.mark.parametrize("written, wrong, right", [
+    ("时间改成 9:30", "时间改成 九:三十", "时间改成九点三十"), ("打开 a2019/b 仓库", "打开 a 二点 二零一九 斜杠 b 仓库", "打开 a 二零一九 斜杠 b 仓库"), ("打开 111.csv 文件", "打开一一一点一文件", "打开一一一点 csv 文件"),
+    ("Call it hai1.jpg.", "Call it hai dot j p g.", "Call it hai one dot j p g."), ("Open the 3rd file.", "Open the file.", "Open the third file."),
+])
+def test_a_spoken_form_has_no_signs_and_the_numbers_of_the_request(written, wrong, right):
+    answers = iter([{"spoken": wrong}, {"spoken": right}])
+    assert parts.aloud(written, "en" if written.isascii() else "zh", lambda *_: next(answers)) == right
 
 
 def test_nothing_is_asked_for_in_a_recording_whose_clicks_are_at_a_wrong_place(folder, monkeypatch):

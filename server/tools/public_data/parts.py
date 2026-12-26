@@ -150,6 +150,15 @@ Examples:
 Answer in JSON.
 {done} ->"""
 
+SHOWS = """Somebody asked an assistant at the computer: "{request}"
+The assistant did this: {did}
+The first picture is the screen before the last action, the second is the screen after it{third}.
+Look at the second screen{part}. Is the last thing that was asked for done there?
+- "last": the last thing that was asked for, in a few words
+- "after": what the screen after the last action shows about it, in one short sentence
+- "state": "done" if that thing has happened, or if it is something that leaves no mark on a screen, such as copying; "not done" if the screen shows that it hasn't happened, for example a menu that should be open isn't there, or a box that should be ticked is empty; "cannot be seen" if something else covers it, such as the window of another program
+Answer with JSON."""
+
 SPEAK = """Write this sentence the way it is said aloud, word for word: {request}
 
 It may only have letters, spaces, apostrophes, hyphens and the marks , . ? ! in it. There are no digits, no quotation marks and no other signs in it. Examples:
@@ -159,6 +168,7 @@ Type "2021" in B3. -> Type twenty twenty-one in B three.
 Go to yamaha.com and press Ctrl+S. -> Go to yamaha dot com and press control S.
 Open the folder 555 and add 12 rows. -> Open the folder five five five and add twelve rows.
 Type 'ls -a ~/tmp | sort'. -> Type l s dash a tilde slash t m p pipe sort.
+Change the time to 9:30 AM and the format to 16:9. -> Change the time to nine thirty A M and the format to sixteen by nine.
 
 Answer in JSON with "spoken"."""
 
@@ -171,6 +181,7 @@ SPEAK_CHINESE = """把这句话写成念出来的样子，一个词也不能换�
 打开名为 v555 的文件夹，加 12 行。 -> 打开名为 v 五五五的文件夹，加十二行。
 做一个 3D 图表，打开 yamaha.com，按 Ctrl+S。 -> 做一个三 D 图表，打开 yamaha 点 com，按 Control S。
 输入 ls -a ~/tmp | sort。 -> 输入 ls 杠 a 波浪号斜杠 tmp 竖线 sort。
+时间改成 9:30，比例改成 16:9。 -> 时间改成九点三十，比例改成十六比九。
 
 用 JSON 回答，字段是 "spoken"。"""
 
@@ -227,7 +238,17 @@ AGREED = re.compile("(ok|okay|yes|good|great|好|的|行|嗯|对)+")
 SPELLED = re.compile(r"(\b[a-z]\b[ ,]*){6}", re.I)
 NAMES = re.compile("(名为|名叫|叫|叫做|名字是|名称是|命名为|编号|代号|房间|账号|密码|文件夹|文件|电话|邮编|型号|订单|航班)$")
 AMOUNT, UNIT = re.compile("(第|数量|金额|价格|改成|改为|设成|设为|调到|调成|等于|大于|小于)$"), re.compile("[个行列页张份条次倍人天年月日号点分秒元块度%名位]|小时|像素|公里|米")
-SIGN = re.compile(r"引号|句号|逗号|括号|\bquotes?\b|\bquotation\b|\bcomma\b|\bperiod\b|\bfull stop\b", re.I)
+SIGN = re.compile(r"引号|句号|逗号|括号|\bquotes?\b|\bquotation\b|\bapostrophe\b|\bcomma\b|\bperiod\b|\bfull stop\b", re.I)
+NUMERAL = re.compile(r"\d|[零一二三四五六七八九两]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|first|second|thirds?|(?:four|fif|six|seven|eigh|nin|ten|eleven|twelf|\w+teen|\w+tie)th)\b", re.I)
+NAMED = {
+    "Enter": re.compile(r"\b(press|hit|tap)\w* (the )?(enter|return)\b|回车", re.I),
+    "a right-click": re.compile(r"\bright[- ]click|右键点|右键单击|右击", re.I),
+    "a double-click": re.compile(r"\bdouble[- ]click|双击", re.I),
+    "dragging": re.compile(r"\bdrag(ging)?\b|拖", re.I),
+    "scrolling": re.compile(r"\bscroll(ing)?\b(?! ?bar)|滚动(?!条)|往下翻|往上翻", re.I),
+}
+PAGING = {"pageup", "pagedown", "home", "end", "up", "down", "space"}
+PASTES = re.compile(r"\bpast(e|ing)\b|贴|ctrl ?\+ ?v", re.I)
 
 
 def looked(step: dict, system: str, folder: Path, service: "Service") -> dict | None:
@@ -401,11 +422,30 @@ def in_order(letters: list[str], text: str) -> bool:
     return all(letter in rest for letter in letters)
 
 
+def names(action: dict) -> set[str]:
+    """What people who name the kind of an action may call this one."""
+    match action["kind"]:
+        case "click":
+            return {"a right-click"} if action["button"] == "right" else {"a double-click"} if action["count"] == 2 else set()
+        case "drag":
+            return {"dragging", "scrolling"}
+        case "scroll":
+            return {"scrolling"}
+        case "keys":
+            return ({"Enter"} if "enter" in action["keys"] else set()) | ({"scrolling"} if PAGING & {*action["keys"]} else set())
+    return set()
+
+
 def fault(answer: dict, steps: list[dict], lang: str, earlier: list[str]) -> str | None:
     """What is wrong with a request, as far as a program can see it."""
     request, typed = answer["request"], [step["actions"][0]["text"] for step in steps if step["actions"][0]["kind"] == "type"]
     if any(plain(text) not in plain(request) for text in typed):
         return "typed text is missing"
+    done = set().union(*(names(step["actions"][0]) for step in steps))
+    if found := next((what for what, said in NAMED.items() if what not in done and said.search(re.sub(r"[\"“'‘].*?[\"”'’]", "", request))), None):
+        return f"asks for {found}, which was not done"
+    if any(step["actions"][0].get("keys", ())[1:] == ["v"] for step in steps) and not PASTES.search(request):
+        return "says nothing about pasting"
     if found := GIVES_AWAY.search(request) or re.search(r"[\w.+-]+@[\w-]+|帮我.?帮", request):
         return f"says {found[0]}"
     if found := set(re.findall(r"[<>|\\~^=*#{}\[\]→]", request)) - set("".join(typed)):
@@ -423,7 +463,7 @@ def fault(answer: dict, steps: list[dict], lang: str, earlier: list[str]) -> str
 
 def can_say(text: str, lang: str) -> bool:
     try:
-        return len(parse(text, lang).words) <= LONGEST[lang]
+        return len(parse(text, lang).words) <= LONGEST[lang] and not re.search(r"\w:\w", text)
     except RequestError:
         return False
 
@@ -459,7 +499,7 @@ def aloud(request: str, lang: str, service: "Service") -> str | None:
     """The request in the words that are spoken, without digits and signs."""
     if lang == "zh":
         request = re.sub(r"(\d+(?:\.\d+)?)%", r"百分之\1", request)
-        request = re.sub(r"(?<![\w.])([A-Z]{0,2})(\d+(?:\.\d+)?)(?!\w*\d|\.\w)", lambda found: f"{found[1]} {in_chinese(found[2], is_name(found))} ".strip(), request, flags=re.ASCII)
+        request = re.sub(r"(?<![\w.:])([A-Z]{0,2})(\d+(?:\.\d+)?)(?!\w*\d|\.\w|:\d)", lambda found: f"{found[1]} {in_chinese(found[2], is_name(found))} ".strip(), request, flags=re.ASCII)
     if can_say(request, lang):
         return request
     words, letters = set(re.findall(r"[a-z]{3,}", re.sub(r"\S*[\d_./+\\~|-]\S*", " ", request.casefold()))), re.findall(r"[一-鿿]", request)
@@ -467,6 +507,9 @@ def aloud(request: str, lang: str, service: "Service") -> str | None:
     for attempt in range(TRIES):
         answer = service(packed([text]), shape(spoken=TEXT), 0.7 if attempt else 0)
         if not answer or not can_say(answer["spoken"], lang) or not in_order(letters, answer["spoken"]) or SPELLED.search(answer["spoken"]):
+            continue
+        numbers = len(NUMERAL.findall(answer["spoken"]))
+        if numbers > len(NUMERAL.findall(request)) or re.search(r"\d", request) and not numbers:
             continue
         if words <= set(re.findall(r"[a-z]+", answer["spoken"].casefold())) and set(SIGN.findall(answer["spoken"])) <= set(SIGN.findall(request)):
             return answer["spoken"]
@@ -552,7 +595,7 @@ class Part:
         found = self.question(earlier, CHECK.format(request=answer["request"]), shape(**{"aimed at": each | {"items": NOTE}}, role=each | {"items": {"enum": ["asked for", "needed for it", "not asked for"]}}, wrong=NOTE, fits=YES))
         if not found or not found["fits"] or "not asked for" in found["role"]:
             return f"does not fit: {found and found['wrong']}"
-        return self.uneven(answer["request"])
+        return self.uneven(answer["request"]) or self.unseen(answer["request"])
 
     def uneven(self, request: str) -> str | None:
         """What a request asks for that was not done, or what was done without being asked for."""
@@ -560,6 +603,17 @@ class Part:
         done = json.dumps({"request": request, "steps": steps}, ensure_ascii=False)
         found = self.service(packed([ENDED.format(done=done)]), shape(left=NOTE, extra=NOTE), 0)
         return None if found and not found["left"] and not found["extra"] else f"not the same: {found and (found['left'] or found['extra'])}"
+
+    def unseen(self, request: str) -> str | None:
+        """Why the last screen doesn't show that the request was carried out."""
+        step = self.mine[-1]
+        action, before, after = step["actions"][0], opened(self.folder, step["image"]), opened(self.folder, step["after"])
+        places = [action[key] for key in ("at", "from", "to") if action.get(key)]
+        close, third, part = ([near(after, places)[0]], ", and the third is a part of the second, around the place of that action", " and the part of it") if places else ([], "", "")
+        did = "; ".join(described(step["actions"][0], self.system).replace("the thing in the red ring", "on something") for step in self.mine)
+        text = SHOWS.format(request=request, did=did, third=third, part=part)
+        found = self.service(packed([scaled(before, 1280), scaled(after, 1280), *close, text]), shape(last=NOTE, after=NOTE, state={"enum": ["done", "cannot be seen", "not done"]}), 0)
+        return None if found and found["state"] == "done" else f"not seen: {found and found['after']}"
 
     def astray(self, talk: list[str], did: list[str], by_name: bool = False) -> str | None:
         """Whether somebody who only knows the words and the screen would use another thing than the recording.

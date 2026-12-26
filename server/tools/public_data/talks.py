@@ -6,7 +6,8 @@ as in sessions.py:
   after the last result if the screen stays the same.
 - An action that changes a tenth of the screen or more can take up to 8 seconds, as when a page is loaded.
 - The next request starts 2 to 6 seconds later.
-- While the user works alone, the next screen arrives after 1 to 5 seconds, and the model does nothing.
+- While the user works alone, the next screen arrives after 1 to 5 seconds, its unit has "by hand" in its info, and the model does
+  nothing.
 - The session begins at most 3 steps before the first request and ends at most 3 steps after the last one, and 2 to 6 seconds
   later. Parts that don't fit into the context of the model are left out.
 """
@@ -65,12 +66,12 @@ def own(words: list[dict]) -> list[dict]:
     return [word for word in words if word.get("role") != "other"]
 
 
-def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown: dict[str, str], codec: Codec, rng: random.Random) -> tuple[list[StoredUnit], dict, dict[int, float]]:
-    """The units, what the user asks for and does alone, and when the clip of each part starts.
+def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown: dict[str, str], codec: Codec, rng: random.Random) -> tuple[list[StoredUnit], list[dict], dict[int, float]]:
+    """The units, what the user asks for, and when the clip of each part starts.
 
     `spoken` has the timed words of each clip, and `shown` the picture for every name.
     """
-    steps, last, over, starts, info = steps_of(task), 0, 0, {}, {"requests": [], "alone": []}
+    steps, last, over, starts, requests = steps_of(task), 0, 0, {}, []
     screen = shown[steps[rows[0]["first"]]["image"]]
     units = {0: StoredUnit(screen=screen)}
     for row in rows:
@@ -85,15 +86,13 @@ def laid_out(task: dict, rows: list[dict], spoken: dict[int, list[dict]], shown:
             units |= {number: unit for number, unit in enumerate(piece) if number >= int(ends)}
             last, screen = len(piece) - 1, after[-1]
             context = {key: row[key] for key in ("back", "full", "kind", "needed") if "back" in row}
-            info["requests"].append({"text": row["request"], "starts": round(begins, 3), "ends": round(ends, 3), "steps": len(mine), "acts": int(ends), "finishes": last, "asks": row["style"]} | context)
+            requests.append({"text": row["request"], "starts": round(begins, 3), "ends": round(ends, 3), "steps": len(mine), "asks": row["style"]} | context)
         else:
-            begins = last + 1
             for picture in after:
                 last += rng.randint(*OWN)
                 if picture != screen:
-                    units[last], screen = StoredUnit(screen=picture), picture
-            info["alone"].append([begins, last])
-    return [units.get(number, StoredUnit()) for number in range(last + 1 + rng.randint(*PAUSE))], info, starts
+                    units[last], screen = StoredUnit(screen=picture, info={"by hand": True}), picture
+    return [units.get(number, StoredUnit()) for number in range(last + 1 + rng.randint(*PAUSE))], requests, starts
 
 
 def build(task: dict, rows: list[dict], found: dict[str, dict], clips: dict[int, tuple[dict, Path]], split: str, out: Path, codec: Codec, seed: int) -> Session | None:
@@ -104,7 +103,7 @@ def build(task: dict, rows: list[dict], found: dict[str, dict], clips: dict[int,
     shown, sizes = {name: first[found[name]["pixels"]] for name in names}, {Path(name).stem: found[name]["size"] for name in names}
     while rows:
         rng = random.Random(f"{seed}/{task['id']}")
-        units, info, starts = laid_out(task, rows, {part: clip["words"] for part, (clip, _) in clips.items()}, shown, codec, rng)
+        units, requests, starts = laid_out(task, rows, {part: clip["words"] for part, (clip, _) in clips.items()}, shown, codec, rng)
         words = [
             {"t": round(word["t"] + wait, 3), "end": round(word["end"] + wait, 3), "text": word["text"]}
             for part, wait in starts.items() for word in own(clips[part][0]["words"])
@@ -116,8 +115,8 @@ def build(task: dict, rows: list[dict], found: dict[str, dict], clips: dict[int,
             id=task["id"], split=split, sources=(Source(AGENTNET.repo, AGENTNET.revision, "MIT", task["id"]), *voices.values(), WRITER),
             audio=f"audio/{task['id']}.wav", units=tuple(units),
             info={
-                "language": next(row["lang"] for row in rows if row.get("asked")), **info, "timing": "set by rule, not recorded", "system": task["system"],
-                "pixels": found[steps_of(task)[0]["image"]]["size"], "words": words,
+                "language": next(row["lang"] for row in rows if row.get("asked")), "requests": requests, "timing": "set by rule, not recorded",
+                "system": task["system"], "pixels": found[steps_of(task)[0]["image"]]["size"], "words": words,
             },
         )
         taken = positions(session, out, sizes, codec)
