@@ -235,7 +235,7 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
 
 def plain(w: World, said: str) -> str:
     """Only words that somebody can say, in the right language."""
-    if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\") or "\n" in said:
+    if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\$=|") or "\n" in said:
         raise Bad(f"{said!r}: " + ("only plain English, without marks" if w.lang == "en" else "只用中文，不要符号"))
     if re.search(r"(?<![A-Za-z\d])[\d][\d.,:]*(?![A-Za-z\d])|\b\d+(st|nd|rd|th)\b", said):
         raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))

@@ -463,7 +463,7 @@ def test_the_sentence_at_the_end_tells_what_was_done_and_not_what_a_thing_is_lik
 def test_nobody_calls_the_computer_by_their_own_name(world):
     name = world.people["me"]["name"]
     family = name.split()[-1] if world.lang == "en" else name[0]
-    for said in (world.say(f"{name}, open the mail", f"{name}，打开邮件"), world.say(f"Mr. {family}, open the mail", f"{family}老师，打开邮件"), world.say("Move it to the 11th", "改到11号")):
+    for said in (world.say(f"{name}, open the mail", f"{name}，打开邮件"), world.say(f"Mr. {family}, open the mail", f"{family}老师，打开邮件"), world.say("Move it to the 11th", "改到11号"), world.say("$Open the mail", "$打开邮件")):
         with pytest.raises(Bad):
             plain(world, said)
     said = world.say(f"Open the mail to {name}", f"打开给{name}的邮件")
