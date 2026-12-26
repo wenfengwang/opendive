@@ -27,7 +27,7 @@ def full(world, tmp_path_factory):  # noqa: F811
     (folder / "calendar.json").write_text(json.dumps(parts, ensure_ascii=False), encoding="utf-8")
     w = World(folder)
     facts = {f"mail.{i}.folder": "inbox" for i in w.mails} | {f"calendar.{i}.title": e["title"] for i, e in w.events.items()} | {f"shop.cart.{i}": n for i, n in w.cart.items()}
-    facts |= {f"shop.saved.{i}": True for i in w.saved} | {f"settings.bt.{i}": False for i in w.devices} | {f"photos.{i}.album.al1": True for i in w.photos}
+    facts |= {f"shop.saved.{i}": True for i in w.saved} | {f"settings.bt.{i}": n > 0 for n, i in enumerate(w.devices)} | {f"photos.{i}.album.al1": True for i in w.photos}
     facts |= {f"sheet.{name}.{ref}": v for name, cells in w.sheets.items() for ref, v in w.values(cells).items()}
     (folder / "facts.json").write_text(json.dumps(facts, ensure_ascii=False), encoding="utf-8")
     return World(folder)
@@ -43,6 +43,10 @@ def found(full):
     finally:
         absent.PHOTOS = before
     return {sort: [x for x in some if x.sort == sort] for sort in (*ALIKE, *ALONE)}
+
+
+def test_only_a_connected_device_can_be_missing(full, found):
+    assert found["device"] and all(full.setting(x.change["args"]["name"]) and x.change["args"]["value"] == "False" for x in found["device"])
 
 
 def test_what_is_taken_out_is_gone_and_everything_else_stays(full, found):

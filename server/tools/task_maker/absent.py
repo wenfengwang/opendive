@@ -299,8 +299,9 @@ def names(w: World, rng: random.Random) -> Iterator[Thing]:
         if i not in ("work", "birthdays", "holidays") and other(w.calendars, i):
             yield Thing("calendar", ("calendar", i), wish("calendar_shown", calendar=i, shown=False), (f"calendar.cal_{i}",), name, w.say(f"a calendar called {name}", f"叫“{name}”的日历"))
     for i, name in w.devices.items():
-        if w.reachable(f"bt.{i}") and other(w.devices, i):
-            yield Thing("device", ("device", i), wish("setting", name=f"bt.{i}", value=str(not w.setting(f"bt.{i}"))), (f"settings.bt_{i}",), name, w.say(f"a device called {name}", f"叫“{name}”的设备"))
+        # For a device to connect, the page never stops searching, so nobody can tell from it that there is none.
+        if w.setting(f"bt.{i}") and w.reachable(f"bt.{i}") and other(w.devices, i):
+            yield Thing("device", ("device", i), wish("setting", name=f"bt.{i}", value="False"), (f"settings.bt_{i}",), name, w.say(f"a device called {name}", f"叫“{name}”的设备"))
     order = sorted(w.photos, key=lambda x: w.photos[x]["date"], reverse=True)
     for i, p in w.photos.items():
         if order.index(i) >= PHOTOS and sum(x["scene"] == p["scene"] for x in w.photos.values()) == 1:
