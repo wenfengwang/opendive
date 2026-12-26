@@ -111,7 +111,7 @@ def remember(web):
     time.sleep(1)
     os.killpg(first.pid, signal.SIGTERM)
     first.wait()
-    (fresh / "Default/History").rename(BROWSER / "Default/History")
+    shutil.move(fresh / "Default/History", BROWSER / "Default/History")
     shutil.rmtree(fresh, ignore_errors=True)
     with closing(sqlite3.connect(BROWSER / "Default/History")) as db, db:
         urls = {url: n for n, url in enumerate(dict.fromkeys(url for _, _, url in web["visits"]), 1)}
