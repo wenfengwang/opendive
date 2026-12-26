@@ -29,7 +29,7 @@ OSWorld is not part of this repository. Get a copy of its code and of its files,
 | [Code](https://github.com/xlang-ai/OSWorld) | `824274da89357f35f0be3d2dcb5c1f568c0ebf80` |
 | [Files](https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache) | `e28460ae734cb1b33901d232cef8747c20ccd677` |
 
-Then build the two images. They take 3 GB of disk together. All commands here start in `server/`.
+Then build the two images. They take 4.6 GB of disk together. All commands here start in `server/`.
 
 ```bash
 export PYTHONPATH=tools:src

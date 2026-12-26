@@ -71,7 +71,7 @@ The recipe checks every package against a signature or a hash. It also installs 
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
-- One desktop with one application open holds 13 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
+- One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands
 
@@ -191,11 +191,11 @@ Ubuntu desktops with a spreadsheet open, on 40 CPU threads. "In use" means one a
 
 | Desktops at once | 12 | 24 | 48 |
 | --- | --- | --- | --- |
-| Starts that worked | 480 of 480 | 960 of 960 | 480 of 480 |
-| Time to start, median and longest | 2.1 and 2.5 s | 2.3 and 3.2 s | 3.6 and 5.9 s |
-| Time for a screenshot, median and longest | 10 and 24 ms | 16 and 73 ms | 29 and 251 ms |
-| CPU cores for one desktop, left alone and in use | 0.23 and 0.28 | 0.26 and 0.40 | 0.41 and 0.51 |
-| Memory for one desktop, median and most | 567 and 568 MB | 567 and 569 MB | 565 and 572 MB |
+| Starts that worked | 120 of 120 | 240 of 240 | 240 of 240 |
+| Time to start, median and longest | 2.1 and 2.7 s | 2.4 and 3.3 s | 3.7 and 6.3 s |
+| Time for a screenshot, median and longest | 9 and 20 ms | 10 and 36 ms | 15 and 254 ms |
+| CPU cores for one desktop, left alone and in use | 0.17 and 0.21 | 0.21 and 0.27 | 0.31 and 0.39 |
+| Memory for one desktop, median and most | 575 and 590 MB | 584 and 591 MB | 583 and 599 MB |
 
 To notice every change, a desktop copies its whole screen up to 100 times a second, 8 MB each time. That takes most of its CPU time, and it is why screenshots take longer when many desktops run.
 
