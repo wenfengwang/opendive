@@ -189,7 +189,7 @@ def stray(name: str, ways: Sequence[tasks.Action], obs: Obs, rng: random.Random)
 
 
 def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
-    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. On a slider it is any other value.
+    """What is easily taken for this: a meeting with the same name, at the same time on another day or next to it, or one of the closest things of the same kind. On a slider it is one of the two closest values.
     Instead of scrolling the calendar to an hour, it is one that is on the screen."""
     if name in MIXED_UP or name == GRID:
         others = MIXED_UP.get(name) or [other for other in obs.rects if other.startswith("calendar.slot_") and under(middle(obs.rects[other]), obs) == other]
@@ -214,7 +214,7 @@ def lookalike(name: str, obs: Obs, rng: random.Random) -> str | None:
         others.sort(key=lambda other: abs(middle(obs.rects[other])[1] - y))
     if kind[1] == "calendar.mini":
         others = [other for other in others if monday(other[-10:]) != monday(name[-10:])]
-    return rng.choice(others if kind[1].endswith("_tick") else others[:CLOSEST]) if others else None
+    return rng.choice(others[: 2 if kind[1].endswith("_tick") else CLOSEST]) if others else None
 
 
 def press(keys: str) -> Press:

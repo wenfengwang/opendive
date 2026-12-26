@@ -522,8 +522,8 @@ def test_what_is_easily_taken_for_the_right_one():
     assert found("calendar.mini_2027-07-08", {}, "calendar.mini_2027-07-05", "calendar.mini_2027-07-11", "calendar.mini_2027-07-12") == {"calendar.mini_2027-07-12"}
     assert found("calendar.st_09:30", {}, "calendar.st_10:00", "calendar.et_10:00") == {"calendar.st_10:00"}
     assert found("mail.cb_m1", {}, "mail.cb_m2", "mail.row_m1") == {"mail.cb_m2"} and found("shop.title_a", {}, "shop.title_b", "shop.add_b") == {"shop.title_b"}
-    volume = [f"settings.vol_tick_{value}" for value in (0, 10, 20, 90, 100)]
-    assert found("settings.vol_tick_80", {}, *volume, "settings.vol_thumb", "settings.alertvol_tick_70") == {*volume}
+    volume = [f"settings.vol_tick_{value}" for value in (90, 70, 100, 60, 0)]
+    assert found("settings.vol_tick_80", {}, "settings.alertvol_tick_80", *volume, "settings.vol_thumb") == {*volume[:2]}
 
 
 def test_instead_of_scrolling_to_an_hour_it_clicks_one_that_is_on_the_screen(codec):
