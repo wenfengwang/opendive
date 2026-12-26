@@ -6,7 +6,6 @@ import time
 import wave
 from collections import Counter
 from dataclasses import replace
-from datetime import date
 from functools import partial
 from types import SimpleNamespace
 
@@ -19,7 +18,7 @@ from desktops.episode import User
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
+from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
@@ -798,6 +797,13 @@ def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811
     assert any(made.follow(world, [row, other]) for row in only_looks for other in rows)
 
 
+def written(folder, codec):
+    """The actions of a run and their units."""
+    steps = eventlog.load(folder / "log.jsonl").all("model.step")
+    actions = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))).action for step in steps]
+    return [(unit, action) for unit, action in enumerate(actions) if action]
+
+
 @pytest.mark.container
 def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
@@ -808,21 +814,18 @@ def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     row = record.record(task, tmp_path / "run", {line: clip for line in [task.utterance]}, codec, seed=1, late=1.0, stir=True, after=5, worker=partial(Program, slips=["missed"]))
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
     steps = eventlog.load(tmp_path / "run" / "log.jsonl").all("model.step")
-    wrote = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))).action for step in steps]
-    first, second, end = (unit for unit, action in enumerate(wrote) if action)
+    (first, _), (second, _), (end, last) = written(tmp_path / "run", codec)
     assert row["notes"][first]["slip"] == "missed" and row["notes"][first]["target"] == row["notes"][second]["target"]
-    assert (second - first, wrote[end], len(steps) - 1 - end) == (2, FINISH, 5)
+    assert (second - first, last, len(steps) - 1 - end) == (2, FINISH, 5)
     # The mail took at least one second longer to open, and something came in after the end.
     assert end - second >= 2 and any("screens" in step for step in steps[end + 1:])
 
 
 @pytest.mark.container
-def test_a_task_that_starts_in_another_week_on_a_real_desktop(world, tmp_path, codec, monkeypatch):  # noqa: F811
+def test_a_session_begins_where_the_inputs_before_it_lead_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
-    row = row_of(world, ("event_open", {"event": "e_planning"})) | {"contents": world.name, "lang": world.lang, "request": "Open it.", "start": {"apps": "mail,calendar", "app": "calendar", "cookie": "0"}}
+    task = TASKS["mail_open_en"]
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
-    ran = record.record(made.made_task(row, world.folder.parent, False), tmp_path / "run", {"Open it.": clip}, codec, seed=1, quiet=True, before=[("click", "calendar.next")])
-    assert (ran["done"], ran["ended"], ran["log"]) == (True, "finish", [])
-    assert [note["target"] for _, note in sorted(ran["notes"].items())] == ["calendar.prev", "calendar.ev_e_planning"]
-    log = eventlog.load(tmp_path / "run" / "log.jsonl")
-    assert date.fromisoformat(log.all("state")[0]["value"]["calendar"]["week"]) == date(2026, 12, 21)
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "mail.list", END)])
+    assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
+    assert [type(action) for _, action in written(tmp_path / "run", codec)] == [Scroll, Click, Status]
