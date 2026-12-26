@@ -41,11 +41,24 @@ These options matter most, and `--help` lists the rest:
 ## What it does
 
 - **It learns what the model writes:** waiting, thoughts, actions and speech. Sound, screens and results are only read. The [model format](design/model-format.md) says which tokens these are.
-- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same. Several GPUs share these sessions so that each has about the same work, and learn the same as one.
+- **An update takes eight sessions.** Its loss is the average over all their learned tokens, so each token counts the same, unless the list gives it another [weight](#weights). Several GPUs share these sessions so that each has about the same work, and learn the same as one.
 - **A pass takes each session once, in an order of its own.** The order depends only on the seed and the number of sessions, so runs with one view and with nine see the same order. The last update of a pass can be smaller.
 - **A session that outgrows the context becomes several sequences.** Each token is learned once, from the history that serving would have. The sequences can be learned on different GPUs. The [model format](design/model-format.md#a-full-context) says which screens are left out.
 - **Sound is encoded second by second, as in a live session.** Encoding a whole recording at once gives other vectors.
 - **The last layer runs in float32.** Serving has to do the same. In bf16 the scores for coordinates are so coarse that several digits tie, and the model picks other points.
+
+## Weights
+
+A list can say how much each unit counts, with a number as its [`learn`](design/session-file.md#a-unit). That is for sessions that the model has run itself: what led to a good result can count more, and what led to a bad one can count against it.
+
+- **All tokens that the model wrote in a unit have the weight of the unit.**
+- **The loss of an update is the sum of weight times loss over its learned tokens, divided by their number.** Each of them counts as one there, whatever its weight, so the size of a weight matters. The number takes in all sessions and GPUs, so a token in a long session counts as much as one in a short session.
+- **A weight of 0 is the same as `false`.** The token isn't learned and isn't part of the number.
+- **A negative weight makes what the model wrote less likely.** Its loss has no upper limit, so such weights can push the model far away from sensible answers. Keep them small and watch `unwanted` in the [log](#output).
+
+With a weight of 1 everywhere, training does exactly the same as without weights.
+
+A program that runs sessions and learns from them in turn can keep the model on the GPUs and call `learn()` in [`train.py`](../server/src/sd_server/native/train.py) for each update.
 
 ## Training the resampler too
 
@@ -76,7 +89,7 @@ runs/first/
     run.json
 ```
 
-A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `action start`, `coordinates`, `typing`, `speech` and `other`. `right` is the share that was the model's first choice. This one is shortened:
+A line of the log counts the learned tokens since the line before, all together and by kind: `waiting`, `action start`, `coordinates`, `typing`, `speech` and `other`. Those with a negative weight are in none of these, but in `unwanted`. `loss` is without the weights. `right` is the share that was the model's first choice. This one is shortened:
 
 ```json
 {"step": 40, "of": 40, "learned": {"all": {"tokens": 302, "loss": 0.645, "right": 0.772}, "coordinates": {"tokens": 91, "loss": 2.071, "right": 0.242}}}
