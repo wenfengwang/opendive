@@ -16,7 +16,9 @@ import tarfile
 import tempfile
 import threading
 import time
-from functools import lru_cache
+from functools import lru_cache, reduce
+from itertools import product
+from operator import or_
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +37,19 @@ BROWSER = ["/usr/bin/google-chrome", "--remote-debugging-port=1337"]
 CALM_SECONDS = 0.7
 CALM_LIMIT = 6.0
 CURSOR_PIXELS = 300
+# What nobody says who asks for numbers in a list, two decimals, percent or commas, with the commands behind the lists and dialogs that do: 1) or 1. or (1), with commas or without them, with decimals or without them.
+LEFT_OPEN = {"DefaultNumbering": ("SetNumber", (1, 2, 3)), "NumberFormatDecimal": ("NumberFormatValue", (2,)), "NumberFormatPercent": ("NumberFormatValue", (10,)), "NumberFormatThousands": ("NumberFormatValue", (4,))}
 Row = dict[str, Any]
+
+
+def otherwise(steps: list[Row]) -> list[list[Row]]:
+    """These steps, and whatever else is as right as they are."""
+
+    def options(one: Row) -> list[Row]:
+        command, numbers = LEFT_OPEN.get(one.get("command", ""), ("", ()))
+        return [one, *(one | {"command": command, "args": {command: n}} for n in numbers)]
+
+    return [[*some] for some in product(*map(options, steps))]
 
 
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
@@ -131,17 +145,12 @@ class Started:
         self.desktop, self.row, self.home = desktop, row, Path(worlds) / row["contents"] / "home"
         start = row["start"]
         copy_home(desktop, self.home)
-        inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks") if k in start})
-        self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}}.get(row["app"], {})
+        inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
+        self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
         goal = row["goal"]
         self.words = goal.get("typed", [])
-        if "file" in goal:
-            file = goal["file"]
-            before = heard(untouched(self.home / file), self.words)
-            self.ways = [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for steps in goal["ways"]]
-        else:
-            self.ways = [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
+        self.ways: list[Row] = [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
         if "folder" in start:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
@@ -160,13 +169,27 @@ class Started:
         for keys in start.get("keys", ()):
             desktop.act({"type": "computer.hotkey", "keys": keys})
             calm(desktop)
-        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings"})])
+        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
+
+    def _wanted(self, goal: Row) -> list[Row]:
+        """What is different afterwards, for every way to do it."""
+        if "file" not in goal:
+            return [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
+        file = goal["file"]
+        before = heard(untouched(self.home / file), self.words)
+        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for way in goal["ways"] for steps in otherwise(way)]
 
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""
         known = self.begun["files"] | self.begun["trash"]
         if not isinstance(wanted, dict):
             return wanted
+        if "tree" in wanted:
+            above = f"{wanted['tree']}/"
+            return {path.removeprefix(above): there for path, there in known.items() if path.startswith(above)}
+        if "in" in wanted:
+            path, name = wanted["in"]
+            return known[path][name]
         return known[wanted["as"]] if "as" in wanted else {name: known[path] for name, path in wanted["zip"].items()}
 
     def _window(self, count: int) -> None:
@@ -202,6 +225,9 @@ class Started:
     @staticmethod
     def _aside(name: str, before: Any, then: Any, way: Row) -> bool:
         """Whether this does not lead to the goal. What the goal changes too may have been half done at that time, but letters may only look like before or like in the end."""
+        # A pivot table is taken back in two steps. After the first one its new tab is still there, without anything in it.
+        if any(": pivot of " in k for k in way) and (": sheet Pivot Table_" in name or name.endswith(": sheets") and [s for s in then if not s.startswith("Pivot Table_")] == before):
+            return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
         looks = lambda runs: {(n, json.dumps(v)) for _, _, look in runs or () if look for n, v in enumerate(look)}
@@ -209,9 +235,9 @@ class Started:
 
     @staticmethod
     def _elsewhere(name: str, way: Row) -> bool:
-        """Whether this file is none of those that the goal is about. A folder that is made on the desktop has a name of its own at first."""
+        """Whether this file is none of those that the goal is about. A folder that is made on the desktop has a name of its own at first, and what goes for good may go through the trash."""
         place, _, last = name.rpartition("/")
-        return name not in way and not (last == "New Folder" and any(k.rpartition("/")[0] == place and now == "folder" for k, now in way.items()))
+        return name not in way and not (last == "New Folder" and any(k.rpartition("/")[0] == place and now == "folder" for k, now in way.items())) and not (name.startswith("trash ") and way.get(f"files {name.removeprefix('trash ')}", "") is None)
 
     def _moved(self, now: Row) -> Row:
         """What is different among the files, the trash, the bookmarks, the stars and the settings. What is in the files of LibreOffice is looked up elsewhere."""
@@ -221,6 +247,9 @@ class Started:
             out |= {f"{kind} {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if a.get(k) != b.get(k) and not (k in a and k in b and Path(k).suffix[1:] in OFFICE)}
         a, b = ({k: UNTOUCHED.get(k) if v is None else v for k, v in some.get("settings", {}).items()} for some in (self.begun, now))
         out |= {f"setting {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if b and a.get(k) != b.get(k)}
+        for kind in ("web bookmarks", "web history"):
+            a, b = heard(self.begun.get(kind, {}), self.words), heard(now.get(kind, {}), self.words)
+            out |= {f"{kind}: {k}": [a.get(k), b.get(k)] for k in sorted({*a, *b}) if kind in now and a.get(k) != b.get(k)}
         return out | {kind: [self.begun[kind], now[kind]] for kind in ("bookmarks", "starred") if self.begun[kind] != now[kind]}
 
     def look(self) -> Row:
@@ -231,5 +260,9 @@ class Started:
             if copy["open"] or now["files"].get(file) != self.begun["files"].get(file):
                 changed |= self._changed(file, copy)
         changed |= self._moved(now)
-        best = min(({"missing": [k for k, v in way.items() if k not in changed or not same(k, changed[k][1], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
+        # Of the settings that belong to one choice, some may have been right from the start.
+        there = {f"setting {k}": UNTOUCHED.get(k) if v is None else v for k, v in now.get("settings", {}).items()} | {k: then for k, (_, then) in changed.items()}
+        # Where something only was on the way, there is nothing at the start and nothing in the end.
+        there |= {k: None for way in self.ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
+        best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
         return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
