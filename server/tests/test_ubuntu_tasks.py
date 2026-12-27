@@ -16,6 +16,7 @@ sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
+from task_maker.model import Model  # noqa: E402
 from ubuntu_tasks import compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
 
 container = pytest.mark.container
@@ -1221,6 +1222,14 @@ def test_an_answer_with_pieces_of_its_form_is_refused():
     for bad in ({"parts": [{"heading": "One", "paragraphs": ["paragraphs2null: null, } ], { heading:"], "points": []}]}, {"title": "81 45 81 45 45 81 45"}, {"table": [["Shelf", "Sales Europe, 200 units, 150 units"], ["A", "Tom"]]}):
         with pytest.raises(contents.Bad):
             contents.checked(good | bad, random.Random(1))
+
+
+def asked(model):
+    return [{"contents": model.name}], []
+
+
+def test_the_models_go_along_to_other_processes(tmp_path):
+    assert make.by_person(tmp_path / "tasks.jsonl", [(asked, Model("8116/qwen"))], 1, "tasks") == [{"contents": "qwen"}]
 
 
 def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
