@@ -475,7 +475,7 @@ python -m made_apps exam ROOT MORE --icons ICONS --out EXAM --count 150
 
 ### Starting while the user is still talking
 
-`tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps, because no training data may come from a closed model.
+`tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps.
 
 ```sh
 # From which word is each step clear? The same command goes on after a stop.
