@@ -20,7 +20,7 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN
+from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POOL, POPUPS, TURNS, UNSEEN
 from .in_turn import figures
 from .left_open import asks, denies, speech
 from .left_open import figures as open_figures
@@ -48,8 +48,11 @@ VISIBLE, A_LITTLE = 24, 0.01
 ALONE, UNASKED = (NOBODY, POPUPS), {"set": {}, "add": {}}
 NOISES = {"cafe": "In a café", "typing": "Next to somebody who types"}
 NEARBY = {True: "People nearby speak the user's language", False: "People nearby speak another language"}
-CHANGES = {"correct": "Corrects a detail", "switch": "Wants something else instead", "drop": "Leaves a part out", "add": "Adds something", "cancel": "Wants none of it"}
-MOMENTS = {"planned": "as soon as the planned part was done", "overdue": "because that took too long", None: "never"}
+CHANGES = {
+    "plain": "Says it in one go", "pause": "Pauses in the middle", "correct": "Corrects a detail", "switch": "Wants something else instead", "drop": "Leaves a part out", "add": "Adds something",
+    "cancel": "Wants none of it", "stop": "Says stop", "resume": "Says stop, and to go on later", "aside": "Also asks somebody else for something", "session": "Asks for the next thing after each one",
+}
+MOMENTS = {"alone": "not at all, because one line says everything", "planned": "as soon as the planned part was done", "overdue": "because that took too long", None: "never"}
 
 Run = dict[str, Any]
 
@@ -167,7 +170,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
             "says": bool(said), "asks": any(map(asks, said)), "denies": stop == "impossible" or any(map(denies, said)),
-        } | (graded(run) if suite == OSWORLD else edited(run) if suite == OFFICE else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite == TURNS else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else edited(run) if suite == OFFICE else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite in (TURNS, POOL) else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -208,10 +211,10 @@ def in_made_app(run: Run) -> Run:
 
 
 def turned(run: Run) -> Run:
-    """What only the runs have in which the user changes their mind."""
+    """What only the runs have in which the user changes their mind, and those of our own requests."""
     done, finished, verdict = run["success"], run["stop"] == "finish", run["verdict"]
     return {"change": run["change"], "done": done, "finished": done and finished, "claimed": finished and not done, "right": verdict.get("right", False),
-            "old wish": bool(verdict.get("went_on")), "unasked": bool(verdict.get("damage")), "moment": verdict.get("moment")}
+            "old wish": bool(verdict.get("went_on")), "unasked": bool(verdict.get("damage")), "moment": verdict.get("moment"), "family": run.get("family")}
 
 
 def unasked(log: Path, goal: Goal | None = None) -> Run:
@@ -243,10 +246,11 @@ def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episo
 
 def interval(runs: Sequence[Run], value: Callable[[Run], float], least: float = 0) -> dict[str, Any]:
     """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request,
-    and all tasks in an application that no training has shown. So whole kinds of tasks are drawn again."""
+    all tasks in an application that no training has shown, and those of our own requests that need the same skill. So whole kinds of tasks
+    are drawn again."""
     kinds = defaultdict(list)
     for run in runs:
-        kinds[run["app"] if run.get("suite") in (UNSEEN, MADE_APPS) else re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
+        kinds[run["app"] if run.get("suite") in (UNSEEN, MADE_APPS) else run["family"] if run.get("suite") == POOL else re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
     sums, sizes = np.array([(sum(values), len(values)) for values in kinds.values()], float).T
     drawn = np.random.default_rng(0).integers(len(kinds), size=(DRAWS, len(kinds)))
     low, high = np.quantile(sums[drawn].sum(1) / sizes[drawn].sum(1), (0.025, 0.975))
