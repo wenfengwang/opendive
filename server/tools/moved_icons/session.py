@@ -33,12 +33,12 @@ DOCUMENTS = {"words", "tables", "slides", "notes", "books"}
 ALIKE = {
     **dict.fromkeys(["words", "tables", "slides", "pictures"], DOCUMENTS | {"files"}),
     "notes": DOCUMENTS | {"files", "system"},
-    "books": DOCUMENTS | {"files", "browser"},
+    "books": DOCUMENTS | {"files", "browser", "pictures", "sound"},
     "files": DOCUMENTS | {"system"},
-    "system": DOCUMENTS | {"files", "browser"},
-    "mail": DOCUMENTS | {"browser"},
-    "browser": {"books", "system", "mail"},
-    "sound": {"files"},
+    "system": DOCUMENTS | {"files", "browser", "mail"},
+    "mail": DOCUMENTS | {"browser", "system"},
+    "browser": {"books", "system", "mail", "sky"},
+    "sound": {"books", "files", "pictures"},
 }
 # Neither does a kind get one if somebody says one of these words, or the name of one of its programs.
 SAID = {
@@ -46,9 +46,14 @@ SAID = {
     "system": r"setting|preference|option|wi-?fi|bluetooth|bright|\bdark|theme|wallpaper|background|notif|battery|power|screen|display|language|keyboard|mouse|\btime|\bdate|clock|network|account|\buser|print|log ?in|font|command|\bshell|install|\brun\b|设置|选项|网络|蓝牙|亮度|深色|主题|壁纸|背景|通知|电池|电源|屏幕|显示|语言|键盘|鼠标|时间|日期|账|用户|打印|登录|字体|字号|命令|终端|安装|运行",
     "mail": r"\bsend|invite|calendar|event|meeting|appointment|remind|\btask|address|发送|发给|日历|日程|会议|提醒|任务|地址",
     "sound": r"volume|podcast|radio|record|subtitle|library|album|artist|mp[34]|\bwav|音量|音频|录音|字幕|媒体库|专辑",
-    "pictures": r"jpe?g|\bpng|\bsvg|\bgif|shape|layer|brush|canvas|colou?r|crop|rotat|filter|library|album|形状|图层|画笔|画布|颜色|裁剪|旋转|滤镜",
+    "pictures": r"chart|jpe?g|\bpng|\bsvg|\bgif|shape|layer|brush|canvas|colou?r|crop|rotat|filter|library|album|形状|图层|画笔|画布|颜色|裁剪|旋转|滤镜",
     "files": r"file|folder|director|desktop|trash|download|\bopen|文件|目录|桌面|回收站|下载|打开",
 }
+# If a session goes to a program over the bar, its user has to say something that fits this kind of program. These words fit all of `DOCUMENTS`.
+IN_DOCUMENTS = r"\bfiles?\b|sheet|\btab\b|column|\brows?\b|\bcells?\b|formula|slide|paragraph|heading|\btitle|\bbold|italic|文件|表|[列行页段]|单元格|公式|幻灯|标题|加粗|斜体"
+# Otherwise only these kinds get a dot, because hardly any request fits them by chance, and nothing gets one if it's about something that most programs have.
+FAR = {"mail", "sky"}
+COMMON = r"auto\W?sav|back\W?up|session|confirm|prompt|warn|remind|notif|spell|grammar|(tool|status|menu|side|scroll) ?bar|panel|full\W?screen|zoom|extension|plug\W?in|add\W?on|update|start\W?up|\bquit|\bexit|recent|history|undo|shortcut|dialog|setting|preference|\boption|自动保存|备份|会话|确认|提示|提醒|询问|警告|拼写|语法|(工具|状态|菜单|侧边|滚动)[栏条]|面板|全屏|缩放|扩展|插件|更新|启动|退出|关软件|最近|历史|撤销|快捷键|对话框|设置|选项|偏好"
 # How often a session gets no dot, one, two or three.
 DOTS = (2, 4, 4, 4)
 # With these words, any program that's running could be meant.
@@ -92,21 +97,30 @@ def with_picture(units: Sequence[Row]) -> Iterator[tuple[int, Row, str | None]]:
         yield k, unit, last
 
 
-def heard(session: Row) -> str:
-    """All that is said in a session, by the user and by the model, with and without spaces between the words, because Chinese has none."""
+def asked(session: Row) -> str:
+    """All that the user says in a session, with and without spaces between the words, because Chinese has none."""
     info = session["info"]
     words = [word["text"] for word in info.get("words") or []]
     requests = [request["text"] if isinstance(request, dict) else str(request) for request in info.get("requests") or []]
-    return " ".join([str(info.get("request")), *requests, " ".join(words), "".join(words), *(unit["speech"] for unit in session["units"] if unit.get("speech"))]).lower()
+    return " ".join([str(info.get("request")), *requests, " ".join(words), "".join(words)]).lower()
 
 
-def may_run(session: Row, needed: set[str]) -> set[str]:
-    """The programs that can get a dot although the session has nothing to do with them. `needed` are those that it uses or that are running."""
-    said, request, known = heard(session), str(session["info"].get("request")).lower(), {name for group, _ in KINDS.values() for name in group} | TRASH
+def fits(said: str, kind: str) -> bool:
+    """Does it show in these words that a program of this kind is meant?"""
+    group, words = KINDS[kind]
+    return bool(re.search("|".join([words, *group, *filter(None, [SAID.get(kind), IN_DOCUMENTS if kind in DOCUMENTS else None])]), said))
+
+
+def may_run(session: Row, needed: set[str], clicked: Collection[str] = ()) -> set[str]:
+    """The programs that can get a dot although the session has nothing to do with them. `needed` are those that it uses or that are running, and `clicked` those of them that are clicked on the bar."""
+    user, request, known = asked(session), str(session["info"].get("request")).lower(), {name for group, _ in KINDS.values() for name in group} | TRASH
+    said = " ".join([user, *(unit["speech"].lower() for unit in session["units"] if unit.get("speech"))])
     if not needed <= known or re.search(ANY, said) or re.search(VAGUE, request) and len(re.findall(r"[a-z0-9']+|[\u4e00-\u9fff]{1,2}", request)) <= FEW:
         return set()
     meant = {kind for kind, (group, words) in KINDS.items() if group & needed or re.search(words, said)}
     out = meant.union(*(ALIKE.get(kind, ()) for kind in meant), {"pictures", "sound"} if "files" in meant and re.search(r"\bopen|打开", said) else ())
+    if not all(fits(user, kind) for kind, (group, _) in KINDS.items() if group & {*clicked}):
+        out |= KINDS.keys() if re.search(COMMON, user) else KINDS.keys() - FAR
     return {name for kind, (group, _) in KINDS.items() if kind not in out and not re.search("|".join([*group, *filter(None, [SAID.get(kind)])]), said) for name in group}
 
 
@@ -270,7 +284,8 @@ def move(session: Row, pictures: Mapping[str, np.ndarray | None], icons: Icons, 
     used = {names[k] for bar in shown for k in range(len(names)) if bar.open[k] or bar.lit[k]} | {names[cell] for _, cell, *_ in [*cells.values(), *beside.values()] if cell < len(names)}
     running, room = {name for bar in shown for name in bar.after}, MOST - max(1, *(len(bar.after) for bar in shown))
     usual = "files" in names and all(usual_dots(pictures[path], bar) for path, bar in bars.items() if bar) and not shows_all(session)
-    rng, possible = random.Random(f"icons dots 1 {session['id']}"), may_run(session, used | running) if usual else set()
+    goes_to = {[*names, *bar.after][cell] for bar, cell in cells.values()}
+    rng, possible = random.Random(f"icons dots 1 {session['id']}"), may_run(session, used | running, goes_to) if usual else set()
     number, first = rng.choices(range(4), DOTS)[0], [name for name in shown[0].after if name not in TRASH]
     for attempt in range(40):
         order = names if own else draw(session, attempt, names, used, running, icons.icons, room, possible, number)

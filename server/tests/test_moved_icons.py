@@ -141,12 +141,23 @@ def test_a_new_dot_looks_like_a_real_one(icons):
     ("Put the song that I like into the playlist", {"writer"}, {"kstars"}, {"vlc", "rhythmbox", "files"}),
     ("把字体改成黑体", {"impress"}, {"browser", "vlc"}, {"settings", "terminal", "calc"}),
     ("Rename the budget to Old Budget", {"files"}, {"vlc", "browser"}, {"terminal", "calc", "text-editor"}),
-    ("Turn on the hot corner", {"settings"}, {"vlc", "mail"}, {"browser", "terminal", "files"}),
+    ("Turn on the hot corner", {"settings"}, {"vlc", "kstars"}, {"browser", "terminal", "files", "mail"}),
     ("Open Holiday in Pictures", {"files"}, {"kstars"}, {"gimp", "vlc"}),
 ])
 def test_which_programs_can_get_a_dot(request_, needed, can, cannot):
     found = may_run(session(request=request_), needed | {"trash"})
     assert found >= can and not found & (cannot | needed | TRASH)
+
+
+@pytest.mark.parametrize(("request_", "clicked", "can", "cannot"), [
+    ("Make the column bold", "calc", {"mail", "kstars", "vlc", "browser"}, {"writer"}),
+    ("Show me The Old Lighthouse", "calibre", {"mail", "kstars"}, {"vlc", "gimp", "settings"}),
+    ("Save the session when I leave", "krita", set(), ALL),
+])
+def test_the_user_says_which_icon_is_meant(request_, clicked, can, cannot):
+    """If not, only programs that hardly any request fits get a dot, or none."""
+    found = may_run(session(request=request_), {clicked}, {clicked})
+    assert found >= can and not found & {*cannot}
 
 
 @pytest.mark.parametrize(("request_", "needed"), [
@@ -180,7 +191,7 @@ def test_a_session_with_an_order_of_its_own_only_gets_dots(icons):
     y = FIRST + CELL * NAMES.index("terminal")
     p[y + 14 : y + 54, 15:55] = p[y + 14 : y + 54, 15:55][::-1]
     assert bar_of(p, icons).names[-1] is None
-    one = session({"screen": "a", "action": {"CLICK": at("calc")}}, dock=["calc.desktop"])
+    one = session({"screen": "a", "action": {"CLICK": at("calc")}}, dock=["calc.desktop"], request="Make the column bold")
     dots = []
     for k in range(30):
         try:
@@ -295,6 +306,12 @@ def test_a_list(written, icons, tmp_path):
     assert check(old, new, icons, 2) == (notes, {})
     text = new.read_text()
     assert make(old, new, icons, fills, [], 2) == notes and new.read_text() == text
+    # What this list doesn't show can still come from another one later.
+    there = tmp_path / "there.webp"
+    Image.fromarray(picture(icons, seed=3)).save(there, lossless=True, method=0)
+    more = there.with_suffix(".jsonl")
+    more.write_text(json.dumps(session({"screen": there.name}) | {"id": "there"}))
+    assert "stays" not in make(old, new, icons, fills, [more], 2)[2]
     with pytest.raises(SystemExit, match="already"):
         make(new, tmp_path / "third" / "list.jsonl", icons, None, [], 1)
 

@@ -96,7 +96,7 @@ def without_name(task: tuple[Path, str], icons: Icons, want: dict[Box, set[str]]
 
 
 def search(want: dict[Box, set[str]], lists: Sequence[Path], icons: Icons, workers: int) -> dict[str, np.ndarray]:
-    """What is under each wanted name, if nine out of ten pictures agree. It's empty if none shows it, so that nobody searches again."""
+    """What is under each wanted name, if nine out of ten pictures agree. It's empty if none shows it."""
     tasks = {json.loads(line)["id"]: (path.resolve().parent, line) for path in reversed(lists) for line in lines_of(path)}
     seen: dict[str, Counter[bytes]] = defaultdict(Counter)
     shapes = {}
@@ -130,7 +130,7 @@ def make(old: Path, new: Path, icons: Icons, fills_file: Path | None, more: Sequ
     if want:
         fills |= search(want, [old, *more], icons, workers)
         if fills_file:
-            np.savez_compressed(fills_file, **fills)
+            np.savez_compressed(fills_file, **{key: fill for key, fill in fills.items() if fill.size})
         again = [k for k, (_, _, needs) in enumerate(results) if needs]
         for k, result in zip(again, spread(partial(change, root=root, out=out, icons=icons, fills=fills), [lines[k] for k in again], workers), strict=True):
             results[k] = result
