@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 from task_maker import spoken
 
+from . import whole_texts
 from .desk import Office
 
 Row = dict[str, Any]
@@ -348,7 +349,8 @@ def build(plan: Path, world: Path, out: Path, office: Office) -> Row:
     files: dict[str, Row] = {}
     for path, file in offices.items():
         office.ask(make=made(file), to=f"/files/made.{file['kind']}")
-        others[path], files[path] = office.get(f"made.{file['kind']}"), file
+        data = office.get(f"made.{file['kind']}")
+        others[path], files[path] = whole_texts.workbook(data)[0] if file["kind"] == "xlsx" else data, file
     for path, data in others.items():
         (home / path).parent.mkdir(parents=True, exist_ok=True)
         (home / path).write_bytes(data)

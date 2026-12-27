@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import browsing, contents, docks, either, files, keep, make, terminal, turns
+from . import browsing, contents, docks, either, files, keep, make, terminal, turns, whole_texts
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -24,6 +24,9 @@ h.add_argument("out", type=Path)
 h.add_argument("--at-once", type=int, default=8)
 h.set_defaults(run=lambda a: files.write(a.plans, a.worlds, a.out, a.at_once))
 
+i = commands.add_parser("whole-texts", help="store every text in a spreadsheet in one piece, so that a new look for a cell reaches all of its letters. `homes` does this for the files it makes")
+i.add_argument("folders", type=Path, nargs="+", help="all spreadsheets below them are changed")
+i.set_defaults(run=lambda a: whole_texts.write(a.folders))
 
 w = commands.add_parser("web", help="make up what the web browser of everybody remembers: bookmarks, history and downloads")
 w.add_argument("homes", type=Path)
