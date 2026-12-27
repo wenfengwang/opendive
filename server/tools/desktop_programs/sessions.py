@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from desktop_sessions.convert import further, needless, read_clip, units
+from desktop_sessions.convert import further, needless, read_clip, units, written
 from desktops.voice import HISS_DBFS
 from PIL import Image
 from sd_server import eventlog
@@ -164,7 +164,7 @@ def convert(row: Row, folder: Path, clips: Mapping[str, Path], out: Path, codec:
     log, result = eventlog.load(folder / "log.jsonl"), json.loads((folder / "result.json").read_text(encoding="utf-8"))
     zero, said = log.all("model.step")[0]["audio"][0], log.all("user.word")
     lines = [[word for word in said if word["line"] == str(number)] for number in range(1, len(parts) + 1)]
-    stored = units(log, folder, out, codec, {unit: {name: value for name, value in note.items() if name != "box"} for unit, note in result["notes"].items()})
+    stored = units(log, folder, out, written(log, codec), {unit: {name: value for name, value in note.items() if name != "box"} for unit, note in result["notes"].items()})
     waited = needless(log, stored, [line[-1]["end"] for line in lines]) - {number for number, unit in enumerate(stored) if unit.info.get("held")}
     stored = [replace(unit, learn=False) if number in waited else unit for number, unit in enumerate(stored)]
     stored, late = prompt(stored, slow(stored, lambda unit: max((word["end"] - zero for word in said if word["t"] - zero < unit), default=0)))

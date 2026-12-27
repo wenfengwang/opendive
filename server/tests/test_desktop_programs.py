@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 from closed_loop.apps import Ubuntu
 from desktops.desktop import Desktop
-from desktops.voice import RATE, Clip
+from desktops.voice import RATE, Clip, clip_id
 from PIL import Image
 from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText
 from sd_server.native.session_file import StoredUnit, check, write
+from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 
 from desktop_programs import checks, pace, sessions
@@ -254,6 +255,20 @@ def test_only_what_is_different_is_compared():
     assert differ({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}, {"c": 4}) == {"b": [2, 3], "c": [4, 4]}
     boxes = [place(random.Random(seed), 0)["box"] for seed in range(50)]
     assert all(x >= 70 and y >= 27 and x + wide <= 1920 and y + high <= 1080 for x, y, wide, high in boxes)
+
+
+def test_a_recording_becomes_a_session(ran, tmp_path, codec):  # noqa: F811
+    folder, clips = ran
+    for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
+        Image.new("RGB", (64, 100), colour).save(folder / f"{number}.png")
+    notes = {"1": {"what": "click beside Wrap", "slip": "missed", "learn": False}, "3": {"what": "click on Wrap", "box": [100, 100, 300, 160]}}
+    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False}))
+    row = {"id": "wrap", "clip": clip_id("Click."), "program": "mail", "kind": "set", "lang": "en", "request": "Click.", "sources": [], "says": False, "view": "front"}
+    out = sessions.convert(row, folder, {row["clip"]: clips}, tmp_path, codec, "list")
+    assert [(type(unit.reply.action), unit.learn) for unit in out.units if unit.reply.action] == [(Click, False), (Click, True), (Status, True)]
+    assert out.units[3].info["what"] == "click on Wrap" and "box" not in out.units[3].info
+    write(tmp_path / "list.jsonl", [out])
+    assert check([tmp_path / "list.jsonl"], codec) == []
 
 
 @pytest.mark.container
