@@ -62,11 +62,11 @@ class Desktop:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
 
-    def launch_chrome(self, url: str) -> None:
+    def launch_chrome(self, *what: str) -> None:
         profile = self._tmp / "profile"
         shutil.rmtree(profile, ignore_errors=True)
         self._procs["chrome"] = subprocess.Popen(
-            [CHROME, f"--user-data-dir={profile}", *CHROME_FLAGS, url], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            [CHROME, f"--user-data-dir={profile}", *CHROME_FLAGS, *what], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     def launch_mousepad(self, path: Path) -> None:
         self._procs["mousepad"] = subprocess.Popen(["mousepad", str(path)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
