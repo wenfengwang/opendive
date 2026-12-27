@@ -51,11 +51,12 @@ A task gets into `passed.jsonl` only if it passes three gates:
 
 `gates.tsv` says which gate each of the other tasks failed, and why. Each line of `functions.jsonl` is one function of a program: `program`, `start`, `call` (its name), `kind`, the `steps` to it and what it has `changed`. The tasks need the `image` of their program, too.
 
-A try is right if everything in `changed` is as it should be and nothing else is different ([`judge.py`](judge.py)). Three things don't count:
+A try is right if everything in `changed` is as it should be and nothing else is different ([`judge.py`](judge.py)). Four things don't count:
 
-- What the right way changes as well (`besides`, which `gates` adds to the task). Many dialogs write down all of their settings when they are closed. If the right way also changes the user's own files and the task doesn't say so, the task is left out.
+- What the right way changes as well (`besides`, which `gates` adds to the task). Many dialogs write down all of their settings when they are closed. What comes with several other functions as well is therefore taken out of `changed`. If the right way also changes the user's own files and the task doesn't say so, the task is left out.
 - What the programs write down by themselves (`usual.json`). A model that looks for a function also opens other pages of the settings and other programs from the dock, so `gates` opens and closes each of them once without setting anything.
-- Logs and the places of windows.
+- Logs, the places of windows and the widths of columns.
+- Whether a letter is a capital. Nobody can hear that.
 
 The limits of a try are those of the exam on OSWorld: 360 seconds, 100 actions, and 30 seconds without an action.
 
