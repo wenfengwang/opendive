@@ -47,6 +47,8 @@ def known():
     ("menu", "warehouse report", {"paragraphs": [0, 0]}, [step({"paragraphs": [30, 30]}, "UnderlineSingle"), step({"paragraphs": [2, 2]}, "Color", Color=0xFF0000)]),
     ("tool", "warehouse report", {"paragraphs": [30, 30]}, [step({"paragraphs": [4, 5]}, "CommonAlignHorizontalCenter"), step({"paragraphs": [4, 4]}, "Bold")]),
     ("menu", "warehouse report", {"paragraphs": [0, 0]}, [step({"paragraphs": [2, 2]}, "picture", path="Pictures/Red Boat.png", below=True)]),
+    ("menu", "warehouse report", {"paragraphs": [30, 30]}, [step({"paragraphs": [10, 10], "words": "heavy boxes"}, "Strikeout"), step({"paragraphs": [3, 3], "cursor": "start"}, "InsertPagebreak")]),
+    ("menu", "warehouse report", {"paragraphs": [0, 0]}, [step({"paragraphs": [2, 2], "words": "ladder"}, "Shadowed"), step({"paragraphs": [4, 5]}, "Strikeout"), step({"paragraphs": [9, 9]}, "UnderlineSingle")]),
     ("menu", "safety talk", TALK, [step({"slide": 6, "shape": 0}, "Strikeout"), step({"slide": 2}, "delete slide")]),
 ])
 def test_it_does_what_is_asked_for_in_every_program(ada, known, way, name, begin, steps):  # noqa: F811

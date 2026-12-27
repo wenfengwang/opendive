@@ -9,11 +9,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, to_commands
+from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, to_commands
 from desktops.episode import User
 from desktops.voice import Clip, clip_id
 from sd_server.native.session_file import StoredUnit, check, write
-from small_office import SmallOffice, catalog
+from small_office import SmallOffice, SmallWriter, catalog
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 from ubuntu_tasks.compare import differences
@@ -292,6 +292,102 @@ def test_the_pointer_leaves_the_dock_before_a_click_on_what_its_label_covers(poi
     except StopIteration:
         pass
     assert [type(m.action) for m in moves] == ([Hover, Click] if covered else [Click])
+
+
+LONG = "Every volunteer brings a pair of gloves, a bottle of water and something to eat for the break at noon. The tools are in the shed behind the old mill."
+TEXT = ("Garden day", "Please bring the green bags to the gate before nine.", LONG, "What to bring", "The green bags are for leaves only. Glass goes into the green bags of room 214.", "Thank you!")
+
+
+def in_writer(at, command="Bold", request="", seed=1, planned=(), text=TEXT, **start):
+    """Does one step in a text and gives back the program and the moves."""
+    writer = SmallWriter(*text)
+    for name, value in start.items():
+        setattr(writer, name, value)
+    row = task({"at": at, "command": command, "args": {}}, request=request) | {"app": "swriter", "goal": {"file": "Text.docx", "ways": [[{"at": at, "command": command, "args": {}}]]}}
+    return writer, work(writer, row, seed, planned)
+
+
+def test_words_are_selected_by_searching_for_them():
+    writer, moves = in_writer({"paragraphs": [2, 2], "words": "bottle of water"}, request="make bottle of water bold")
+    assert what(moves)[:4] == ["open the search", "write what to look for", "look for it", "close the search"] and all(right for _, right in moves)
+    assert writer.bold() == {2: "bottle of water"} and not any(isinstance(move.action, Drag) for move, _ in moves)
+
+
+@pytest.mark.parametrize("n, first, times", [(1, 0, 1), (4, 0, 2), (4, 3, 1)])
+def test_it_goes_on_until_the_right_one_of_several_places_is_selected(n, first, times):
+    writer, moves = in_writer({"paragraphs": [n, n], "words": "green bags"}, request="make green bags bold", ends=[[first, 0], [first, 0]])
+    assert what(moves).count("look for it") == times and writer.bold() == {n: "green bags"}
+
+
+def test_it_only_writes_what_has_been_said_or_can_be_seen():
+    text = (*TEXT[:4], *[f"Line {n} is only here to fill the page." for n in range(40)], TEXT[4])
+    for words, request, scrolls in (("for leaves only", "make for leaves only bold", False), ("room 214", "make room two hundred fourteen bold", True), ("for leaves only", "make the last part of the sentence bold", True)):
+        writer, moves = in_writer({"paragraphs": [44, 44], "words": words}, request=request, text=text)
+        assert any(isinstance(move.action, Scroll) for move, _ in moves) == scrolls and what(moves).index("open the search") == (0 if not scrolls else len(moves) - 5) and writer.bold() == {44: words}
+
+
+def test_a_single_word_is_clicked_on_twice_about_half_of_the_time():
+    done = [in_writer({"paragraphs": [2, 2], "words": "gloves"}, request="make gloves bold", seed=seed) for seed in range(30)]
+    assert all(writer.bold() == {2: "gloves"} for writer, _ in done) and 8 < sum(what(moves)[0] == "select the word" for _, moves in done) < 22
+    assert what(in_writer({"paragraphs": [4, 4], "words": "Glass goes into the green bags of room 214."})[1])[0] == "select the sentence"
+    far = (*TEXT[:2], *[f"Line {n} is only here to fill the page." for n in range(40)], LONG)
+    assert not any(isinstance(move.action, Scroll | Click) for seed in range(12) for move, _ in in_writer({"paragraphs": [42, 42], "words": "gloves"}, request="make gloves bold", seed=seed, text=far)[1][:4])
+
+
+@pytest.mark.parametrize("at, keys", [([3, 3], ["home", "shift+end"]), ([2, 2], ["home", "ctrl+shift+down"]), ([1, 3], ["home"] + ["ctrl+shift+down"] * 3)])
+def test_whole_paragraphs_are_selected_with_keys_after_a_click_anywhere_in_the_first_line(at, keys):
+    clicks = set()
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": at}, seed=seed)
+        assert isinstance(moves[0][0].action, Click) and [move.action.keys for move, _ in moves[1 : len(keys) + 1]] == keys and all(right for _, right in moves)
+        assert writer.bold() == {n: TEXT[n] for n in range(at[0], at[1] + 1)}
+        clicks.add(moves[0][0].action.point)
+    assert len(clicks) > 8 and max(y for _, y in clicks) - min(y for _, y in clicks) < 8
+
+
+def test_what_is_done_to_paragraphs_does_not_need_every_letter_of_them():
+    starts, targets = set(), []
+    for seed in range(12):
+        writer = SmallWriter(*TEXT)
+        person = Person(writer, KNOWN, random.Random(seed))
+        hurry(writer, person, person.reach({"paragraphs": [1, 4]}, "CommonAlignRight"))
+        begin, end = writer.ends
+        assert [begin[0], end[0]] == [1, 4]
+        starts.add(begin[1])
+        targets.append(begin[1] <= writer.nearest((person.target[0] + person.target[2]) // 2, person.target[1] + 9)[1])
+    assert len(starts) > 5 and max(starts) < 20 and all(targets)
+
+
+def test_the_cursor_gets_in_front_of_a_paragraph_by_a_key():
+    for seed in range(12):
+        writer = SmallWriter(*TEXT)
+        person = Person(writer, KNOWN, random.Random(seed))
+        hurry(writer, person, person.reach({"paragraphs": [3, 3], "cursor": "start"}, "InsertPagebreak"))
+        assert writer.ends == [[3, 0], [3, 0]] and isinstance(person.last, Press)
+        hurry(writer, person, person.reach({"paragraphs": [2, 2], "cursor": "end"}, "InsertPagebreak"))
+        assert writer.ends[0] == writer.ends[1] == [2, len(LONG)]
+
+
+@pytest.mark.parametrize("n, words, slips", [
+    (2, "bottle of water", {"drag across the words, but not to the right letters"}),
+    (4, "green bags", {"close the search at the wrong place", "go on after the right place"}),
+    (1, "green bags", {"go on after the right place"}),
+    (4, "Glass goes into the green bags of room 214.", {"select a word in the wrong paragraph"}),
+])
+def test_a_wrong_selection_is_seen_and_made_again_before_the_command(n, words, slips):
+    seen = set()
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [n, n], "words": words}, request=f"make {words} bold", seed=seed, planned=["beside"])
+        wrong = [move.what for move, _ in moves if move.slip]
+        assert len(wrong) == 1 and writer.bold() == {n: words} and writer.given == ["Bold"] and ("go back to the place before" in what(moves)) == (wrong == ["go on after the right place"])
+        seen |= {*wrong}
+    assert seen == slips
+
+
+def test_the_wrong_paragraph_is_selected_as_a_whole_before_the_right_one():
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [3, 3]}, seed=seed, planned=["beside"])
+        assert [move.slip for move, _ in moves][:3] == ["beside"] * 3 and not any(move.slip for move, _ in moves[4:]) and writer.bold() == {3: TEXT[3]} and writer.given == ["Bold"]
 
 
 def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
@@ -825,6 +921,7 @@ def test_a_mistake_is_only_planned_where_it_can_happen():
     assert planned(task(value("B2", "7")) | {"functions": []}) == {"beside"}
     assert planned(task(step("RowHeight", {"rows": [2, 5]}))) == {"menu", "dialog", "submenu", "field", "short", "undone", "beside"}
     assert planned(task(step("Italic", {"cells": "B2"}))) == {"ignored", "undone", "beside"} and planned(task(ITALIC, looks=[{"deck": "Styles"}])) == set()
+    assert planned(task(ITALIC, slips=["beside"])) == {"beside"} and planned(task(ITALIC, slips=[])) == set()
 
 
 def test_both_halves_of_a_pair_begin_alike():

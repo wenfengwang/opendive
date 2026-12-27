@@ -123,7 +123,7 @@ def chances(step: Row, app: str, routes: dict[str, list[Route]]) -> set[str]:
 
 
 def plan(rng: random.Random, row: Row, routes: dict[str, dict[str, list[Route]]], ways: dict[str, float] = WAYS) -> tuple[list[str], dict[str, float]]:
-    """What is to go wrong, and how much each way to a command is preferred.
+    """What is to go wrong, and how much each way to a command is preferred. A row with `slips` says itself what goes wrong.
 
     Short tasks whose command is not only in the menus are there for the other ways, so nothing goes wrong in a menu there.
     """
@@ -139,6 +139,8 @@ def plan(rng: random.Random, row: Row, routes: dict[str, dict[str, list[Route]]]
         can = set().union(*(chances(step, app, routes[app]) for app, step in steps))
     if by := row.get("by"):
         can, ways = can - {"menu": {"ignored"}, "tool": IN_MENUS, "side": IN_MENUS}.get(by, IN_MENUS | {"ignored"}), {kind: 1.0 if kind == by else 1e-4 for kind in WAYS}
+    if "slips" in row:
+        return [*row["slips"]], ways
     if row["begins"] not in ("selected", "nothing") or len(steps) > 1:
         can.add("beside")
     else:
