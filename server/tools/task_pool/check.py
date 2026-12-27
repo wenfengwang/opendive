@@ -5,7 +5,8 @@ A value that is asked for is a text, which is compared without capitals and punc
 - {"any": [...]}: one of these
 - {"min": 25, "max": 35}: a number in this range
 - {"has": [["late", "behind"], ["five", "5"]], "not": ["not"], "like": "..."}: a text with a word from every group and none of `not`,
-  at most about twice as long as `like`
+  at most about twice as long as `like`. With "once": true, no four words in a row may come twice
+- {"after": {"has": ...}}: the text at the start, and then one that fits this
 - {"from": "Acme", "to": ["Contoso"]}: the text at the start with every `from` replaced by one of `to`
 - {}: anything
 """
@@ -18,6 +19,13 @@ from closed_loop.tasks_world.core import mentions, tok
 from .facts import Facts, lasting
 
 Goal = dict[str, Any]
+
+
+def doubled(text: str) -> bool:
+    """Whether four words in a row come twice, as when somebody goes on with a half-typed text by typing it from the beginning."""
+    words = tok(text).split()
+    fours = [tuple(words[n : n + 4]) for n in range(len(words) - 3)]
+    return len(set(fours)) < len(fours)
 
 
 def fits(want: Any, got: Any, before: Any = None) -> bool:
@@ -39,7 +47,11 @@ def fits(want: Any, got: Any, before: Any = None) -> bool:
                 and all(any(mentions(got, w) for w in g) for g in groups)
                 and not any(mentions(got, w) for w in want.get("not", []))
                 and len(tok(got).split()) <= longest
+                and not (want.get("once") and doubled(got))
             )
+        case {"after": new}:
+            old, words = tok("\n".join(before)).split(), tok("\n".join(got)).split()
+            return words[: len(old)] == old and fits(new, " ".join(words[len(old) :]))
         case {"from": old, "to": new}:
             text = "\n".join(before)
             return any(fits(text.replace(old, n).split("\n"), got) for n in new)

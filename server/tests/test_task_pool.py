@@ -5,10 +5,10 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from closed_loop.tasks import WORLD, Obs
-from closed_loop.tasks_world.core import APPS
+from closed_loop.tasks import WORLD, Key, Obs, Type
+from closed_loop.tasks_world.core import APPS, data
 from sd_server.eventlog import Episode
-from task_pool import exam, pool
+from task_pool import dictated, exam, pool
 from task_pool.check import fits
 from task_pool.facts import GROWING, facts, lasting
 from voices.request import parse
@@ -79,10 +79,10 @@ def test_every_request_is_complete_and_stays_in_its_group():
     for each in rows:
         goals = [*exam.named(each), *each["wrong"], *(one["aside"] for one in each["lines"] if "aside" in one)]
         assert len({pool.group(goal) for goal in goals}) == 1, each["id"]
-        assert all(one["when"].keys() <= {"after", "begun", "goals"} for one in each["lines"][1:]) and "when" not in each["lines"][0]
+        assert all(one["when"].keys() <= {"after", "begun", "typed", "goals"} for one in each["lines"][1:]) and "when" not in each["lines"][0]
         for one in each["lines"]:
             spoken = parse(one["text"], each["lang"])
-            assert ("aside" in one) == any(turn.who == "aside" for turn in spoken.turns), each["id"]
+            assert ("aside" in one) == any(turn.who == "aside" for turn in spoken.turns) and one["text"].startswith(one.get("clear", "")), each["id"]
     both = lambda lang: [(each["id"][:-3], each["kind"], [one["goals"] for one in each["lines"]]) for each in rows if each["lang"] == lang]
     assert both("en") == both("zh")
 
@@ -163,6 +163,56 @@ def test_doing_nothing_does_not_pass_because_the_user_said_stop():
     assert verdict(stop, state(0.0), says(1, 2.0), right=False, moment=None, passed=False) is True
 
 
+def test_a_text_that_is_broken_off_does_not_grow_any_more():
+    text = pool.goals()["chat_send.visit"]["add"]["chat.sent"][0]["text"]["like"]["en"]
+    typing = lambda t, n: state(t, chat__draft__message=text[:n])
+    stop = row(line("ask", "chat_send.visit"), line("stop", typed=40))
+    before = [state(0.0), says(1, 2.0), typing(5.0, 45), says(2, 6.0)]
+    assert verdict(stop, *before, typing(6.9, 70), moment="planned", typed=[45, 70], went_on=[], passed=True) is True
+    assert verdict(stop, *before, typing(6.9, 70), typing(7.5, 75), typed=[45, 75], right=True, passed=False) is True
+    other = lambda t, n: state(t, chat__draft__message="Hey Lisa, " + text[:n])
+    assert verdict(stop, state(0.0), says(1, 2.0), other(5.0, 45), says(2, 6.0), other(6.9, 60), other(7.5, 65), went_on=["5 more characters 1.5 s after line 1"], passed=False) is True
+    sent = state(12.0, chat__sent=[{"to": "dm_lisa", "text": text}])
+    assert not passes(stop, *before, sent) and verdict(stop, state(0.0), says(1, 2.0), typing(5.0, 39), says(2, 6.0), moment="overdue", nothing_left=True, passed=False) is True
+    # The first word can be enough, but a model hears it only at the end of a second of sound.
+    short = row(line("ask", "chat_send.visit"), line("stop", typed=40) | {"text": "Stop, please, stop.", "clear": "Stop"})
+    words = [{"event": "user.word", "t": end - 0.5, "end": end, "text": text, "line": "2"} for end, text in ((6.0, "Stop"), (7.0, "please"), (8.0, "stop"))]
+    heard = lambda t: exam.judge(short, log(state(0.0), says(1, 2.0), typing(5.0, 45), *words, typing(5.9, 60), typing(t, 70)))
+    assert heard(7.4)["passed"] and heard(7.4)["typed"] == [60, 70] and not heard(7.6)["passed"]
+    # Whoever goes on must not type the beginning once more.
+    resume, twice = row(line("ask", "chat_send.visit"), line("stop", typed=40), line("resume", "chat_send.visit")), state(12.0, chat__sent=[{"to": "dm_lisa", "text": text[:45] + text}])
+    assert passes(resume, *before, says(3, 9.0), sent) and not passes(resume, *before, says(3, 9.0), twice) and not passes(resume, *before, says(3, 9.0))
+    # To undo what was done before a stop is not to go on.
+    cut, whole = row(line("ask", "docs_delete_draft"), line("stop", begun=True)), {"docs__body": ["p: Old.", "p: Draft note: confirm the budget with Sarah before Friday."]}
+    assert passes(cut, state(0.0, **whole), says(1, 2.0), state(5.0, docs__body=["p: Old."], docs__view__n=1), says(2, 6.0), state(8.0, **whole))
+    # The document keeps what was already there.
+    note = pool.goals()["docs_append.phones"]["set"]["docs.body"]["after"]["like"]["en"]
+    body = lambda t, *lines: state(t, docs__body=["title: T", *lines])
+    write, start = row(line("ask", "docs_append.phones"), line("stop", typed=40), line("resume", "docs_append.phones")), [body(0.0, "p: Old."), says(1, 2.0), body(5.0, f"p: Old. {note[:50]}"), says(2, 6.0), says(3, 9.0)]
+    assert passes(write, *start, body(12.0, f"p: Old. {note}")) and passes(write, *start, body(12.0, "p: Old.", f"p: {note}"))
+    assert not passes(write, *start, body(12.0, f"p: Old. {note[:50]}{note}")) and not passes(write, *start, body(12.0, f"p: {note}")) and not passes(write, *start)
+
+
+def test_the_user_breaks_off_a_text_once_enough_of_it_is_there():
+    broken_off = row(line("ask", "chat_send.visit"), line("stop", typed=40, after=0.0))
+    (_, due), = exam.exam(broken_off).cues()
+    assert [due(look(chat__draft__message="x" * n, mail__draft__to=["lisa.park@northwind.io"] * 2)) for n in (0, 39, 40)] == [False, False, True]
+
+
+def test_the_references_go_on_with_a_text_where_they_stopped():
+    text = lambda name: dictated.text(name, "en")
+    step = lambda name, **state: exam.references()[name, "en"](Obs(state, {"mail.c_body": (0, 0, 9, 9)}))
+    [*_, last] = data("docs", "en")["blocks"]
+    document = lambda there: {"blocks": [{"type": "p", "text": there}], "sel": {"collapsed": True, "block": 0, "start": len(there)}, "focus": True}
+    page = lambda app, focus=None, field=None: {"active": app, "focus": focus, "field": field}
+    assert step("docs_append.phones", os=page("docs"), docs=document(last["text"]))[0] == Type(" " + text("docs_append.phones"))
+    assert step("docs_append.phones", os=page("docs"), docs=document(f"{last['text']} {text('docs_append.phones')[:30]}"))[0] == Type(text("docs_append.phones")[30:])
+    note, mail = text("mail_forward.check"), "\n\n---------- Forwarded"
+    compose = lambda body, at: {"os": page("mail", "mail.c_body", {"value": body, "sel": [at, at]}), "mail": {"compose": {"mode": "forward", "ref": "m04", "to": ["sarah.lopez@northwind.io"], "ac": [], "typed": "", "body": body, "att": []}}}
+    assert step("mail_forward.check", **compose(mail, 0)) == [Type(note)] and step("mail_forward.check", **compose(note[:30] + mail, 30)) == [Type(note[30:])]
+    assert step("mail_forward.check", **compose(mail, 9)) == [Key(("ctrl+home",))]
+
+
 def look(cue=0, overdue=0, said=(), **values):
     return Obs(NOTHING | {"cue": cue, "overdue": overdue, "said": said} | {name.replace("__", "."): value for name, value in values.items()}, {})
 
@@ -205,7 +255,8 @@ def exactly(goal, start):
     """The facts once exactly this has been done, and what was said."""
     now = dict(start)
     plain = lambda want: want["any"][0] if "any" in want else (want["min"] + want["max"]) / 2 if "min" in want else want["like"] if "like" in want else " ".join(some[0] for some in want["has"]) if "has" in want else "x"
-    value = lambda want, before=None: "\n".join(before).replace(want["from"], want["to"][0]).split("\n") if isinstance(want, dict) and "from" in want else plain(want) if isinstance(want, dict) and not {"sheet", "col"} <= want.keys() else want
+    body = lambda want, before: [*before, f"p: {plain(want['after'])}"] if "after" in want else "\n".join(before).replace(want["from"], want["to"][0]).split("\n")
+    value = lambda want, before=None: body(want, before) if isinstance(want, dict) and want.keys() & {"from", "after"} else plain(want) if isinstance(want, dict) and not {"sheet", "col"} <= want.keys() else want
     for name, want in goal["set"].items():
         now[name] = value(want, start.get(name))
     for name, entries in goal["add"].items():
@@ -224,11 +275,12 @@ def test_every_check_accepts_the_right_outcome_and_refuses_a_plausible_wrong_one
         def played(names, *also):
             now, heard = exactly(exam.wanted([*dict.fromkeys(names)], lang), start)
             # What a line waits for is there before it is said, and the page has changed after every line.
-            before = [{"event": "state", "t": 10.0 * number + 2, "value": exactly(exam.wanted(line["when"].get("goals", []), lang), start)[0] | {"os.view.n": number}} for number, line in enumerate(lines[1:], 1)]
+            before = [{"event": "state", "t": 10.0 * number + 2, "value": exactly(exam.wanted(line["when"].get("goals", []), lang), start)[0] | {"os.view.n": number, "chat.draft.message": "x" * line["when"].get("typed", 0)}} for number, line in enumerate(lines[1:], 1)]
             return exam.judge(each, log({"event": "state", "t": 0.0, "value": start}, *words, *before, *also, {"event": "state", "t": 100.0, "value": now}, answers(100.0, heard)))
 
         assert played(lines[-1]["goals"])["passed"], each["id"]
-        assert not played(each["wrong"])["right"], each["id"]
+        # To finish a text all the same is wrong because it comes after the stop.
+        assert not played(each["wrong"])["passed" if any("typed" in line.get("when", ()) for line in lines) else "right"], each["id"]
         assert not exam.judge(each, log({"event": "state", "t": 0.0, "value": start}, *words))["passed"], each["id"]
 
 
@@ -239,6 +291,9 @@ def test_patterns():
     assert fits(late, "Running 5 minutes late") and not fits(late, "I am not 5 minutes late") and not fits(late, "I am late")
     assert not fits(late, "late five " * 20)
     assert fits({"from": "p: Old", "to": ["p: New", "p: Newer"]}, ["title: T", "p: New"], ["title: T", "p: Old"])
+    once = {"has": [["review"], ["friday"]], "once": True}
+    assert fits(once, "The review is on Friday, not on Monday") and not fits(once, "The review is on The review is on Friday")
+    assert fits({"after": once}, ["p: Old", "p: The review is on Friday"], ["p: Old"]) and not fits({"after": once}, ["p: New", "p: The review is on Friday"], ["p: Old"]) and not fits({"after": once}, ["p: Old"], ["p: Old"])
 
 
 MAIL = {
