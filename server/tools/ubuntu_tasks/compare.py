@@ -172,16 +172,14 @@ def differences(before: Facts, now: Facts) -> dict[str, tuple[Any, Any]]:
     return {k: (before.get(k), now.get(k)) for k in sorted({*before, *now}) if not same(k, before.get(k), now.get(k)) and not (LINE.match(k) and (k not in before or k not in now)) and not passing(k)}
 
 
-def left_behind(before: Facts, now: Facts) -> list[str]:
-    """The cells that look different now although a part of their words still looks as before."""
-    out = []
-    for name in differences(before, now):
-        if (cell := CELL.match(name)) and cell[3] in OF_PARTS and name in now:
-            n = 1 + OF_PARTS.index(cell[3])
-            looks = [tone(part[n]) if cell[3].endswith("Color") else part[n] for part in now.get(f"{cell[1]}.{cell[2]}.portions", ()) if part[0].strip()]
-            if any(not same(name, look, now[name]) for look in looks):
-                out.append(f"{cell[1]}.{cell[2]}")
-    return out
+def left_behind(before: Facts, now: Facts, cells: list[str]) -> list[str]:
+    """Which of these cells have words that did not get the new look of the others. LibreOffice notes a look of their own for words in some cells, for example for each part of a text with both Chinese and other letters, and these keep it when the cells get another one."""
+    among, looks = {*cells}, dict[str, list[Any]]()
+    for name, (_, look) in differences(before, now).items():
+        if (cell := CELL.match(name)) and cell[3] in OF_PARTS and f"{cell[1]}.{cell[2]}" in among:
+            looks.setdefault(cell[3], []).append(look)
+    shown = lambda part, name: tone(part[1 + OF_PARTS.index(name)]) if name.endswith("Color") else part[1 + OF_PARTS.index(name)]
+    return [cell for cell in cells if any(part[0].strip() and not any(same(name, shown(part, name), look) for look in new) for part in now.get(f"{cell}.portions", ()) for name, new in looks.items())]
 
 
 def reached(now: dict[str, tuple[Any, Any]], goal: dict[str, tuple[Any, Any]]) -> bool:

@@ -2,7 +2,6 @@ import ast
 import contextlib
 import csv
 import importlib
-import io
 import json
 import pickle
 import random
@@ -11,7 +10,6 @@ import shutil
 import sys
 import tempfile
 import time
-import zipfile
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -254,41 +252,35 @@ def test_letters_in_a_cell_may_look_like_before_or_like_in_the_end():
 
 def test_words_of_which_a_part_keeps_its_old_look_are_found():
     part = lambda words, weight, color=-1: [words, *({"CharWeight": weight, "CharColor": color}.get(name, 0) for name in compare.OF_PARTS)]
-    cell = lambda weight, *parts, color=-1: {"sheets": ["A.1"], "sheet A.1.B2": "REM 阶段", "sheet A.1.B2.CharWeight": weight, "sheet A.1.B2.CharColor": color, "sheet A.1.B2.portions": [*parts]}
-    before = cell(100.0, part("REM", 100.0), part("阶段", 100.0))
-    found = lambda now: compare.left_behind(compare.settled(before), compare.settled(now))
-    assert found(cell(150.0, part("REM", 150.0), part("阶段", 100.0))) == ["sheet A.1.B2"] and found(before) == []
-    assert found(cell(150.0, part("REM", 150.0), part(" ", 100.0), part("阶段", 150.0))) == []
-    assert found(cell(100.0, part("REM", 100.0, 0xE01010), part("阶段", 100.0, 0xFF0000), color=0xFF0000)) == []
-    assert found(cell(100.0, part("REM", 100.0), part("阶段", 100.0, 0xFF0000), color=0xFF0000)) == ["sheet A.1.B2"]
+    one = lambda cell, weight, color, *parts: {f"sheet A.1.{cell}": "REM 阶段", f"sheet A.1.{cell}.CharWeight": weight, f"sheet A.1.{cell}.CharColor": color} | ({f"sheet A.1.{cell}.portions": [*parts]} if parts else {})
+    before = {"sheets": ["A.1"]} | one("B2", 100.0, -1) | one("B3", 100.0, -1, part("REM", 100.0), part("阶段", 100.0)) | one("C3", 100.0, -1, part("REM", 100.0), part("阶段", 100.0))
+    found = lambda *cells, among=("sheet A.1.B2", "sheet A.1.B3"): compare.left_behind(compare.settled(before), compare.settled(before | {k: v for cell in cells for k, v in cell.items()}), [*among])
+    bold, red = one("B2", 150.0, -1), one("B2", 100.0, 0xFF0000)
+    assert found() == [] and found(bold) == ["sheet A.1.B3"] and found(bold, among=("sheet A.1.B2",)) == []
+    assert found(bold, one("B3", 150.0, -1, part("REM", 150.0), part("阶段", 100.0))) == ["sheet A.1.B3"]
+    assert found(bold, one("B3", 150.0, -1, part("REM", 150.0), part(" ", 100.0), part("阶段", 150.0))) == []
+    assert found(red, one("B3", 100.0, 0xFF0000, part("REM", 100.0, 0xE01010), part("阶段", 100.0, 0xFF0000))) == []
+    assert found(red, one("B3", 100.0, 0xFF0000, part("REM", 100.0), part("阶段", 100.0, 0xFF0000))) == ["sheet A.1.B3"]
     assert ast.literal_eval(re.search(r"^OF_PARTS = (\(.*?\))$", (TOOLS / "ubuntu_tasks/office.py").read_text(encoding="utf-8"), re.MULTILINE)[1]) == compare.OF_PARTS
 
 
 def test_nobody_is_asked_for_a_look_that_reaches_only_a_part_of_the_words(person, monkeypatch):
     p = picker(person)
-    path = next(path for path, file in p.known["files"].items() if file["kind"] == "xlsx")
-    facts = lambda cell, *parts: {"sheet A.B2": "REM 阶段", "sheet A.B2.CharWeight": cell, "sheet A.B2.portions": [[words, weight, *[0] * 8] for words, weight in zip(("REM ", "阶段"), parts)]}
-    p.before[path], change = facts(100.0, 100.0, 100.0), {"function": "Bold", "place": {}, "value": None, "alters": 0.1}
+    path, tab = next((path, file["tabs"][0]) for path, file in p.known["files"].items() if file["kind"] == "xlsx")
+    first, second = (f"sheet {tab['name']}.A{tab['top'] + n}" for n in (1, 2))
+    facts = lambda whole, *parts: {first: "Total", f"{first}.CharWeight": whole, second: "REM 阶段", f"{second}.CharWeight": parts[0], f"{second}.portions": [[words, weight, *[0] * 8] for words, weight in zip(("REM ", "阶段"), parts)]}
+    p.before[path] = facts(100.0, 100.0, 100.0)
+    change = lambda *rows: {"function": "Bold", "place": {"at": [{"sheet": tab["name"], "cells": f"A{tab['top'] + rows[0]}:A{tab['top'] + rows[-1]}"}]}, "value": None, "alters": 0.1}
     monkeypatch.setattr(p, "ways", lambda *_: [[], ["another way"]])
     monkeypatch.setattr(p, "wrong", lambda *_: 3)
-    then = lambda first, second: monkeypatch.setattr(p, "office", SimpleNamespace(after=lambda path, steps: second if steps else first))
+    then = lambda one, other: monkeypatch.setattr(p, "office", SimpleNamespace(after=lambda path, steps: other if steps else one))
     then(facts(150.0, 150.0, 150.0), facts(150.0, 150.0, 150.0))
-    assert p.judged("scalc", path, [change]) == ({"file": path, "ways": [[], ["another way"]]}, 3)
-    then(facts(150.0, 150.0, 150.0), facts(150.0, 150.0, 100.0))
-    with pytest.raises(make.Bad, match="old look"):
-        p.judged("scalc", path, [change])
-
-
-def test_a_text_that_was_only_cut_because_of_its_fonts_is_in_one_piece_again():
-    piece = lambda font, words, look="": f'<r><rPr>{look}<sz val="10"/><rFont val="{font}"/><family val="2"/></rPr><t xml:space="preserve">{words}</t></r>'
-    texts = lambda second: f'<sst count="3"><si><t xml:space="preserve">Total</t></si><si>{second}</si><si>{piece("Carlito", "not ", "<b val=\"true\"/>") + piece("Carlito", "paid")}</si></sst>'
-    cut = texts(piece("Carlito", "R&amp;D ") + piece("Noto Sans CJK SC", "占比\n") + piece("Carlito", "&lt;5%"))
-    with zipfile.ZipFile(book := io.BytesIO(), "w") as z:
-        z.writestr("xl/sharedStrings.xml", cut)
-        z.writestr("xl/worksheets/sheet1.xml", cut)
-    with zipfile.ZipFile(io.BytesIO(desk.in_one(book.getvalue()))) as z:
-        assert z.namelist() == ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml"] and z.read("xl/worksheets/sheet1.xml").decode() == cut
-        assert z.read("xl/sharedStrings.xml").decode() == texts('<t xml:space="preserve">R&amp;D 占比\n&lt;5%</t>')
+    assert p.judged("scalc", path, [change(1, 2)]) == ({"file": path, "ways": [[], ["another way"]]}, 3)
+    for left in (facts(150.0, 150.0, 100.0), facts(150.0, 100.0, 100.0)):
+        then(facts(150.0, 150.0, 150.0), left)
+        assert p.judged("scalc", path, [change(1)])[1] == 3
+        with pytest.raises(make.Bad, match="old look"):
+            p.judged("scalc", path, [change(1, 2)])
 
 
 def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
@@ -2563,20 +2555,17 @@ def test_a_day_in_a_table_is_shown_as_a_day(real):
 
 
 @container
-def test_a_new_look_for_a_cell_reaches_all_of_its_words(real, tmp_path):
+def test_words_with_a_look_of_their_own_do_not_get_the_new_one_of_their_cell(real, tmp_path):
+    """LibreOffice cuts a text with both Chinese and other letters into pieces with a font each when it writes a workbook."""
     folder, office = real
-    office.ask(make={"sheets": [{"name": "A", "cells": {"A1": "REM阶段占比 <5%", "A2": "阶段"}}]}, to="/files/mixed.xlsx")
-    looks = ("Bold", "Italic", "UnderlineSingle", "Strikeout")
-    steps = [[{"at": {"sheet": "A", "cells": "A1"}, "command": name, "args": {}}] for name in looks] + [[{"at": {"sheet": "A", "cells": "A1"}, "command": "Color", "args": {"Color": 0xFF0000}}]]
-    behind = []
-    for n, book in enumerate((Path(office.folder.name, "mixed.xlsx").read_bytes(), office.get("mixed.xlsx"))):
-        path = tmp_path / f"{n}.xlsx"
-        path.write_bytes(book)
-        before = office.after(path, [])
-        assert before["sheet A.A1"] == "REM阶段占比 <5%" and before["sheet A.A2"] == "阶段"
-        behind.append([compare.left_behind(before, office.after(path, some)) for some in steps])
-    print(behind)
-    assert behind[1] == [[]] * len(steps) and ["sheet A.A1"] in behind[0]
+    office.ask(make={"sheets": [{"name": "A", "cells": {"A1": "阶段", "A2": "REM阶段占比 <5%", "A3": "REM"}}]}, to="/files/mixed.xlsx")
+    path = tmp_path / "mixed.xlsx"
+    path.write_bytes(office.get("mixed.xlsx"))
+    before = office.after(path, [])
+    assert [words for words, *_ in before["sheet A.A2.portions"]] == ["REM", "阶段占比 ", "<5%"]
+    for name, args in (("Bold", {}), ("Italic", {}), ("UnderlineSingle", {}), ("Strikeout", {}), ("Color", {"Color": 0xFF0000})):
+        now = office.after(path, [{"at": {"sheet": "A", "cells": "A1:A3"}, "command": name, "args": args}])
+        assert compare.left_behind(before, now, [f"sheet A.A{n}" for n in (1, 2, 3)]) == ["sheet A.A2"], name
 
 
 @container

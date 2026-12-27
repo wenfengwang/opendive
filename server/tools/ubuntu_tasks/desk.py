@@ -11,14 +11,12 @@
 import base64
 import io
 import json
-import re
 import secrets
 import subprocess
 import tarfile
 import tempfile
 import threading
 import time
-import zipfile
 from functools import cached_property, lru_cache, reduce
 from itertools import product
 from operator import or_
@@ -86,19 +84,6 @@ def copy_home(desktop: Desktop, home: Path) -> None:
         raise RuntimeError(f"the files could not be copied: {err.decode(errors='replace')[-500:]}")
 
 
-def in_one(book: bytes) -> bytes:
-    """The same workbook with texts in one piece. LibreOffice cuts a text with both Chinese and other letters into pieces with a font each, and these keep their look when the cell gets a new one. Pieces that differ in more than the font stay."""
-    def whole(text: re.Match[str]) -> str:
-        looks = {re.sub(r"<(?:rFont|family|charset|scheme) [^>]*/>", "", look) for look in re.findall(r"<rPr>(.*?)</rPr>", text[0])}
-        return text[0] if len(looks) > 1 else f'<si><t xml:space="preserve">{"".join(re.findall(r"<t(?: [^>]*)?>(.*?)</t>", text[0], re.DOTALL))}</t></si>'
-
-    with zipfile.ZipFile(io.BytesIO(book)) as old, zipfile.ZipFile(out := io.BytesIO(), "w", zipfile.ZIP_DEFLATED) as new:
-        for part in old.infolist():
-            data = old.read(part)
-            new.writestr(part, re.sub(r"<si><r>.*?</si>", whole, data.decode(), flags=re.DOTALL).encode() if part.filename == "xl/sharedStrings.xml" else data)
-    return out.getvalue()
-
-
 class Office:
     """LibreOffice without a screen, in a container of its own, which is started when something is asked for the first time. office.py says what it can be asked."""
 
@@ -143,9 +128,7 @@ class Office:
         return f"/files/{name}"
 
     def get(self, name: str) -> bytes:
-        """A file that LibreOffice has written, for somebody to work with."""
-        written = (Path(self.folder.name) / name).read_bytes()
-        return in_one(written) if name.endswith(".xlsx") else written
+        return (Path(self.folder.name) / name).read_bytes()
 
     def after(self, path: Path, steps: list[Row]) -> Row:
         """What counts in a file after these steps."""
