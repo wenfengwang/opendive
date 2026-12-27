@@ -27,6 +27,7 @@ import random
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from itertools import chain
 from typing import Any, Literal
 from urllib.parse import parse_qs
@@ -58,6 +59,8 @@ AMID_SECONDS, BETWEEN_SECONDS, PAUSE_SECONDS, PHASE = (0.0, 1.5), (3.0, 8.0), (0
 # What the pages can do by themselves at a time that their address sets, and where it shows if not everywhere.
 ARRIVALS = {"popat": "shop", "docpop": "docs", "updnote": None, "chatin": None, "newmail": None}
 MISS_PIXELS = (6, 10, 14)
+# Where the pointer may stay for scrolling: not in this share of what is scrolled at each side of it. So many places are tried.
+MARGIN, PLACES = 0.1, 20
 # How many units after a result that has changed nothing the next action goes out, and how often. It is the same if a step has gone
 # wrong and changed only this share of the screen.
 WAITS, LITTLE = {1: 2, 2: 6, 3: 2}, 0.05
@@ -99,6 +102,15 @@ def unseen(obs: Obs) -> list[str]:
 
 def middle(box: tasks.Box) -> Point:
     return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+
+def resting(name: str, obs: Obs, rng: random.Random) -> Point:
+    """Anywhere on what is to be scrolled, but not at its edge, nor where a message or a menu of the desktop lies over it."""
+    left, top, right, bottom = obs.rects[name]
+    across, down = (right - left) * MARGIN, (bottom - top) * MARGIN
+    places = [(rng.uniform(left + across, right - across), rng.uniform(top + down, bottom - down)) for _ in range(PLACES)]
+    over = [box for other, box in obs.rects.items() if other.split(".")[0] != name.split(".")[0]]
+    return next((place for place in places if not any(tasks.contains(box, place) for box in over)), middle(obs.rects[name]))
 
 
 def aim(way: tasks.Action, obs: Obs) -> tasks.Action | str:
@@ -434,7 +446,7 @@ class Program:
             name, click = aim(wanted, obs), isinstance(wanted, tasks.Click)
             if name in unseen(obs):
                 name, click = around(name, obs), False
-            at = middle(obs.rects[name])
+            at = resting(name, obs, self.rng) if not click and self.scrolls(name, task, obs) else middle(obs.rects[name])
             note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]} | ({"mark": {"undo": False}} if is_final(name, obs) else {})
             fitting = [slip for slip in self.slips if click or slip == "alike" and name == GRID] if re.fullmatch(self.at, name) else []
             slips = fitting if fitting and not self.failed and self.rng.random() < SLIP_NOW else []
@@ -461,6 +473,11 @@ class Program:
 
     def steps(self, task: tasks.Task, obs: Obs) -> list[tasks.Action]:
         return task.next_actions(obs)
+
+    def scrolls(self, name: str, task: tasks.Task, obs: Obs) -> bool:
+        """Whether a scroll comes next once the pointer is there. A task may name only the move, and other moves make buttons show."""
+        there = replace(obs, state=obs.state | {"os": obs.state["os"] | {"pointer": name}})
+        return any(isinstance(way, tasks.Scroll) for way in self.steps(task, there))
 
     def pointed(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """Before the first scroll comes a move to what is to be scrolled, even if the pointer happens to be there."""
