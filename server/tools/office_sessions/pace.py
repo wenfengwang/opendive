@@ -25,7 +25,7 @@ from .person import SIZE, Move, Moves, Person, Stuck
 # How long an action of a trained model left after the end of its unit (desktop_sessions/program.py).
 DELAY = (0.18, 0.44)
 QUIET_SECONDS = 0.15
-CARET_PIXELS, CARET_WIDTH = 80, 6
+CARET_PIXELS, CARET_WIDTH, CARET_HEIGHT, DARK = 80, 6, 8, 100
 SMALL = 8000
 # What still moves after so many units blinks for ever.
 LONGEST = 6
@@ -65,6 +65,13 @@ def empty(picture: np.ndarray, point: Point) -> bool:
     return bool((part == part[0, 0]).all())
 
 
+def lit(picture: np.ndarray, box: Sequence[float]) -> bool:
+    """Whether an empty line shows the cursor, which blinks."""
+    left, top, right, bottom = (max(0, round(edge)) for edge in box)
+    dark = (picture[top:bottom, max(0, left - CARET_WIDTH) : right + CARET_WIDTH] < DARK).all(axis=2)
+    return bool((dark.sum(axis=0) >= CARET_HEIGHT).any())
+
+
 def same(before: Row, after: Row) -> bool:
     """Whether LibreOffice is as it was: the cursor, what is selected, the menus and the dialogs."""
     return all(before[k] == after[k] for k in ("title", "chosen", "undo")) and all(len(before[k]) == len(after[k]) for k in ("menus", "windows"))
@@ -99,7 +106,7 @@ class Pace:
         self.moves: Moves | None = None
         self.move: Move | None = None
         self.left: list[Action] = []
-        self.late, self.waits, self.moving, self.waited, self.quiet, self.held = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0
+        self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0
         self.moves_at = self.blinks_at = np.False_
         self.heard, self.called, self.clear = 0, 0, math.inf
         self.speaking, self.off, self.through, self.leaves = False, False, False, math.inf
@@ -131,7 +138,7 @@ class Pace:
             send(Hover(self.at) if self.notes.get(self.unit, {}).get("slip") == "ignored" else action)
             self.at = action.point if isinstance(action, Click | Hover) else action.end if isinstance(action, Drag) else self.at
             self.over, self.open, self.shown = isinstance(action, Status), not isinstance(action, Status), self.screen
-            self.moving, self.waited, self.held, self.ended = 0, 0, 0, self.unit
+            self.moving, self.waited, self.held, self.unlit, self.ended = 0, 0, 0, 0, self.unit
             self.waits, self.late = self.rng.choices([*WAITS], [*WAITS.values()])[0], self.lateness(LATE_LATER)
             if isinstance(action, Hover) or isinstance(action, Press) and action.keys in SILENT:
                 self.waits = 0
@@ -214,6 +221,10 @@ class Pace:
             typed = isinstance(self.move.action, TypeText) and changed.any()
             if self.waits and not (changed.mean() > LITTLE or right and (typed or np.count_nonzero(changed) > CARET_PIXELS)):
                 self.waits -= 1
+                return None
+            if self.move.caret and self.unlit < LONGEST and (box := self.move.caret()) and not lit(self.screen, box):
+                self.unlit, self.late = self.unlit + 1, 0
+                self.notes[self.unit] = {"late": True, "learn": False}
                 return None
             if not right and not self.move.slip and self.move.what not in self.missed:
                 self.missed.append(self.move.what)
