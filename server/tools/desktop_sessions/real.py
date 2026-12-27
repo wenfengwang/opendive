@@ -91,7 +91,8 @@ class Move:
     """`screen` is what was there before the action. The second action of a step has none. `unseen` is whether its effect may not show,
     `menu` is the menu that it opens, and `wrong` is whether that is only a look, because the function isn't there.
     `dead` says why the action brings nothing, if that is what it is there for, and `helps` what does in the end (dead.py).
-    `step` is the step of the other model that it belongs to, and `part` how many lines the user has said after the request before it comes."""
+    `step` is the step of the other model that it belongs to, and `part` how many lines the user has said after the request before it comes.
+    `final` is whether it can't be taken back, so that it has to wait for a second of silence."""
 
     action: Action
     screen: np.ndarray | None
@@ -103,6 +104,7 @@ class Move:
     helps: str = ""
     step: int = 0
     part: int = 0
+    final: bool = False
 
 
 def moves(folder: Path, request: str, app: str) -> list[Move]:
@@ -116,7 +118,7 @@ def moves(folder: Path, request: str, app: str) -> list[Move]:
                 with Image.open(at) as picture:
                     screen = np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
-            out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app), step=row["step"]))
+            out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app), step=row["step"], final=row.get("final", False)))
     return [move for move in out if move.action != SAVE or SAVING.search(request)]
 
 
@@ -452,12 +454,12 @@ class Again(Program):
                 return self.give_up() if self.missed == PATIENCE else Reply()
             self.missed = 0
             del self.todo[:left_out]
-            if self.todo[0].action == FINISH and not self.quiet():
+            if (self.todo[0].final or self.todo[0].action == FINISH) and not self.quiet():
                 self.notes[self.unit] = {"held": True}
                 return Reply()
             move = self.todo.pop(0)
             self.done.append(Step(move, self.screen, self.blinking, time.time()))
-            self.notes[self.unit] = {"about": move.about}
+            self.notes[self.unit] = {"about": move.about} | ({"mark": {"undo": False}} if move.final else {})
             self.left = [Reply(action=piece) for piece in self.pieces(move.action)]
         self.done[-1].units.append(self.unit)
         return self.left.pop(0)
