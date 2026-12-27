@@ -320,10 +320,13 @@ def test_it_goes_on_until_the_right_one_of_several_places_is_selected(n, first, 
 
 
 def test_it_only_writes_what_has_been_said_or_can_be_seen():
-    text = (*TEXT[:4], *[f"Line {n} is only here to fill the page." for n in range(40)], TEXT[4])
-    for words, request, scrolls in (("for leaves only", "make for leaves only bold", False), ("room 214", "make room two hundred fourteen bold", True), ("for leaves only", "make the last part of the sentence bold", True)):
-        writer, moves = in_writer({"paragraphs": [44, 44], "words": words}, request=request, text=text)
-        assert any(isinstance(move.action, Scroll) for move, _ in moves) == scrolls and what(moves).index("open the search") == (0 if not scrolls else len(moves) - 5) and writer.bold() == {44: words}
+    text = (*TEXT[:4], *[f"Line {n} is only here to fill the page." for n in range(40)], TEXT[4], "请姜伟协助确认，提升整体响应速度。")
+    for n, words, request, scrolls in (
+        (44, "for leaves only", "make for leaves only bold", False), (44, "room 214", "make room two hundred fourteen bold", True), (44, "for leaves only", "make the last part of the sentence bold", True),
+        (45, "提升整体响应速度", "把提升整体响应速度加粗", False), (45, "请姜伟协助确认", "把请姜伟协助确认加粗", True),
+    ):
+        writer, moves = in_writer({"paragraphs": [n, n], "words": words}, request=request, text=text)
+        assert any(isinstance(move.action, Scroll) for move, _ in moves) == scrolls and what(moves).index("open the search") == (0 if not scrolls else len(moves) - 5) and writer.bold() == {n: words}
 
 
 def test_a_single_word_is_clicked_on_twice_about_half_of_the_time():

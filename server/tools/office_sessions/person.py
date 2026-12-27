@@ -16,6 +16,7 @@ from typing import Any
 
 from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
+from task_maker.contents import SURNAMES
 from task_maker.spoken import says
 
 from .commands import SIDE, SIDE_NAMES, Route, plain, routes
@@ -51,6 +52,8 @@ BY_PARAGRAPH = re.compile("CommonAlign|(Left|Center|Right|Justify)Para$|SpacePar
 IN_A_LINE = 150
 # How often a single word that can be seen is clicked on twice, and not searched for.
 CLICKED = 0.6
+# Nobody can hear how a Chinese name is written, nor whether it is he, she or it. Most first names have one of these.
+UNHEARD = re.compile(f"[他她它]|[{SURNAMES}][\u4e00-\u9fff]?[远伟浩敏建国强芳杰志秀静梅明峰英丽兰然琳佳婷刚桂涛舟淑军宇华默雪飞博雅轩云安珍悦欧春宁鹏霞晓思川勇豪亮超磊欣娟震小凯诚洁娜言婉仪念文凡东清岚斌阳泽]")
 WHOLE_TEXT = ("page", "replace", "columns", "header", "footer", "page number")
 # Commands of which only the last one counts, so that the right one alone puts a wrong one right, and commands that have to be undone.
 EITHER = (
@@ -809,7 +812,7 @@ class Person:
 
     def heard(self, words: str) -> bool:
         """Whether the request tells how some words are written: it has them, and no numbers, names or marks are among them."""
-        return words in self.request and bool(re.fullmatch("[a-z]+( [a-z]+)*|[\u4e00-\u9fff]+", words))
+        return words in self.request and bool(re.fullmatch("[a-z]+( [a-z]+)*|[\u4e00-\u9fff]+", words)) and not UNHEARD.search(words)
 
     def can_be_seen(self, n: int, *letters: int) -> bool:
         place = self.eyes.place(block=n, letters=[*letters])
