@@ -26,7 +26,7 @@ from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
-from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, few_words, found, hundredths, phrases, standing, without_number
+from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, UNIT, WRITER, chinese, cut, does, few_words, found, hundredths, phrases, standing, without_number
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 NAMES = json.loads((Path(__file__).parent / "names.json").read_text(encoding="utf-8"))
@@ -450,8 +450,9 @@ class Picker:
                 with zipfile.ZipFile(folder / "home" / path) as z:
                     file["inside"] = z.namelist()
             for t in file.get("tabs", ()) if "source" in file else ():
-                # Such a file only says whether there is anything below the table.
-                t["below"] = []
+                # Most of these files only say whether there is anything below the table.
+                if not isinstance(t.get("below"), list):
+                    t["below"] = []
                 while len(t["rows"]) > 3 and any(TOTAL.fullmatch(str(v)) for v in t["rows"][-1][:2]):
                     t["below"].insert(0, t["rows"].pop())
         self.marked: dict[str, Row] = {}
@@ -793,9 +794,10 @@ class Picker:
         if kind in NEW_COLUMN:
             t, cells = next(t for t in file["tabs"] if t["name"] == sheet), place["at"][0]["cells"]
             col, end, tab = re.match("[A-Z]+", cells)[0], t["top"] + len(t["rows"]), f"the new column “{value['heading']}” in the tab “{sheet}”"
-            if name in AMOUNTS and rng.random() < 0.5 and (some := [f for n in OVER if (f := FUNCTIONS.get(("scalc", f"formula {n}")))]):
+            totals = t["below"][0][0] if t.get("below") else ""
+            if name in AMOUNTS and (totals or not t.get("below")) and rng.random() < 0.5 and (some := [f for n in OVER if (f := FUNCTIONS.get(("scalc", f"formula {n}")))]):
                 f, cell = rng.choice(some), f"{col}{end + 1}"
-                where = f"the empty cell in the row “{t['below'][0][0]}” at the end of the table, under {tab}" if t.get("below") else f"the empty cell right under {tab}"
+                where = f"the empty cell in the row “{totals}” at the end of the table, under {tab}" if totals else f"the empty cell right under {tab}"
                 total = {"formula": f"={f.id.removeprefix('formula ')}({cells})", "words": f"{OVER[f.id.removeprefix('formula ')]} of this new column", "typed": []}
                 # With a total under it, the row for the totals no longer is one of those that may have the formula of the column.
                 place["at"] = place["at"][:1]
@@ -1426,7 +1428,7 @@ def shows(path: str, file: Row, places: list[Row]) -> str:
     if file["kind"] == "pptx":
         return f"The presentation “{path}”:\n" + "\n".join(f"{n} title: {s['title']}\n{n} text: {' / '.join(s.get('points') or [s.get('subtitle', '')])}" for n, s in enumerate(file["slides"], 1)) + looks
     for brief in range(len(LEFT)):
-        extent = lambda t: f"headings in row {t['top']}, entries in rows {t['top'] + 1} to {t['top'] + len(t['rows'])}{', and the row for the totals below them' if t.get('below') else ''}"
+        extent = lambda t: f"headings in row {t['top']}, entries in rows {t['top'] + 1} to {t['top'] + len(t['rows'])}{(', and the row for the totals below them' if t['below'][0][0] else ', and something else after an empty row') if t.get('below') else ''}"
         out = "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”, {extent(t)}:\n{table(t, places, brief)}" for t in file["tabs"]) if file["kind"] == "xlsx" else "\n".join([f"The document “{path}”:", *paragraphs(file, places, brief)])
         # Models cut words into pieces of a few letters, but take digits and Chinese characters one by one.
         if sum(0.3 if c.isalpha() and c < "\u2e80" or c == " " else 1 for c in out) < TOKENS_READ:
@@ -2162,11 +2164,20 @@ def out_of_order(task: Row, known: Row, said: str) -> str:
     return ""
 
 
+def about_files(task: Row, known: Row) -> dict[str, Row]:
+    """The files that a task is about."""
+    return {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+
+
+def columns(task: Row, known: Row) -> list[str]:
+    """The names of the columns of all tables in these files."""
+    return [str(n).strip() for f in about_files(task, known).values() for n in (*(x for t in f.get("tabs", ()) for x in t.get("headings", ())), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+
+
 def headings(task: Row, known: Row) -> list[str]:
-    """The names of the files that a task is about, of their tabs and of the columns of their tables, and what tells the places."""
-    files = {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+    """The names of these files, of their tabs and of the columns of their tables, and what tells the places."""
     said = [n for c in task["changes"] for n in re.findall("“(.+?)”", c["place"].get("says", ""))]
-    return said + [str(n).strip() for p, f in files.items() for n in (Path(p).stem, *(x for t in f.get("tabs", ()) for x in (t["name"], *t.get("headings", ()))), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+    return said + [n.strip() for p, f in about_files(task, known).items() for n in (Path(p).stem, *(t["name"] for t in f.get("tabs", ())))] + columns(task, known)
 
 
 def shortened(names: list[str]) -> dict[str, str]:
@@ -2176,12 +2187,16 @@ def shortened(names: list[str]) -> dict[str, str]:
 
 
 def cut_short(task: Row, known: Row, said: str) -> str:
-    """What is wrong with how a heading is said that is written in short, or nothing."""
+    """What is wrong with how a heading is said that is written in short or with its unit, or nothing."""
     for words in task.get("goal", {}).get("typed", ()):
         said = re.sub(re.escape(str(words)), " ", said, flags=re.IGNORECASE)
-    cut = shortened(names := headings(task, known)) if known.get("lang") == "en" else {}
+    names = headings(task, known)
+    cut = shortened(names) if known.get("lang") == "en" else {}
     if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
         return f"“{short}” is only written like that, and people say “{cut[short]}”"
+    for name, unit in ((n, u) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u[1]):
+        if re.search(rf"{re.escape(name[: unit.start()])}\W*{re.escape(unit[1]).replace('/', r'\W*(每|per)?\W*')}(?![a-z数])", said, re.IGNORECASE):
+            return f"nobody reads out the unit behind “{name[: unit.start()]}”"
     months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
         return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
@@ -2299,6 +2314,8 @@ def made_clear(task: Row, known: Row) -> list[str]:
         rules.append(SAY["table_said"])
     if known["lang"] == "en" and (cut := shortened(headings(task, known))):
         rules.append(SAY["in_full"].format(words=", ".join(f"“{full}” for “{short}”" for short, full in cut.items())))
+    if any(UNIT.search(name) for name in columns(task, known)):
+        rules.append(SAY["no_units"])
     for n, place in ((n, c["place"]) for n, c in enumerate(changes) if c["function"].startswith("formula")):
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if n == 0 and task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
     rules += [SAY["read_out"].format(words=c["value"]["said"]) + SAY["kept"][c["value"]["kind"]] for c in changes if c["function"] == "type as it is"]
@@ -2444,7 +2461,7 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
                 touched = {path for c in task["changes"] if (path := about(task, c)[1])}
                 picker.used.update(touched)
                 # Files from elsewhere bring along where they are from.
-                files_from = {path: {k: f[k] for k in ("title_of_source", "source", "version", "license")} for path in sorted(touched) if "source" in (f := picker.known["files"][path])}
+                files_from = {path: {k: f[k] for k in ("title_of_source", "source", "version", "license")} | {k: v for k, v in f.get("record", {}).items() if k == "authors"} for path in sorted(touched) if "source" in (f := picker.known["files"][path])}
                 out.append({"id": f"{picker.folder.name}-{seed}-{n:03d}", "contents": picker.folder.name, "lang": picker.known["lang"], "use": picker.use, "same_request": None, "sources": SOURCES | ({"contents": "see files", "files": files_from} if files_from else {})} | task)
                 if {about(task, c)[0] for c in task["changes"]} & {*APPS.values()}:
                     out[-1]["words"] = {"formula": "name", "result": "outcome"}.get(task.get("asked", "")) or ("outcome" if rng.random() < OUTCOME else "name")
