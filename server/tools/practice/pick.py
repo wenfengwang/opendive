@@ -8,7 +8,7 @@ from itertools import pairwise
 
 from realtime_cost.ask import spell
 from realtime_cost.score import OFTEN, same
-from sd_server.native.format import Click
+from sd_server.native.format import Click, Status
 from sd_server.native.session_file import Session
 
 from .turns import mixed, right
@@ -25,7 +25,7 @@ def insists(session: Session) -> bool:
 
 
 def pick(sessions: Iterable[Session], most: int, without: Collection[str], seed: int) -> list[Session]:
-    """At most this many right tries of each task that the model did sometimes and sometimes not. What the model wrote in a wrong form is not learned."""
+    """At most this many right tries of each task that the model did sometimes and sometimes not. What the model wrote in a wrong form is not learned, and neither is that it was finished when the user hadn't said everything yet."""
     tasks = defaultdict(list)
     for session in sessions:
         if session.info["task"] not in without:
@@ -35,4 +35,9 @@ def pick(sessions: Iterable[Session], most: int, without: Collection[str], seed:
         good = [right(session.info["done"], session.info["end"]) for session in tasks[task]]
         fit = [session for session, is_right in zip(tasks[task], good) if is_right and not insists(session)] if mixed(good) else []
         picked += random.Random(f"{seed}/{task}").sample(fit, min(most, len(fit)))
-    return [replace(session, units=tuple(replace(unit, learn="problem" not in unit.info) for unit in session.units)) for session in picked]
+
+    def learned(session: Session) -> Session:
+        *units, end = session.units
+        return replace(session, units=(*(replace(unit, learn="problem" not in unit.info and unit.reply.action != Status("finish")) for unit in units), replace(end, learn="problem" not in end.info)))
+
+    return [*map(learned, picked)]

@@ -7,7 +7,6 @@ from dataclasses import replace
 from statistics import mean
 from typing import Any
 
-from sd_server.native.format import Status
 from sd_server.native.session_file import Session
 
 LATEST = 8
@@ -51,8 +50,8 @@ def by_task(sessions: Sequence[Session]) -> dict[str, list[bool]]:
 def weigh(sessions: Sequence[Session]) -> list[Session]:
     """What was drawn in a try counts by as much as the try was better than all tries of the task on average, and against it if it was worse.
 
-    Where the model says that it is finished, it also counts by how much the try was better than all others that ended like this.
-    Without that, nothing would be against it in a task that it always gets wrong.
+    Where the try ends because the model says that it is finished, that also counts by how much the try was better than all others that ended like this.
+    Without that, nothing would be against it in a task that it always gets wrong. If the model says so before the user has said everything, it ends nothing.
     A try that only ended with its last action teaches nothing. It is the longest of all and says the same again and again.
     """
     tasks = by_task(sessions)
@@ -61,8 +60,9 @@ def weigh(sessions: Sequence[Session]) -> list[Session]:
     def weighed(session: Session) -> Session:
         good = right(session.info["done"], session.info["end"])
         usual = 0.0 if session.info["end"] == "action limit" else good - mean(tasks[session.info["task"]])
-        last = usual + good - mean(ended) if ended else usual
-        return replace(session, units=tuple(replace(unit, learn=last if unit.reply.action == Status("finish") else usual) for unit in session.units))
+        last = usual + good - mean(ended) if session.info["end"] == "finish" else usual
+        *units, end = session.units
+        return replace(session, units=(*(replace(unit, learn=usual) for unit in units), replace(end, learn=last)))
 
     return [*map(weighed, sessions)]
 

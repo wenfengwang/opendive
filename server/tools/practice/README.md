@@ -41,7 +41,7 @@ To see whether it has helped, let the model before and the model after do tasks 
 
 1. **It chooses 16 tasks.** Up to 12 of them are tasks that the model did sometimes and sometimes not in its last eight tries, those with the fewest turns first. Only such tasks show what makes the difference. The others are drawn from all that are left, so that the log also shows if something else gets worse.
 2. **The model does each of them eight times,** in real time. It draws at random what it does, when, and the first two digits of each number of a point (`t1d2`). A try is right if the task is done, nothing else has changed, and the model has said that it is finished.
-3. **Every try gets a weight:** one if it was right and zero if not, minus the average of all tries of its task. If the model always gets a task wrong, that is zero, and nothing would tell it to stop saying that it is finished. So where it says so, the weight also has how much better the try was than all others that ended like this. A try that goes on until its last action teaches nothing. It is the longest of all and says the same again and again.
+3. **Every try gets a weight:** one if it was right and zero if not, minus the average of all tries of its task. If the model always gets a task wrong, that is zero, and nothing would tell it to stop saying that it is finished. So where it ends the try by saying so, the weight also has how much better the try was than all others that ended like this. A try that goes on until its last action teaches nothing. It is the longest of all and says the same again and again.
 4. **The model learns once from all of them,** as in any training with [weights](../../../docs/training.md#weights). Every try counts the same, however long it is, or a few long ones would decide nearly everything. Only what was drawn is learned.
 
 The practice ends by itself with a step in which
@@ -65,7 +65,7 @@ The next training can learn from good tries, too, next to its other sessions. Th
 python -m practice pick SESSIONS/alone.jsonl right
 ```
 
-It takes only right tries, at most two of a task, and only of tasks that the model did sometimes and sometimes not. It leaves out a try with three clicks on the same spot in a row, and with `--without` all tries of the tasks that a file names. Seconds in which the model wrote something in a wrong form are not learned.
+It takes only right tries, at most two of a task, and only of tasks that the model did sometimes and sometimes not. It leaves out a try with three clicks on the same spot in a row, and with `--without` all tries of the tasks that a file names. Seconds in which the model wrote something in a wrong form, or said that it was finished before the user had said everything, are not learned.
 
 In [our trial](https://github.com/wenfengwang/opendive/issues/53#issuecomment-8112952431), a short training with such tries and older sessions did 72.0% of 796 new tasks. The same training with only older sessions did 68.2%. The difference is 3.8 points, with a 95% interval from 1.0 to 6.6. The model before both did 70.0%, so a training of its own didn't pay. On new tasks, we couldn't tell learning each try three times from learning it once.
 

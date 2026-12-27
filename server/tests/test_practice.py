@@ -63,6 +63,12 @@ def test_a_try_counts_by_how_much_better_it_was_than_the_others_of_its_task():
     assert found[5] == [0, -0.5] and found[6] == [0, 0]
 
 
+def test_only_the_words_that_end_a_try_count_as_its_end():
+    early, good, bad = tried("a", "finish", True, FINISH, CLICK), tried("a", "finish", True, CLICK), tried("a", "finish", False, CLICK)
+    assert weights(weigh([early, good, bad, bad])[0]) == [0.5, 0.5, 0.5, 1]
+    assert weights(*pick([early, bad], 2, (), 1)) == [1, 0, 1, 1]
+
+
 def test_what_a_step_was_like():
     some = [tried("a", "finish", True, CLICK, CLICK), tried("a", "silent", True), tried("b", "finish", False, CLICK, lost=["a word"]), tried("b", "action limit", False, CLICK)]
     found = numbers(some, {"a": [True, False], "b": [True]})
