@@ -19,6 +19,7 @@ from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
 from task_maker.contents import SURNAMES
 from task_maker.spoken import says
+from ubuntu_tasks.colors import PALETTE
 
 from .commands import SIDE, SIDE_NAMES, Route, plain, routes
 from .eyes import Box, Eyes, Row, middle
@@ -40,6 +41,8 @@ MOST_FOUND = 5
 MOST_IN_VIEW = 20
 HALF = (0.4, 0.6)
 TICK_PIXELS = {"swriter": 49, "simpress": 65}
+NAMES = {value: name for name, value in PALETTE.items()}
+# What somebody takes by mistake is never just another shade.
 COLORS = {0xFFFF00: "Yellow", 0xFF8000: "Orange", 0xFF0000: "Red", 0x00A933: "Green", 0x2A6099: "Blue", 0x800080: "Purple", 0xFFBF00: "Gold", 0x81D41A: "Lime", 0x158466: "Teal"}
 LETTERS = {"Bold", "Italic", "UnderlineSingle", "UnderlineDouble", "UnderlineNone", "Underline", "Strikeout", "SuperScript", "SubScript", "FontHeight", "CharFontName", "Color", "comment",
            "ChangeCaseToUpper", "ChangeCaseToLower", "ChangeCaseToTitleCase", "ChangeCaseToSentenceCase"}
@@ -1504,7 +1507,7 @@ class Person:
     def color(self, command: str, value: int) -> Moves:
         """Picks a color, or none: at the arrow beside a button, or in the window that sets everything about cells or letters."""
         letters = command in ("Color", "FontColor")
-        name = COLORS.get(value) or ("Automatic" if letters else "No Fill")
+        name = NAMES.get(value) or ("Automatic" if letters else "No Fill")
         before = self.now["undo"]
         if self.listed_color(name)(self.now):
             yield from self.from_list(None, name, "", lambda s: s["undo"] != before)
@@ -1529,7 +1532,7 @@ class Person:
         if not tab(self.now).get("selected"):
             yield from self.click(tab(self.now)["box"], f"open the part {page}", lambda s: tab(s) and tab(s).get("selected"))
         window = dialogs(self.now)[-1]
-        if page == "Background" and name in COLORS.values():
+        if page == "Background" and name in PALETTE:
             yield from self.pick(name)
             return
         if page == "Background":
@@ -1908,7 +1911,7 @@ class Person:
         elif name in PICKED:
             yield from self.color(name, next(iter(args.values())))
         elif name == "fill":
-            yield from self.fill(COLORS[args["color"]])
+            yield from self.fill(NAMES[args["color"]])
         elif name in ("RowHeight", "ColumnWidth"):
             window = yield from self.dialog(name)
             yield from self.fill_in(window, {"Height" if name == "RowHeight" else "Width": self.length(args[name])})
@@ -2019,7 +2022,7 @@ class Person:
         elif name == "background":
             window = yield from self.dialog("SlideSetup")
             yield from self.click(item(window, "Background", roles=("page tab",))["box"], "open the part Background", lambda s: item(dialogs(s)[-1], "Color", roles=("toggle button", "push button")))
-            yield from self.pick(COLORS[args["color"]])
+            yield from self.pick(NAMES[args["color"]])
         elif name == "replace":
             window = yield from self.dialog("SearchDialog")
             only = item(window, "Current selection only")
