@@ -77,6 +77,9 @@ class Person:
     def heard(self, until: float) -> None:
         return None
 
+    def last(self) -> tuple[int, float]:
+        return 0, 0.0
+
 
 def spoken(levels: Sequence[float]) -> list[tuple[float, float]]:
     """From when to when somebody spoke, in seconds. `levels` are those of a microphone whose gain has been set to the person's voice."""
