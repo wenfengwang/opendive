@@ -4,8 +4,8 @@ A row holds {"id", "contents", "lang", "start": {query}, "changes": [{"op", "arg
 `contents` is the name of a folder from contents.py, which also has facts.json, the facts of the untouched applications.
 
 What the user says while the request is being carried out is in "lines": [{"kind", "text", "when": {"acts", "done"}, "changes", "goal", "stays"?}].
-The line comes once so many actions have changed something on the page. `changes` and `goal` are everything the user still wants then,
-counted from the start. `done` has the numbers of the changes that held when the line came, if the reference did the task. They count in
+The line comes once so many actions have changed something on the page since the line before it, or since the request. `changes` and
+`goal` are everything the user still wants then, counted from the start. `done` has the numbers of the changes that held when the line came, if the reference did the task. They count in
 the `changes` that stood until then: those of the line before, and for the first line those of the request. What is no longer wanted has
 to be put back, unless `stays` says that what was in `done` may remain, and then it may remain after all later lines too. In an exam
 "clear" is the beginning of the text, up to the word from which it is known that the old wish changes.
@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 from closed_loop.apps import WebApp
 from closed_loop.tasks import Action, Click, Key, MoveTo, Obs, Release, Scroll, Task, norm
 from closed_loop.tasks_world import calendar as cal
+from closed_loop.tasks_world.chat import to_conv
 from closed_loop.tasks_world.core import active, guarded, ready, to_app
 from closed_loop.tasks_world.mail import opened
 from task_pool.check import added, changed, fits, left, pair, same
@@ -97,7 +98,7 @@ def after(goal: Goal, start: Facts) -> Facts:
     """The facts once exactly this has been done."""
     now = dict(start)
     for name, want in goal.get("set", {}).items():
-        now[name] = (want["min"] + want["max"]) / 2 if isinstance(want, dict) else want
+        now[name] = want["any"][0] if isinstance(want, dict) and "any" in want else (want["min"] + want["max"]) / 2 if isinstance(want, dict) else want
     for name, entries in goal.get("add", {}).items():
         now[name] = [*now.get(name, []), *entries]
     return {k: v for k, v in now.items() if v is not None}
@@ -117,11 +118,14 @@ def accepted(row: Row, w: World, start: Facts) -> list[str]:
         op = OPERATIONS[c["op"]]
         choices = op.choices(w)
         for args in rng.sample(choices, min(6, len(choices))):
+            if args == c["args"]:
+                continue
             other = [*row["changes"][:i], {"op": c["op"], "args": args}, *row["changes"][i + 1 :]]
             if (instead := merged(w, other)) and instead != goal and not wrong(goal, start, after(instead, start), spare):
                 out.append(f"the check accepts {args} instead of {c['args']}")
             also = op.goal(w, **args)
-            if also.get("set", {}).keys() <= spare.get("set", {}).keys():
+            # The check does not mind how much has been read.
+            if also.get("set", {}).keys() <= spare.get("set", {}).keys() or all(k.endswith(".unread") for k in [*also.get("set", {}), *also.get("add", {})]):
                 continue
             if missing(also, start, after(goal, start)) and not wrong(goal, start, after(also, after(goal, start)), spare):
                 out.append(f"the check does not see {args} on top")
@@ -142,7 +146,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
     """
     old, new = [row, *row["lines"]][number - 1 : number + 1]
     kept, here = new["goal"].get("set", {}), {known(c["op"]).app for c in new["changes"]}
-    passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and v["max"] - v["min"] > 1
+    passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and "max" in v and v["max"] - v["min"] > 1
     gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
     entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
     typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
@@ -171,7 +175,7 @@ def read_first(o: Obs, source: Row, app: str) -> list[Action] | None:
         return to_app(app) if active(o) == "mail" and mail.done(o) else mail.step(o)
     if active(o) != "chat":
         return to_app("chat")
-    return to_app(app) if o.state["chat"]["active"] == source["conv"] else [Click((f"chat.conv_{source['conv']}",))]
+    return to_app(app) if o.state["chat"]["active"] == source["conv"] else to_conv(o, source["conv"])
 
 
 def in_the_way(o: Obs) -> list[Action] | None:
@@ -291,4 +295,10 @@ def build(row: Row, worlds: Path, every: bool = False) -> Task:
         now = facts(o.state)
         return not held(o) and not wrong(row["goal"], start, now, spare) and not (row.get("said") and (unfinished(o) or left_open(start, now)))
 
-    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, guarded(lambda o: step(w, row, start, o)[: None if every else 1]))
+    following, cross = guarded(lambda o: step(w, row, start, o)[: None if every else 1]), random.Random(row["id"]).random() < 0.5
+
+    def next_actions(o: Obs) -> list[Action]:
+        """An offer in the way has two buttons that close it, and one half of the tasks uses the one with the cross."""
+        return [Click(a.names[::-1]) if cross and isinstance(a, Click) and "shop.nl_close" in a.names else a for a in following(o)]
+
+    return Task(row["id"], "+".join(c["op"] for c in row["changes"]), row["lang"], "made", row.get("request", ""), app, done, next_actions)

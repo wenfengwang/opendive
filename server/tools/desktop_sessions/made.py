@@ -129,13 +129,13 @@ def due(number: int, obs: Obs) -> bool:
 
 
 def from_elsewhere(row: Row, worlds: Path, rng: random.Random) -> Row:
-    """The same task from another first screen."""
-    old, w = row["start"], world(worlds / row["contents"])[0]
-    asked = {change["args"]["conversation"] for change in row["changes"] if change["op"] == "chat_open"}
-    while True:
-        new = Picker.start(SimpleNamespace(w=w, rng=rng), row["changes"], rng.random() < NEAR)[0] | {"apps": old["apps"]}
-        if new["app"] in old["apps"].split(",") and new | {"cookie": ""} != old | {"cookie": ""} and new.get("chatopen", FIRST_CONVERSATION) not in asked:
+    """The same task from another first screen, or from its own one if every other screen would show that something is done."""
+    old, picker = row["start"], SimpleNamespace(w=world(worlds / row["contents"])[0], rng=rng)
+    for _ in range(300):
+        new = Picker.start(picker, row["changes"], rng.random() < NEAR)[0] | {"apps": old["apps"]}
+        if new["app"] in old["apps"].split(",") and new | {"cookie": ""} != old | {"cookie": ""} and not any(Picker.there(picker, change, new) for change in row["changes"]):
             return row | {"start": new}
+    return row
 
 
 def other_routes(row: Row, worlds: Path) -> list[Row]:

@@ -33,7 +33,7 @@ from test_task_maker import world  # noqa: F401
 from desktop_sessions import final, made, program, record, replay
 from desktop_sessions.__main__ import listed
 from desktop_sessions.convert import convert, further, needless
-from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, makes_sense, pick
+from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, elsewhere, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
 from desktop_sessions.program import Program, beside, coming, lookalike, spoken
@@ -894,12 +894,14 @@ def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, 
     assert {name: info[name] for name in says} == says
 
 
-def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
+def test_a_task_starts_on_another_screen_the_second_time(world, monkeypatch):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
         assert {name for name in row if row[name] != again[name]} == {"start"}
         assert {name for name in row["start"] | again["start"] if row["start"].get(name) != again["start"].get(name)} - {"cookie", "apps"}
-        assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"].get("conversation") for change in row["changes"]]
+        assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"]["conversation"] for change in row["changes"] if change["op"] == "chat_open"]
+    monkeypatch.setattr("task_maker.make.Picker.there", lambda *_: True)
+    assert made.from_elsewhere(row, world.folder.parent, random.Random(1)) == row
 
 
 def starts(world, app, op, first, seed=1, **args):  # noqa: F811
@@ -959,11 +961,13 @@ def test_a_request_has_to_mean_the_same_on_every_screen(world, request_, event, 
 
 
 def test_a_list_of_starts_changes_nothing_but_the_screen_and_the_way(world, tmp_path):  # noqa: F811
-    old = {f"t{n}": row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(60))}
+    old = {f"t{n}": row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(80))}
     rows = pick([*old.values()], world.folder.parent, {"scroll": 20, "page": 60}, 2, random.Random(1))
     # These contents are in one language only, and half of each number is meant for the other one.
     assert Counter(row["first"] for row in rows) == {"scroll": 10, "page": 30} and max(Counter(row["id"] for row in rows).values()) == 2
-    assert min(Counter(row["from"] for row in rows if row["first"] == "page").values()) >= 2
+    there = Counter(each["from"] for row in old.values() for each in elsewhere(row, world, random.Random(1)) if each["first"] == "page")
+    taken = Counter(row["from"] for row in rows if row["first"] == "page")
+    assert all(taken[screen] >= min(2, count // 3) for screen, count in there.items())
     for row in rows:
         same = old[row["id"]]
         assert {name for name in same if row[name] != same[name]} <= {"start", "changes"} and row["start"]["apps"] == same["start"]["apps"]

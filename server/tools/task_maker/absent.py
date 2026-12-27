@@ -592,9 +592,9 @@ def wanted(w: World, left: World, thing: Thing, name: str, start: Row, writer: M
     w = asks.whole_heads(w)
     # Of several mails by one person the request has to say which one, and what nothing else is like needs only a short name.
     if thing.sort in ("mail", "event"):
-        w.briefly = lambda alone: False
+        w.briefly = lambda alone, i="": False
     elif thing.sort not in ("color", "size", "column", "row"):
-        w.briefly = lambda alone: alone
+        w.briefly = lambda alone, i="": alone
     route = rng.choice(OPERATIONS[change["op"]].routes(w, **change["args"]))
     goal = merged(w, [change])
     row = {"id": f"{name}.{len(tries)}", "contents": w.name, "lang": w.lang, "apps": sorted({start["app"], OPERATIONS[change["op"]].app}), "start": start, "kinds": sorted(kinds(goal)), "changes": [change | {"route": route}], "goal": goal}

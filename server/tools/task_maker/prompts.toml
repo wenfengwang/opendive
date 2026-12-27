@@ -113,6 +113,25 @@ the sum), `rows` (exactly 8, each with a `label` of one to three words and 3 `nu
 `second`: a list. `name` of the sheet (one word), `heads` (exactly 5 column heads), `rows` (exactly 9 rows of 5 cells). The first column holds names or titles, one column holds numbers without units, one \
 column holds a word that several rows share."""
 
+near = """{me}, {about}. Fill each gap with one word, so that the line names something of its own that fits there, and not the same thing as with the old word. Write only the words for the gaps, one per line and in this order.
+
+`events`: appointments in the calendar
+{events}
+`rows`: rows of the table {table}
+{rows}
+`entries`: entries of the list {list}
+{entries}
+`channel`: a chat channel that somebody could take for {old} ({about_old})
+{channel}
+`topic`: what that channel is about, up to 8 words."""
+but = " (not {word})"
+coming = """{me}, {about}. Today is {today}. Write as {first} would write it in the calendar.
+
+`one` and `other`: two appointments where {first} has to be somewhere at a set time, 2 to 5 words each. They are called nearly the same: only one word is different, so that they are easily mixed up. `place`, or "" where none is needed.
+`days`: 5 things of {first}'s own that take a whole day, such as a trip, a move or a deadline, 2 to 5 words each.
+No day, no time and no digit in any of them, and nothing that is in the calendar already: {there}.
+`share`: the table {table} gets one more column with a share for every row, such as how much of it is done. The head of that column, one or two words."""
+twin = "{first} has had a mail from them called “{subject}”, which says: {body} The new one is called nearly the same, with one other word in the subject, but it is about something else"
 person = ["asks for a file or a document", "passes on a decision", "says thanks for something concrete", "is not happy about something", "asks a question that needs a short answer", "shares a small piece of news", "reminds of something that is due", "sends a draft and wants comments", "calls something off", "asks for help with something practical", "comes back to an earlier talk", "gives an estimate with a number"]
 machine = ["a receipt with an order number and an amount", "a booking that is confirmed, with a reference", "an issue of the newsletter with three topics", "a notice about the account", "a bill with the amount and the date it is due", "an offer that ends soon", "a parcel or a repair and where it is now", "a summary of the week"]
 from = "{n}. From {who}, sent {when}. {what}."
@@ -233,6 +252,25 @@ sheet = """编一份{me}在工作或家里用的表格，{about}。不要写部�
 每行有 `label`（2 到 6 个字）和 3 个 `numbers`，`sum` 是最下面合计行的行名。
 `second`：一张清单。`name` 是工作表的名字（2 到 4 个字），`heads` 正好 5 个列名，`rows` 正好 9 行、每行 5 格。第一列是名字或名称，有一列是不带单位的数字，有一列是几行会重复的词。"""
 
+near = """{me}，{about}。给每个空填一个词，填好以后是合情合理的另一样东西，和原来那个词说的不是同一样。只写填进空里的字，每行一个，顺序不变。
+
+`events`：日历里的日程
+{events}
+`rows`：表格“{table}”里的行
+{rows}
+`entries`：清单“{list}”里的条目
+{entries}
+`channel`：一个容易和“{old}”（{about_old}）弄混的聊天频道
+{channel}
+`topic`：这个频道是讲什么的，不超过 15 个字。"""
+but = "（不是“{word}”）"
+coming = """{me}，{about}。今天是{today}。按{first}自己在日历里会写的样子写。
+
+`one` 和 `other`：两个约定，{first}都要在定好的时间到场，各 3 到 8 个字。它们的叫法几乎一样，只差一个词，容易弄混。`place` 写地点，不需要就写 ""。
+`days`：{first}自己的 5 件占一整天的事，例如出游、搬家、截止日，各 3 到 8 个字。
+都不写日期、周几、时间和数字，也不要和日历里已有的一样：{there}。
+`share`：表格“{table}”再加一列，给每一行写一个比例，例如完成了多少。写这一列的列名，2 到 4 个字。"""
+twin = "{first}已经收到过对方一封“{subject}”，里面说：{body}。新的这封主题几乎一样，只换掉一个词，但讲的是另一件事"
 person = ["要一份文件或资料", "转告一个决定", "为一件具体的事道谢", "对某件事不满意", "问一个简短就能回答的问题", "说一个小消息", "提醒一件快到期的事", "发来一份草稿，想听意见", "取消一件事", "请人帮一个实际的忙", "接着上次谈的事说", "给出一个带数字的估计"]
 machine = ["一张收据，有订单号和金额", "一个已确认的预订，有编号", "一期订阅刊物，讲三个话题", "一条账户通知", "一张账单，有金额和到期日", "一个快结束的优惠", "一个包裹或一次维修现在到哪一步了", "一份本周小结"]
 from = "{n}. {who}发来，发送时间{when}。{what}。"
