@@ -287,6 +287,7 @@ def test_the_computer_hears_of_a_thing_only_what_the_person_has_said(lang, words
 
 @pytest.mark.parametrize("lang, said, off", [
     ("en", "No, that's all. Thanks.", True), ("en", "Just leave it alone", True), ("en", "Fine. I will close the window.", False), ("en", "Correct, no action needed", False),
+    ("en", "No, that is not it either", False), ("en", "Neither one is right", False), ("en", "No, never mind", True),
     ("zh", "那就算了", True), ("zh", "不用了", True), ("zh", "对，不用别的", False),
 ])
 def test_whoever_wants_none_of_them_says_no(lang, said, off):
@@ -337,7 +338,7 @@ class Script:
 
     def ask(self, system, user, schema, **_):
         fields = schema["properties"]
-        name = next(name for name in ("functions", "points", "joined", "request", "said", "answer", "changes", "content", "fits", "verdicts", "verdict", "sounds") if name in fields)
+        name = next(name for name in ("functions", "points", "joined", "request", "said", "answer", "changes", "content", "fits", "verdicts", "verdict", "sounds", "next") if name in fields)
         given = self.answers[name]
         given = given(user, fields) if callable(given) else given
         return given if isinstance(given, dict) else {name: given}

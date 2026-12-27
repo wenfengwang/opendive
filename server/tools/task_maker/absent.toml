@@ -19,6 +19,15 @@ For each one, in the same order:
 near = "But this is there, and it is much like it: {fits}"
 no_near = "There is nothing much like it either."
 
+read_answer = """The person said: "{request}"
+The friend looked for it and said: "{question}"
+The person answered: "{answer}"
+
+What should the friend do now?
+- stop = nothing more. The person has let it go, for example with "never mind", "forget it", "leave it", 不用了, 算了, 不办了 or 放着吧
+- go on = look further, or ask what is meant. The person has only said that this is the wrong one, and still waits for the right one
+- do it = do it with the one that is there"""
+
 read_function = """These are all the pages and settings that a computer has:
 {settings}
 
@@ -99,10 +108,11 @@ half = "this leaves out some of the places where the friend has looked: {where}"
 every_other = "it is not so that all the others are there: say only that there are others"
 thorough = "this claims more than the friend has done, who has not searched but only looked there: say only that it isn't in there"
 telegram = "this is a telegram: every sentence needs its verb and its small words, and the question is a whole one"
-says_no = "this has to say no: none of the things that are there is meant"
+says_no = "this has to say that there is nothing more to do: none of the things that are there is meant, and the friend can leave it"
 just_one = "only one thing is there instead: ask whether to take it, and not which one"
 just_which = "several things are there instead: ask which one"
 taken = "nobody takes a mail or an event: ask whether this one is meant"
+deletes = "this one is to be deleted: say so, or say only which one it is, and nothing about taking, using, needing or wanting it"
 typing = "this only says what to type or to look for: say what is to be different"
 other_function = "from this nobody can tell that it is to be like this: {after}"
 no_function = "there is a setting for this"
@@ -195,10 +205,11 @@ half = "找过的地方没有说全：{where}"
 every_other = "并不是别的都有：只说还有别的"
 thorough = "说过头了：没有搜，只是在那里看过，说那里没有就行"
 telegram = "太省字了：说“没有”“没找到”，不说“没某某”；“稍后购买”要说全；最后问一整句，比如“用这个行吗”"
-says_no = "要说不用了：现有的都不是要的"
+says_no = "要说不用办了：现有的都不是要的，也不用再找"
 just_one = "现有的只有一样：问要不要用它，不问哪一个"
 just_which = "现有的不止一样：问要哪一个"
 taken = "邮件和日程没人会说“拿”：问是不是要这一个"
+deletes = "这是要删掉的：说出“删”，不说“用”“拿”“要这个”"
 typing = "这只是说要输入什么、找什么：说出要变成什么样"
 other_function = "听不出要的是这样：{after}"
 no_function = "有这样的设置"

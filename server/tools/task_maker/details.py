@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -346,9 +346,23 @@ def alone(w: World) -> list[str]:
     return [i for i, m in w.mails.items() if m["folder"] in ("inbox", "archive") and i not in known and m["from"]["name"] not in late and count[m["from"]["name"]] == 1]
 
 
+def arrival(w: World, beside: Sequence[str], rng: random.Random, below: int = 0) -> str:
+    """When a mail has come that stands at a random place in a list of these mails, with at least so many of them above it."""
+    times = [w.now, *sorted((datetime.fromisoformat(w.mails[i]["time"]) for i in beside), reverse=True)]
+    times.append(times[-1] - timedelta(days=6))
+    below = min(below, len(beside))
+    free = [(newer, older) for newer, older in zip(times[below:], times[below + 1 :], strict=False) if newer - older > timedelta(minutes=2)]
+    newer, older = rng.choice(free)
+    some = [older + timedelta(minutes=rng.randint(1, (newer - older) // timedelta(minutes=1) - 1)) for _ in range(20)]
+    return next((x for x in some if 6 <= x.hour < 23), some[0]).isoformat(timespec="minutes")
+
+
+def in_folder(w: World, folder: str) -> list[str]:
+    return [i for i, m in w.mails.items() if m["folder"] == folder]
+
+
 def mails(w: World, rng: random.Random) -> Iterator[Found]:
-    """The second mail stands at the very end of the inbox, or in the archive."""
-    oldest = min((m["time"] for m in w.mails.values() if m["folder"] == "inbox"), default="")
+    """The second mail stands somewhere in the inbox, half of the time further down than the list shows at first, or in the archive. It is above the first one as well as below it, so that its place says nothing."""
     for i in alone(w):
         m = w.mails[i]
         everything = " . ".join([m["subject"], m["body"], *(a["name"] for a in m["attachments"])])
@@ -359,10 +373,11 @@ def mails(w: World, rng: random.Random) -> Iterator[Found]:
             for way in mail_ways(w, i, rng):
                 new, change = f"{i}b", way(i)
                 far = change["op"] == "mail_move" and m["folder"] == "inbox" or change["op"] != "mail_move" and rng.random() < 0.5
-                folder, when = ("inbox", oldest) if far else ("archive", m["time"])
-                day_before = (date.fromisoformat(when[:10]) - timedelta(days=rng.randint(1, 6))).isoformat() + when[10:]
+                folder = "inbox" if far else "archive"
+                # A search shows the two next to each other, whatever else there is in the archive.
+                came = arrival(w, w.inbox, rng, rng.choice((0, 12))) if far else arrival(w, [i] if m["folder"] == "inbox" else in_folder(w, "archive"), rng)
 
-                def edit(parts: dict[str, Any], i: str = i, new: str = new, d: Detail = d, folder: str = folder, when: str = day_before) -> None:
+                def edit(parts: dict[str, Any], i: str = i, new: str = new, d: Detail = d, folder: str = folder, when: str = came) -> None:
                     one = next(x for x in parts["mail"]["messages"] if x["id"] == i)
                     files = [a | {"name": d.put(a["name"].replace("_", " ")).replace(" ", "_") if "_" in a["name"] else d.put(a["name"])} for a in one["attachments"]]
                     parts["mail"]["messages"].append(one | {"id": new, "folder": folder, "time": when, "read": True, "starred": False, "subject": d.put(one["subject"]), "body": d.put(one["body"]), "attachments": files})
@@ -467,9 +482,10 @@ def products(w: World, rng: random.Random) -> Iterator[Found]:
         ways = lambda x: ((spoken.number(x, w.lang), "两" if x == 2 else spoken.number(x, w.lang)) if w.lang == "zh" else (spoken.number(x, w.lang),),)
         d = Detail("size", ways(n), ways(k), replaced(rf"(?<![\d.]){n}(?![\d.]*\d)", lambda m, k=k: str(k)))
 
-        def edit(parts: dict[str, Any], i: str = i, d: Detail = d, by: float = (k / n) ** 0.5) -> None:
-            one = next(x for x in parts["shop"]["products"] if x["id"] == i)
-            parts["shop"]["products"].append(one | {"id": f"{i}b", "title": d.put(one["title"]), "keywords": d.put(one["keywords"]), "price": round(one["price"] * by, 2), "old": None, "reviews": one["reviews"] // 2 + 7})
+        def edit(parts: dict[str, Any], i: str = i, d: Detail = d, by: float = (k / n) ** 0.5, after: int = rng.randint(0, 1)) -> None:
+            all_of_them = parts["shop"]["products"]
+            at, one = next((at, x) for at, x in enumerate(all_of_them) if x["id"] == i)
+            all_of_them.insert(at + after, one | {"id": f"{i}b", "title": d.put(one["title"]), "keywords": d.put(one["keywords"]), "price": round(one["price"] * by, 2), "old": None, "reviews": one["reviews"] // 2 + 7})
 
         for way in (lambda x: wish("product_open", product=x), lambda x: wish("cart", product=x, color="", size=0, count=1)):
             yield Found("product", d, way(i), way(f"{i}b"), edit, f"{i}b-size", (f"shop.title_{i}b",))
@@ -488,7 +504,8 @@ def visible(w: World, f: Found, start: Row) -> bool:
         return False
     match f.sort:
         case "mail":
-            return start.get("mailfolder") == w.mails[mail_of(f.second)]["folder"]
+            i = mail_of(f.second)
+            return start.get("mailfolder", "inbox") == w.mails[i]["folder"] and not w.far_down(i)
         case "event":
             return bool(f.lists) and f.lists[0][1] == cal.monday(w.today.isoformat())
     return False
@@ -550,9 +567,10 @@ def further_away(w: World, there: Row) -> list[Row]:
     """The same request in contents in which the mail is in the third or the fourth place, although the first two show one much like it."""
     out, change = [], there["changes"][0]
     for _, folder in there["looks"]["places"][2:]:
+        came = arrival(w, in_folder(w, folder), random.Random(f"{there['id']} {folder}"))
 
-        def edit(parts: dict[str, Any], folder: str = folder) -> None:
-            next(m for m in parts["mail"]["messages"] if m["id"] == mail_of(change))["folder"] = folder
+        def edit(parts: dict[str, Any], folder: str = folder, came: str = came) -> None:
+            next(m for m in parts["mail"]["messages"] if m["id"] == mail_of(change)).update(folder=folder, time=came)
             parts["facts"][f"mail.{mail_of(change)}.folder"] = folder
 
         away = World(altered(w.folder, folder, edit))

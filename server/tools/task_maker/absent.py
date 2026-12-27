@@ -76,6 +76,8 @@ SEARCHED = "inbox", "archive"
 THOROUGH = {"en": r"\b(all|every\w*|whole|entire\w*|anywhere|nowhere|through|search\w*)\b", "zh": "遍|全(?=[都部看翻查找列相])|所有|整个|到处|哪[儿里]?都|搜"}
 # Only things for sale are taken. Nobody takes a mail or an event.
 TAKEN = "cart", "product_open", "saved_for_later"
+# Nobody says about a mail that is to be deleted that they take it.
+PICKED = {"en": r"\b(want|take|use|need)\b", "zh": "(?<!不)用|拿|要(?!删)"}
 # Among many others there may be a few that are missing as well.
 EVERY_OTHER = {"en": r"\b(all|every) (of )?(the )?(other|rest)", "zh": "都(有|在|还在|齐)|全(有|在)"}
 IN_SETTINGS = {"en": r"\b(settings?|search\w*)\b", "zh": "设置|搜"}
@@ -89,8 +91,8 @@ TELEGRAM = {"en": r"(^|[.!?;:,] )((got|found|see|have) |(take|pick|use|choose|op
 PARTS = r"(?<!\b[A-Z])(?<!\b[DM]r)(?<!\bMrs)[.!?;]\s+"
 # This is how to look for something and not what is to be different.
 TYPING = {"en": r"^(please |can you |could you )*(type|search|enter|look up|look for|find)\b", "zh": "^(请|麻烦|帮我|帮忙)*(输入|搜|查找|找)"}
-# Whoever wants none of the things that are there says no.
-CALLS_OFF = {"en": r"^(?!yes|sure|fine|right|correct|ok)(?=.*\b(no|nope|nah|never mind|forget|leave|don't|skip)\b)", "zh": "^(?!对|好|行|是的|可以)(?=.*(算了|不用|不要|别|不办|不了|不必))"}
+# Whoever wants none of the things that are there lets it go. After a mere no, the computer cannot know whether to look further.
+CALLS_OFF = {"en": r"^(?!yes|sure|fine|right|correct|ok)(?=.*\b(never mind|forget|leave|ignore|disregard|skip|stop|nothing|don't|let (it|that) (be|go)|that's all|no need)\b)", "zh": "^(?!对|好|行|是的|可以)(?=.*(算了|不用|不要|别|不办|不了|不必))"}
 # Whoever says this wants the friend to look again.
 STILL_WANTS = {"en": r"\b(I|we)('m| am| are|'re)? (need|want|wanted|meant|mean|looking)\b|\b(find|look for|look again|keep looking)\b", "zh": "我(说的)?是?要|我说的|要的是|再(找|看|搜|查)|得是"}
 # A title that can be typed the way it is said, and one word of it.
@@ -605,7 +607,7 @@ def read(reader: Model, prompt: str, tokens: int, **fields: Any) -> Row:
     return reader.ask(asks.SAY["reader"], prompt, record(**fields), temperature=0, seed=1, tokens=tokens)
 
 
-SOUNDS = {"enum": ["clear", "odd", "no request"]}
+SOUNDS, NEXT = {"enum": ["clear", "odd", "no request"]}, {"enum": ["stop", "go on", "do it"]}
 
 
 def only_this(w: World, left: World, thing: Thing, said: str, reader: Model, rng: random.Random) -> str | None:
@@ -670,6 +672,10 @@ def half(w: World, looks: list[list[str]], said: str) -> bool:
     return names == ["settings.search", "settings.page"] and not re.search(IN_SETTINGS[w.lang], said, re.I)
 
 
+def deletes(change: Row) -> bool:
+    return change.get("op") == "mail_move" and change["args"]["to"] == "trash"
+
+
 def clipped(said: str, lang: str) -> bool:
     """Whether somebody who says this saves words that belong there."""
     parts = re.split(PARTS, said) if lang == "en" else []
@@ -709,6 +715,8 @@ def fitting(w: World, thing: Thing, looks: list[list[str]], request: str, said: 
         raise Bad(f"{said!r}: " + say["half"].format(where=where(w, looks)))
     if near and "拿" in said and thing.change["op"] not in TAKEN:
         raise Bad(f"{said!r}: " + say["taken"])
+    if near and deletes(thing.change) and (re.search(PICKED[w.lang], said, re.I) or w.lang == "zh" and "删" not in said):
+        raise Bad(f"{said!r}: " + say["deletes"])
     if many and re.search(EVERY_OTHER[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["every_other"])
     if not any(name.endswith(".search") for name, *_ in looks) and folders(looks) != {*FOLDERS[w.lang]} and re.search(THOROUGH[w.lang], said, re.I):
@@ -760,6 +768,10 @@ def answer(left: World, thing: Thing, meant: int | None, said: str, sentence: st
         raise Bad(f"{got!r}: " + more["no_answer"])
     if meant is None and (not re.search(CALLS_OFF[left.lang], got, re.I) or re.search(STILL_WANTS[left.lang], got, re.I)):
         raise Bad(f"{got!r}: " + say["says_no"])
+    if meant is None and read(reader, SAY["read_answer"].format(request=said, question=sentence, answer=got), 60, next=NEXT)["next"] != "stop":
+        raise Bad(f"{got!r}: " + say["says_no"])
+    if meant is not None and deletes(thing.change) and re.search(PICKED[left.lang], got, re.I):
+        raise Bad(f"{got!r}: " + say["deletes"])
     changes = [] if meant is None else routed(left, [thing.near[meant]], f"{said} . {got}", rng)
     heard(left, changes, {"request": said, "question": sentence, "answer": got}, reader)
     return {"kind": "answer", "text": got, "when": {}, "changes": changes, "goal": merged(left, changes)}

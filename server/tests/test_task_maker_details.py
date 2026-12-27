@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import random
 import shutil
@@ -113,6 +114,56 @@ def test_the_computer_looks_in_every_place_that_there_is_before_it_asks(full, so
                 assert names == ["shop.search"] * len(names) and len({x for _, x in where}) == len(where)
 
 
+def test_the_place_of_the_second_thing_says_nothing(full):  # noqa: F811
+    above, seen, first = Counter(), set(), full.now.isoformat(timespec="minutes")
+    for n in range(12):
+        for f in details.mails(full, random.Random(n)):
+            parts = {"mail": {"messages": [dict(m) for m in full.mails.values()]}, "facts": {}}
+            f.edit(parts)
+            time = {m["id"]: m["time"] for m in parts["mail"]["messages"]}
+            new = details.mail_of(f.second)
+            folder = parts["mail"]["messages"][-1]["folder"]
+            rest = sorted((full.mails[i]["time"] for i in details.in_folder(full, folder)), reverse=True)
+            assert time[new] not in rest and time[new] < first
+            above[folder, time[new] > time[new[:-1]]] += 1
+            seen.add((folder, sum(x > time[new] for x in rest)))
+    assert {k for k, count in above.items() if count > 20} == {(folder, x) for folder in ("inbox", "archive") for x in (True, False)}
+    # There is no room between two mails that came in the same minute.
+    places = {n for folder, n in seen if folder == "inbox"}
+    assert len(places) > 10 and min(places) < 3 and max(places) == len(full.inbox)
+    at = [sum(full.mails[i]["time"] > details.arrival(full, full.inbox, random.Random(n), 12) for i in full.inbox) for n in range(60)]
+    assert min(at) == min(12, len(full.inbox)) and max(at) == len(full.inbox)
+    orders = set()
+    for n in range(8):
+        f = next(f for f in details.products(full, random.Random(n)))
+        parts = json.loads((full.folder / "shop.json").read_text(encoding="utf-8"))
+        before = [p["id"] for p in parts["products"]]
+        f.edit({"shop": parts})
+        i, now = f.change["args"]["product"], [p["id"] for p in parts["products"]]
+        assert [x for x in now if x != i + "b"] == before and abs(now.index(i) - now.index(i + "b")) == 1
+        orders.add(now.index(i) < now.index(i + "b"))
+    assert orders == {True, False}
+
+
+@pytest.mark.parametrize("en, zh, fine", [
+    ("There's no {0} mail, only the {1} one. Is that it?", "没有{0}那封，只有{1}的，删那封吗？", True), ("There's no {0} mail, only the {1} one. Do you want that one?", "没有{0}那封，只有{1}的，用那个行吗？", False),
+    ("There's no {0} mail, only the {1} one. Should I delete that?", "没有{0}那封，只有{1}的，要删那个吗？", True), ("There's no {0} mail, only the {1} one. Shall I take it?", "没有{0}那封，只有{1}的，要这封吗？", False),
+])
+def test_nobody_takes_a_mail_that_is_to_be_deleted(full, some, en, zh, fine):  # noqa: F811
+    f = next(x for x in some if x.sort == "mail" and x.detail.what == "month" and x.change["op"] == "mail_open")
+    delete = lambda change: change | {"op": "mail_move", "args": {"mails": [change["args"]["mail"]], "to": "trash"}}
+    asked, here = f.detail.asked[0][0], f.detail.here[0][0]
+    thing = details.described(full, copy_with(full, f), dataclasses.replace(f, change=delete(f.change), second=delete(f.second)), asked, here)
+    said = full.say(en, zh).format(asked, here)
+    check = lambda: absent.fitting(full, thing, [["mail.folder", "inbox"], ["mail.search", asked]], said, said)
+    if fine:
+        assert check() == said
+    else:
+        with pytest.raises(Bad) as problem:
+            check()
+        assert absent.SAY[full.lang]["deletes"] in str(problem.value)
+
+
 def test_nobody_looks_in_the_inbox_for_a_mail_that_is_to_go_back_there(full, some):  # noqa: F811
     i = next(f.change["args"]["mail"] for f in some if f.sort == "mail" and f.change["op"] == "mail_open")
     left = asks.contents(absent.altered(full.folder, "archived", lambda parts: next(m for m in parts["mail"]["messages"] if m["id"] == i).update(folder="archive")))
@@ -142,7 +193,7 @@ def test_one_screen_and_only_one_of_the_tasks_asks(full, some, monkeypatch, take
     did = lambda change: {"sounds": "clear", "changes": [{"op": change["op"], **change["args"]}] if change else []}
     writer = Script(request=said, answer=answer, said=[full.say(f"There's no {other} statement, only the {here} one. Is that all right?", f"没有{other}的账单，只有{here}的，用那个行吗？")] * 5)
     reader = Script(changes=lambda user, fields: did(f.change if takes else None) if answer in user else did(f.second if said in user else f.change), content="yes",
-                    fits=lambda user, fields: {"sounds": "clear", "fits": ["no"] * fields["fits"]["minItems"]}, verdicts=many("right"), sounds=many("natural"))
+                    fits=lambda user, fields: {"sounds": "clear", "fits": ["no"] * fields["fits"]["minItems"]}, verdicts=many("right"), sounds=many("natural"), next="stop")
     monkeypatch.setattr(details, "SAME", 0)
     monkeypatch.setattr(absent, "ENDS", 0)
     monkeypatch.setattr(absent, "TAKES_ANOTHER", int(takes))
@@ -160,7 +211,7 @@ def test_one_screen_and_only_one_of_the_tasks_asks(full, some, monkeypatch, take
     for r, (_, folder) in zip(away, places[2:]):
         far = World(full.folder.parent / r["contents"])
         assert (r["request"], r["start"], r["looks"]["places"], r["looks"]["wrong"]) == (said, asked["start"], places, 1) and far.name in asks.left_out(full.folder.parent)
-        assert far.mails == w.mails | {new: w.mails[new] | {"folder": folder}} and merged(far, r["changes"]) == r["goal"]
+        assert far.mails == w.mails | {new: w.mails[new] | {"folder": folder, "time": far.mails[new]["time"]}} and merged(far, r["changes"]) == r["goal"]
 
 
 def test_every_task_ends_up_in_one_of_the_two_files(full, tmp_path, capsys):  # noqa: F811
