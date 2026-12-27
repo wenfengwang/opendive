@@ -21,12 +21,12 @@ from ubuntu_tasks.compare import differences
 from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
-from office_sessions.convert import after_failing, convert, idle, in_vain, prompt, said_midway, say, without_waiting
+from office_sessions.convert import after_failing, after_slips, convert, idle, in_vain, prompt, said_midway, say, without_waiting
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, hurry
+from office_sessions.person import Person, Stuck, can_fail, corners, hurry, letter
 from office_sessions.record import as_expected, later, luck, plan, said_later
 from office_sessions.survey import effect
 
@@ -171,6 +171,34 @@ def test_keys_select_a_part_of_a_table_that_goes_on_for_many_screens():
         assert marked(office, "Italic") == {f"B{n}" for n in range(3, 402)} and len(moves) <= 8 and all(right for _, right in moves)
 
 
+def test_the_row_with_the_total_under_a_long_part_is_left_out():
+    for seed in range(12):
+        for cells, total in (("B3:B400", True), ("B3:C400", True), ("B3:C401", False)):
+            office = SmallOffice(used=(3, 400))
+            moves = work(office, task(step("Italic", {"cells": cells}), request="Everything below the second line in italics"), seed)
+            a, b, c, d = corners({"cells": cells})
+            assert marked(office, "Italic") == {f"{letter(column)}{row + 1}" for column in range(a, c + 1) for row in range(b, d + 1)} and ("leave out the row with the total" in what(moves)) == total and all(right for _, right in moves)
+
+
+def test_a_row_many_screens_away_is_searched_for_by_a_name_that_somebody_has_said():
+    for seed in range(10):
+        office = SmallOffice(used=(3, 400))
+        office.words |= {("One", 0, 90): "Ora Ford (old)", ("One", 0, 250): "Ora Ford"}
+        row = task(step("Italic", {"cells": "C251"}), request="make the price of ora ford italic")
+        row["changes"][0]["place"]["says"] = "cell C251, column “price” of the row “Ora Ford”, in the tab “One”"
+        moves = what(work(office, row, seed))
+        assert marked(office, "Italic") == {"C251"} and moves[:5] == ["open the search", "write what to look for", "look for it", "look for it", "close the search"]
+
+
+def test_a_long_part_that_begins_far_down_is_reached_by_the_number_of_its_first_row():
+    for seed in range(10):
+        for request in ("Italic for column B from row two hundred and fifty-one down to the end", "把 B 列从第二百五十一行到最后都变成斜体", "everything from cell b251 down to the last one in italics"):
+            office = SmallOffice(used=(3, 900))
+            moves = work(office, task(step("Italic", {"cells": "B251:B901"}), request=request), seed)
+            assert marked(office, "Italic") == {f"B{n}" for n in range(251, 902)} and all(right for _, right in moves)
+            assert "go there" in what(moves) and "select down to the last cell" in what(moves) and not any(isinstance(move.action, Scroll) for move, _ in moves)
+
+
 def test_it_only_goes_to_a_cell_by_its_name_when_somebody_has_said_it_or_it_can_be_seen():
     by_name = lambda request: sum("go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request=request), seed)) for seed in range(30))
     assert by_name("Make cell B 70 italic") > 5 and by_name("Make the last price italic") == 0
@@ -186,10 +214,12 @@ def test_a_formula_goes_into_the_first_cell_and_is_copied_down():
 @pytest.mark.parametrize("name, args, cell, keys", [
     ("value", {"value": "0042"}, "E2", ["'0042"]), ("value", {"value": 42}, "E2", ["42"]), ("value", {"value": "March 2026"}, "E2", ["'March 2026"]), ("value", {"value": "May"}, "E2", ["May"]), ("value", {"value": "0042"}, "G2", ["0042"]),
     ("typed", {"words": "2026-03-01"}, "E2", ["2026-03-01"]), ("value", {"value": "B1"}, "B12", ["B1", "delete"]), ("value", {"value": "B1"}, "E2", ["B1"]),
+    ("value", {"value": 7}, "H2", ["7", "delete"]),
 ])
 def test_what_is_written_stays_as_it_is_unless_it_is_meant_to_become_a_number_or_a_date(name, args, cell, keys):
     office = SmallOffice()
     office.looks["One", 6, 1, "text"] = True
+    office.words["One", 7, 8] = "7月"
     moves = [move.action for move, _ in work(office, task({"at": {"sheet": "One", "cells": cell}, "name": name, "args": args}))]
     assert [a.text if isinstance(a, TypeText) else a.keys for a in moves[-1 - len(keys) :]] == [*keys, "enter"]
 
@@ -234,6 +264,34 @@ def test_two_parts_that_get_the_same_are_selected_together():
     row = task(step("Italic", {"columns": ["B", "B"]}), step("Italic", {"columns": ["D", "D"]}))
     some = [work(office := SmallOffice(), row, seed) and office for seed in range(20)]
     assert all({cell[0] for cell in marked(office, "Italic")} == {"B", "D"} for office in some) and {len(office.undo) for office in some} == {1, 2}
+
+
+def test_the_longer_of_two_parts_is_selected_first_and_two_long_ones_are_not_selected_together():
+    every = lambda *parts: {f"{letter(c)}{r + 1}" for a, b, d, e in map(lambda cells: corners({"cells": cells}), parts) for c in range(a, d + 1) for r in range(b, e + 1)}
+    for parts, times in ((("B3:B5", "D3:D101"), {1, 2}), (("B3:B101", "D3:D101"), {2}), (("B3:B5", "D3:D401"), {2})):
+        some = [work(office := SmallOffice(used=(3, corners({"cells": parts[1]})[3])), task(*(step("Italic", {"cells": cells}) for cells in parts), request="Everything in italics"), seed) and office for seed in range(20)]
+        assert all(marked(office, "Italic") == every(*parts) for office in some) and {len(office.undo) for office in some} == times
+
+
+def test_a_click_on_what_is_selected_already_is_not_made_while_two_parts_are():
+    row = task(step("Italic", {"cells": "B2"}), step("Italic", {"cells": "D4"}), dead={"how": "again", "times": 2}, dead_at=0)
+    for seed in range(20):
+        office = SmallOffice()
+        assert sum(move.slip == "dead" for move, _ in work(office, row, seed)) == 2 and marked(office, "Italic") == {"B2", "D4"} and len(office.undo) == 2
+
+
+@pytest.mark.parametrize(("pointer", "box", "covered"), [((18, 186), [74, 172, 211, 194], True), ((18, 186), [74, 400, 211, 420], False), ((18, 186), [900, 172, 960, 194], False), ((18, 186), [10, 190, 60, 212], False), ((300, 186), [74, 172, 211, 194], False)])
+def test_the_pointer_leaves_the_dock_before_a_click_on_what_its_label_covers(pointer, box, covered):
+    person = Person(SmallOffice(), KNOWN, random.Random(1))
+    person.pointer, moves = pointer, []
+    steps = person.click(box, "click on it")
+    try:
+        moves.append(next(steps))
+        while True:
+            moves.append(steps.send(person.now))
+    except StopIteration:
+        pass
+    assert [type(m.action) for m in moves] == ([Hover, Click] if covered else [Click])
 
 
 def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
@@ -455,6 +513,32 @@ def test_a_click_can_wait_until_something_is_drawn_at_its_place():
     assert not pace.empty(picture, (500, 500)) and pace.empty(picture, (100, 500))
 
 
+class Writing(SmallOffice):
+    """Every picture has an empty line. Its cursor can be seen from the sixth picture after the key for a new line on."""
+
+    pictures = 0
+
+    def screen(self):
+        pixels = super().screen().pixels.repeat(4, 0).repeat(4, 1)
+        pixels[800:820, 900:1100] = 255
+        self.pictures += any(command.get("key") == "enter" for command in self.commands)
+        if self.pictures > 5:
+            pixels[800:818, 1003] = 0
+        return SimpleNamespace(pixels=pixels)
+
+
+def test_in_an_empty_line_it_goes_on_when_the_cursor_can_be_seen_and_nobody_learns_the_wait(codec, monkeypatch):
+    monkeypatch.setattr(pace, "WAITS", {0: 1})
+
+    def write(person):
+        yield from person.do(Press("enter"), "start a new line", caret=lambda: [1002, 800, 1002, 818])
+        yield from person.press("ctrl+b", "make it bold", lambda s: s["undo"] != [0])
+
+    wrote, hand = perform(Writing(), codec, write, 9)
+    first, second = [n for n, action in enumerate(wrote) if action][:2]
+    assert second == first + 4 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(first + 1, second)) and not hand.missed
+
+
 def test_after_tries_in_vain_there_are_quiet_seconds_that_nobody_learns(codec):
     office = SmallOffice()
     wrote, hand = perform(office, codec, lambda person: person.task(task(ITALIC, begins="selected", dead={"how": "tab", "times": 2}, dead_at=0)), 14)
@@ -545,6 +629,17 @@ def test_a_remark_after_the_end_of_the_work_ends_the_recording_without_another_w
     for seed in range(4):
         _, wrote, hand, user = talked(codec, monkeypatch, both(line), seed)
         assert wrote.count(Status("finish")) == 1 and hand.session.over.is_set() and len(wrote) <= user._times[1][1] + 6
+
+
+def test_a_number_from_another_file_is_read_there_first_when_somebody_may_say_more(monkeypatch):
+    office, went = SmallOffice(), []
+    monkeypatch.setattr(Person, "front", lambda person, file: iter(went.append(file) or ()))
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(went.append(value["line"]) or ()))
+    row = task(step("Bold", {"cells": "D4"}), {"at": {"sheet": "One", "cells": "B2"}, "name": "value", "args": {"value": "7"}})
+    row["changes"][1] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}}
+    person = Person(office, KNOWN, random.Random(1))
+    hurry(office, person, person.talk(row))
+    assert went[:4] == ["Table.xlsx", "News.docx", 3, "Table.xlsx"] and office.words["One", 1, 1] == "7" and marked(office, "Bold") == {"D4"}
 
 
 def test_a_formula_with_a_heading_is_one_change_in_two_steps():
@@ -654,6 +749,11 @@ def test_a_run_becomes_a_session(ran, codec, tmp_path):  # noqa: F811
     assert (out.info["request"], out.info["words"], out.info["window"]) == ("Click.", [{"t": 1.1, "end": 1.2, "text": "Click"}], "maximized")
     write(tmp_path / "office.jsonl", [out])
     assert check([tmp_path / "office.jsonl"], codec) == []
+
+
+def test_nobody_learns_the_wait_before_a_mistake_is_put_right_once_it_can_be_seen():
+    some = [unit(Click((1, 1)), learn=False, slip="beside"), unit(), unit(screen="b", result=Result("succeeded")), unit(), unit(Press("ctrl+z")), unit(result=Result("succeeded")), unit()]
+    assert [one.learn for one in after_slips(some)] == [False, True, False, False, True, True, True]
 
 
 def test_a_session_says_what_was_tried_in_vain_and_what_helped():

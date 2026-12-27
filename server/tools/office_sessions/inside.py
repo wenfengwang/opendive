@@ -394,6 +394,8 @@ def look(ask):
     out["title"] = frame.get_name()
     out["front"] = bool(out["menus"]) or any("active" in states(w) for w in windows)
     if folder and out["manager"]["front"]:
+        if out["front"]:
+            raise RuntimeError("another window is just coming to the front")
         return out
     if ask.get("tools", True):
         out["tools"] = tools(root, down)
@@ -476,6 +478,12 @@ def in_sheet(at, doc, root, down):
         values = [v[0] != "" for v in sheet.getCellRangeByPosition(col, begin, col, stop + 1).getDataArray()] if stop <= end.RangeAddress.EndRow else [False]
         out["run"] = all(values[:-1]) and len(values) > 1 and not values[-1]
         out["filled"] = sum(values[: stop - begin + 1])
+        # How many full cells follow, such as one with the total.
+        after = [v[0] != "" for v in sheet.getCellRangeByPosition(col, stop + 1, col, stop + 3).getDataArray()]
+        out["beyond"] = after.index(False) if False in after else None
+    if "find" in at:
+        rows = sheet.getCellRangeByPosition(0, 0, *out["used"]).getDataArray()
+        out["found"] = {name: [[c, r] for r, row in enumerate(rows) for c, value in enumerate(row) if name.casefold() in str(value).casefold()][:20] for name in at["find"]}
     if "thing" in at:
         out["thing"] = thing([part for pane in found(root, {"document spreadsheet"}, 6, CLOSED - {"document spreadsheet"}) for part in kids(pane)[1:]], at["thing"], down)
     if "heading" in at:
@@ -616,7 +624,7 @@ def entry(ask):
         rows = sheet.getCellRangeByPosition(0, 0, end.RangeAddress.EndColumn, end.RangeAddress.EndRow).getDataArray()
         top = next((n for n, row in enumerate(rows) if ask["heading"] in row), len(rows))
         for n, row in enumerate(rows[top + 1 :], top + 1):
-            if str(row[0]) == ask["name"]:
+            if row[0] == ask["name"] or isinstance(row[0], float) and sheet.getCellByPosition(0, n).String == ask["name"]:
                 col = rows[top].index(ask["heading"])
                 return {"sheet": sheet.Name, "cells": f"{column(col)}{n + 1}", "holds": sheet.getCellByPosition(col, n).String}
     return {}
