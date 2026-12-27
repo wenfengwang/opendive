@@ -973,6 +973,9 @@ def test_slips_that_only_whoever_reads_the_file_can_see():
     assert "insert picture" in make.slip(paper, known, "add red boat under the first paragraph") and not make.slip(paper, known, "add the picture red boat under the first paragraph")
     day = task("look up", "corrected cell", "the empty cell", value={"value": "2026-05-24"})
     assert "another day" in make.slip(day, known, "write May twenty-first there") and not make.slip(day, known, "write the twenty-fourth of May there")
+    below = lambda name, said: "below that row" in make.slip(task("look up", "corrected cell", f"the empty cell under “Fee” in row 3, “{name}”, of the table in the document", value={"value": 12}), known, said)
+    assert below("Red Boat", "put the fee from the price list under red boat") and not below("Red Boat", "put the fee for red boat from the price list there") and not below("Red Boat", "look for red boat, and put its fee under fee")
+    assert below("通讯网络", "把年度开支里的预算金额填到通讯网络下面") and not below("通讯网络", "把年度开支里通讯网络的预算金额填到第三行预算金额下面")
     share = task("formula share", "beside the table", "the empty cell F2", app="scalc", value={"formula": "=A1/A9"})
     assert "percent" in make.slip(share, known, "show in F2 what percentage that is") and not make.slip(share, known, "show in F2 what share of the whole that is") and not make.slip(share | {"functions": ["formula share", "NumberFormatPercent"]}, known, "show in F2 what percentage that is")
     several = {"app": "simpress", "goal": {"file": "a.pptx"}, "functions": ["Bold", "HeaderAndFooter number"], "changes": [{"function": "Bold", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}], "says": "the title of slide 2, “Rule One”"}}, {"function": "HeaderAndFooter number", "place": {"kind": "all slides", "at": [{"slide": 0}], "says": "all slides"}}]}
@@ -1788,15 +1791,51 @@ def test_a_request_for_the_terminal_is_understood_by_what_it_is_about():
     assert not terminal.understood(copies, empty | {"path": "Documents/Garden/*.pdf", "ending": "pdf", "to": "Desktop/Old Lists"}) and terminal.understood(copies, empty | {"path": "Documents/Garden", "to": "Desktop/Old Lists"})
     some = asked_for("tail", "long text", value={"number": 10, "name": "short list"})
     assert not terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 10, "name": "Short list.txt"}) and terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 5, "name": "short list"})
-    line, shown = asked_for("echo", "text", value={"line": "Radishes"}), {"terminal": "Documents"}
+    line, shown = asked_for("echo", "text", value={"line": "Radishes"}), {"terminal": "Documents/Garden"}
     assert not terminal.slip([line], shown, "put radishes at the end of the list") and terminal.slip([line], shown, "put radishes on the list") and terminal.slip([line], {}, "put radishes at the end of the list")
     assert "which nobody sees" in terminal.slip([line], shown | {"open": [{"file": "a.docx", "at": {}}]}, "put radishes at the end of the list")
-    assert not terminal.slip([line], {}, "用终端在清单最后加一行樱桃萝卜") and terminal.slip([line], shown, "grep the list and put radishes at the end")
+    assert not terminal.slip([line], {}, "用终端在 garden 文件夹的清单最后加一行樱桃萝卜") and terminal.slip([line], shown, "grep the list and put radishes at the end")
     copied = [asked_for("cp folder", "own folder", "Documents/Garden", {"name": "Plans"})]
     assert "not into it" in terminal.slip(copied, shown, "copy the garden folder into the garden folder in documents and call it plans") and "not into it" in terminal.slip(copied, shown, "把 garden 文件夹复制一份到文档下的 garden 文件夹里，名字叫 plans")
     assert not terminal.slip(copied, shown, "make a copy of the garden folder in documents and call it plans")
     both = [asked_for("mkdir", "folder", "Downloads", {"name": "new"}), line]
-    assert terminal.slip(both, {}, "make a folder called new in downloads. then open the terminal and put radishes at the end of the list") and not terminal.slip(both, {}, "in the terminal, make a folder called new in downloads. then put radishes at the end of the list")
+    assert terminal.slip(both, {}, "make a folder called new in downloads. then open the terminal and put radishes at the end of the list") and not terminal.slip(both, {}, "in the terminal, make a folder called new in downloads. then put radishes at the end of the list in the garden folder")
+
+
+def test_a_folder_that_nobody_sees_has_to_be_named():
+    slip = lambda app, change, start, said: make.slip({"app": app, "functions": [change["function"]], "changes": [change], "start": start, "goal": {}}, {"lang": "en", "files": {}}, said)
+    moved, said = asked_for("mv file", "file", value={"to": "Downloads"}), "move a to my downloads"
+    assert "does not name the folder “Garden”" in slip("terminal", moved, {"terminal": ""}, said)
+    assert not slip("terminal", moved, {"terminal": "Documents/Garden"}, said) and not slip("terminal", moved, {"terminal": ""}, "move a from the garden folder to my downloads")
+    trashed, said = asked_for("view.move-to-trash", "file"), "move the a file to the trash"
+    assert all("“Garden”" in slip("files", trashed, start, said) for start in ({}, {"folder": "Documents"})) and not slip("files", trashed, {"folder": "Documents/Garden"}, said)
+    # In the home folder everybody has the same few folders.
+    assert not slip("files", asked_for("view.move-to-trash", "file", "Downloads/plan.pdf"), {}, "move the plan to the trash")
+    assert make.named_folder("Documents/春招方案", "把春招方案里的表移走") and not make.named_folder("Documents/春招方案", "把招聘文件移走") and not make.named_folder("Documents/The Studio", "move the list to the desktop")
+
+
+def test_a_question_does_not_say_that_something_is_to_be_gone_for_good():
+    slip = lambda function, said: make.slip({"app": "files", "functions": [function], "changes": [asked_for(function, "file", "Pictures/晨间仪式.png")], "start": {}, "goal": {}}, {"lang": "zh", "files": {}}, said)
+    gone = "view.delete-permanently-menu-item"
+    assert all("only asks" in slip(gone, said) for said in ("图片里的晨间仪式可以彻底删掉吗", "图片里的晨间仪式要不要永久删除", "should I delete 晨间仪式 in pictures for good", "is it ok to delete 晨间仪式 in pictures for good"))
+    assert not any(slip(gone, said) for said in ("请把图片里的晨间仪式彻底删除", "能不能帮我把图片里的晨间仪式彻底删除？", "麻烦把图片里的晨间仪式彻底删除，可以吗？", "could you please delete 晨间仪式 in pictures for good?"))
+    assert "a dot is left" in slip(gone, "把图片里的晨间仪式点永久删除") and "nobody says" in slip(gone, "delete the 晨间仪式 docx in pictures for good")
+    assert "nobody says" not in slip(gone, "把图片里的晨间仪式PPT永久删除")
+    # Nothing is left over in a request that names no file, and people also say 点 when they mean a click.
+    nameless = lambda said: make.slip({"app": "files", "functions": ["win.zoom-in"], "changes": [{"function": "win.zoom-in", "place": {"kind": "window", "says": "this window"}, "value": {}}], "start": {}, "goal": {}}, {"lang": "zh", "files": {}}, said)
+    assert not any("a dot is left" in nameless(said) for said in ("把图标放大点", "把这里的图标调大点", "列表再紧凑点儿"))
+    assert not any("a dot is left" in slip(gone, said) for said in ("把图片里的晨间仪式点右键永久删除", "图片里的晨间仪式点中以后永久删除"))
+
+
+def test_nobody_asks_for_a_script_that_fails(person, tmp_path):
+    shutil.copytree(person / "home", tmp_path / "home")
+    path = json.loads((person / "files.json").read_text(encoding="utf-8"))["texts"]["script"]["path"]
+    ways = terminal.ways([asked_for("bash", "script", path)])
+    assert Here.after(tmp_path / "home", ways)
+    script = tmp_path / "home" / path
+    script.write_text(f"{script.read_text(encoding='utf-8')}cp nothing.txt copies\necho done\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="nothing.txt"):
+        Here.after(tmp_path / "home", ways)
 
 
 def test_somebody_says_where_a_new_text_file_goes_unless_the_terminal_is_there(person):
