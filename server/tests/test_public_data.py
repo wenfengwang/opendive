@@ -8,7 +8,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from public_data import boxes, counts, entered, osworld_shown, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
+from public_data import boxes, captchas, counts, entered, every_screen, osworld_shown, overlap, recorder, remote, rules, sample, scaled, score, scrolled, tasks
 from public_data.actions import Unreadable, joined, key_name, label, read_actions
 
 
@@ -249,14 +249,28 @@ def test_the_words_that_the_model_copies_say_whether_osworld_is_on_a_screen(tmp_
     for number, name in enumerate(answers):
         Image.new("RGB", (1920, 1080), (number, 0, 0)).save(tmp_path / "screens" / f"{name}.webp", lossless=True)
     made = [recorded(name, [step(click(), image=f"{name}{number}.png") for number in range(2)]) for name in "abc"]
-    monkeypatch.setattr(osworld_shown, "load", lambda root: iter(made))
-    monkeypatch.setattr(osworld_shown.open_model, "ask", lambda url, images, *_, **__: [dict(zip(("words", "found"), [*answers.values()][images[0].getpixel((9, 9))[0]]))])
+    monkeypatch.setattr(every_screen, "load", lambda root: iter(made))
+    monkeypatch.setattr(every_screen.open_model, "ask", lambda url, images, *_, **__: [dict(zip(("words", "found"), [*answers.values()][images[0].getpixel((9, 9))[0]]))])
     (tmp_path / "chosen.jsonl").write_text('{"id": "a"}\n{"id": "b"}\n')
     for _ in range(2):
-        osworld_shown.write(tmp_path, tmp_path, [tmp_path / "chosen.jsonl"], "", 0, 2)
-    found = osworld_shown.read(tmp_path)
-    assert found == {"a0": "", "a1": "", "b0": '"evaluator": {', "b1": "OS World - Files"} and len((tmp_path / "osworld_shown.jsonl").read_text().splitlines()) == 4
-    assert [osworld_shown.clear(task, found) for task in made] == [True, False, False]
+        every_screen.write(tmp_path / "table.jsonl", osworld_shown.look, tmp_path, tmp_path, [tmp_path / "chosen.jsonl"], "", 0, 2)
+    found = every_screen.read(tmp_path / "table.jsonl")
+    assert found == {"a0": "", "a1": "", "b0": '"evaluator": {', "b1": "OS World - Files"} and len((tmp_path / "table.jsonl").read_text().splitlines()) == 4
+    assert [every_screen.clear(task, found) for task in made] == [True, False, False]
+
+
+@pytest.mark.parametrize(("what", "found", "words"), [("Tick the box", "yes", "Tick the box"), ("", "yes", "a captcha"), ("Sign in", "no", "")])
+def test_a_captcha_counts_if_the_model_says_yes(monkeypatch, what, found, words):
+    monkeypatch.setattr(every_screen, "ask", lambda *_: {"what": what, "found": found})
+    assert captchas.look("a.webp", "", 0) == words
+
+
+@pytest.mark.parametrize(("goal", "found"), [
+    ("Tick \"I'm not a robot\"", True), ("Solve the CAPTCHA", True), ("Verify you are human and go on", True), ("Do the human verification", True),
+    ("Open captcha_solver.py", False), ("Verify your email", False), ("Find a robot vacuum", False), ("Read about human rights", False),
+])
+def test_a_goal_can_name_a_captcha(goal, found):
+    assert captchas.named(goal) == found
 
 
 def test_steps_next_to_the_window_of_the_recorder_are_not_learned(tmp_path, monkeypatch):

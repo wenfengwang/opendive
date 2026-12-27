@@ -213,7 +213,8 @@ def folder(tmp_path, monkeypatch, codec):
         image.save(out / "screens" / name.replace(".png", ".webp"), lossless=True)
         rows.append({"name": name, "size": image.size, "pixels": str(number), "test screen": 0.1})
     sessions.save_rows(out / "screens.jsonl", rows)
-    sessions.save_rows(tmp_path / "osworld_shown.jsonl", [{"image": row["name"].removesuffix(".png"), "words": ""} for row in rows])
+    for table in ("osworld_shown.jsonl", "captchas.jsonl"):
+        sessions.save_rows(tmp_path / table, [{"image": row["name"].removesuffix(".png"), "words": ""} for row in rows])
     for name in [task["id"] + suffix for task in tasks for suffix in ("", "-zh")]:
         clip(speech / "clips" / f"{name}.wav", 1)
 
@@ -285,12 +286,20 @@ def test_a_task_that_shares_a_picture_with_the_exam_is_passed_over(folder):
     assert folder("train", apart=[path, exam])[1]["sessions"] == 0
 
 
-def test_a_task_is_left_out_if_osworld_is_on_a_screen_or_nobody_has_looked_for_it(folder, tmp_path):
-    looked = {row["image"]: row for row in sessions.listed(tmp_path / "osworld_shown.jsonl")}
-    looked["one-1"]["words"] = "OSWorld"
+@pytest.mark.parametrize(("table", "reason"), [
+    ("osworld_shown.jsonl", "OSWorld is on a screen, or nobody has looked for it"), ("captchas.jsonl", "there is a captcha, or nobody has looked for one"),
+])
+def test_a_task_is_left_out_if_something_is_on_a_screen_or_nobody_has_looked_for_it(folder, tmp_path, table, reason):
+    looked = {row["image"]: row for row in sessions.listed(tmp_path / table)}
+    looked["one-1"]["words"] = "something"
     del looked["two-0"]
-    sessions.save_rows(tmp_path / "osworld_shown.jsonl", looked.values())
-    assert folder()[1] == {"chosen": 2, "left out: OSWorld is on a screen, or nobody has looked for it": 2}
+    sessions.save_rows(tmp_path / table, looked.values())
+    assert folder()[1] == {"chosen": 2, f"left out: {reason}": 2}
+
+
+def test_a_task_is_left_out_if_its_goal_names_a_captcha(folder, monkeypatch):
+    monkeypatch.setattr(sessions.captchas, "named", lambda goal: True)
+    assert folder()[1] == {"chosen": 2, "left out: there is a captcha, or nobody has looked for one": 2}
 
 
 def test_a_task_that_looks_like_the_exam_is_passed_over(folder):
