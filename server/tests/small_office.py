@@ -183,7 +183,7 @@ class SmallOffice:
             if tool.get("text") is not None:
                 self.field = tool["text"]
             elif tool["name"] == "BackgroundColor":
-                self.colors = [{"role": "list item", "name": name.format(color), "box": [270 + 20 * n, 200 + 40 * line, 288 + 20 * n, 218 + 40 * line]} for line, name in enumerate(("{}", "Light {} 4")) for n, color in enumerate(PALETTE)]
+                self.colors = [{"role": "list item", "name": name.format(color), "box": [270 + 20 * n, 200 + 40 * line, 288 + 20 * n, 218 + 40 * line]} for line, name in enumerate(("{}", "Light {} 4", "Light {} 3")) for n, color in enumerate(PALETTE)]
             elif tool["on"]:
                 self.run(next(c for c in (*SWITCHES, "Undo") if shown(c) == tool["name"]))
         elif deck := next((name for name, d in self.ask("decks")["decks"].items() if inside(d["box"])), None):

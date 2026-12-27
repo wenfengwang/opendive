@@ -56,6 +56,8 @@ SAME = {"MovePageFirst": "MoveSlideFirst", "MovePageUp": "MoveSlideUp", "MovePag
 VIEWS = {"FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid", "HideSlide", "ShowSlide", "DisplayMasterBackground", "DisplayMasterObjects"}
 # A list of colors that is opened right after the name box has been used closes again at once.
 PICKED = ("Color", "BackgroundColor")
+# How many columns and rows beside the right color somebody can rest first.
+MOST_BESIDE = (6, 2)
 IN_PARTS = re.compile("ClearContents|Bold|Italic|Underline|Strikeout|Overline|Shadowed|OutlineFont|SuperScript|SubScript|Color|BackgroundColor|FontHeight|CharFontName|WrapText|StyleApply|RowHeight|NumberFormat|CommonAlign|Align|LeftPara|CenterPara|RightPara|JustifyPara|SpacePara|ChangeCaseTo")
 WRITTEN_IN = {"RowHeight", "ColumnWidth", "InsertTable", "AssignLayout", "InsertCell", "DeleteCell"}
 # What is done to a paragraph is done to all of it, wherever in it the cursor stands.
@@ -277,6 +279,27 @@ def colors_in(look: Row) -> list[Row]:
     return [i for w in look["windows"] if w["role"] not in ("frame", "dialog") for i in w.get("items", ())]
 
 
+def on_the_way(rng: random.Random, to: Row, squares: list[Row], count: int) -> list[Row]:
+    """So many squares on which somebody rests before the right one, the farthest first. How far the pointer goes from one to the next is drawn alike for the last two steps, so that only the
+    name tells whether it has arrived. These two never go down, as the name lies over the squares below."""
+    left, top = to["box"][:2]
+    wide = min(abs(i["box"][0] - left) for i in squares if i is not to and abs(i["box"][1] - top) < 4)
+    high = min((abs(i["box"][1] - top) for i in squares if i is not to and abs(i["box"][0] - left) < 4), default=1)
+    at = {(round((i["box"][0] - left) / wide), round((i["box"][1] - top) / high)): i for i in squares}
+    around = {place for place in at if place != (0, 0) and abs(place[0]) <= MOST_BESIDE[0] and abs(place[1]) <= MOST_BESIDE[1]}
+    near = far = (0, 0)
+    while near not in around or far not in around:
+        aside, steps = rng.choice((-1, 1)), []
+        for _ in range(2):
+            column = rng.choice((0, 1, 1, 2, 2, 3, 4, 5))
+            steps.append((aside * column, rng.choice((1, 2)) if not column or rng.random() < 0.2 else 0))
+        near, far = steps[0], tuple(map(sum, zip(*steps)))
+    away = lambda place: max(map(abs, place))
+    farther = sorted(place for place in around - {near, far} if away(place) >= away(far))
+    more = rng.sample(farther, min(len(farther), max(0, count - 2)))
+    return [at[place] for place in (*sorted(more, key=away, reverse=True), far, near)[max(0, 2 - count) :]] if count else []
+
+
 def alike(one: tuple[str, Row], other: tuple[str, Row]) -> bool:
     """Whether two steps set the same thing at the same place, perhaps to different values."""
     what = lambda file, step: (file, step["at"], step.get("command") or step["name"])
@@ -318,6 +341,7 @@ class Person:
         # What has to be read in another file first.
         self.elsewhere: dict[str, Row] = {}
         self.named: list[str] = []
+        self.others: list[int] = []
         # The names of the rows in which numbers from other files are needed, if somebody could read them there.
         self.read: set[str] = set()
         # The columns of other files whose headings have been in view while a number was looked up, by window, sheet and column.
@@ -1696,26 +1720,17 @@ class Person:
         yield from self.click(entry["box"], f"pick {name}", until or (lambda s: not there(s)))
 
     def read_names(self, entry: Row, listed: list[Row]) -> Moves:
-        """Rests on the square of a color until the screen shows its name, as nobody can tell so small a square from the ones beside it. Half of the time it rests on one of those first.
+        """Rests on the square of a color until the screen shows its name, as nobody can tell so small a square from the ones beside it.
 
-        A name that is on the screen goes away on the next square, but the name of that one only comes after the pointer has moved once more. What happens here depends on the words
-        alone, so that all else stays the same if a session is made again.
+        Before that it rests on up to four others, so that nothing but the name says when to click. Which ones depends on the words alone, so that all else stays the same if a session is
+        made again. A task can say in `others` how many come before each of its colors.
         """
         rng = random.Random(f"{self.request} {entry['name']}")
-        row = sorted((i for i in listed if i["role"] == "list item" and abs(i["box"][1] - entry["box"][1]) < 4), key=lambda i: i["box"][0])
-        at = row.index(entry)
         spot = lambda i: grid(*(rng.uniform(a + (b - a) / 3, b - (b - a) / 3) for a, b in ((i["box"][0], i["box"][2]), (i["box"][1], i["box"][3]))))
-        beside = [i for i in row[max(0, at - 3) : at + 4] if i is not entry]
-        under = [i for i in listed if i["role"] == "list item" and all(a <= p <= b for a, p, b in zip(grid(*i["box"][:2]), self.pointer, grid(*i["box"][2:])))]
-        if not under:
-            if not beside or rng.random() < 0.5:
-                yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
-                return
-            wrong = rng.choice(beside)
-            yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, beside {entry['name']}", slip="color", box=wrong["box"], named=True)
-        x, y = spot(entry)
-        yield from self.do(Hover((x, y)), f"go on to {entry['name']}", box=entry["box"])
-        yield from self.do(Hover((x + rng.choice((-1, 1)), y + rng.choice((-2, 2)))), f"move a little on {entry['name']}, so that its name comes", box=entry["box"], named=True)
+        count = self.others.pop(0) if self.others else rng.randrange(5)
+        for wrong in on_the_way(rng, entry, [i for i in listed if i["role"] == "list item"], count):
+            yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, on the way to {entry['name']}", slip="color", box=wrong["box"], named=True)
+        yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
 
     def fill(self, name: str) -> Moves:
         """A box without a filling stays empty when a color is picked on the tool bar, so this takes the dialog."""
@@ -2669,7 +2684,7 @@ class Person:
             yield from self.check_on(step)
 
     def task(self, row: Row) -> Moves:
-        self.request, self.given = row["request"], row["begins"] == "selected"
+        self.request, self.given, self.others = row["request"], row["begins"] == "selected", [*row.get("others", ())]
         parts = row["goal"].get("parts", [row["goal"]])
         self.know(row["changes"])
         wanted = self.elsewhere
