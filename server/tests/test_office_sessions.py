@@ -316,6 +316,13 @@ def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():
         assert "go there" not in moves("Put it into the 6th row") and "click on the cell" in moves("Put it into the 6th row")
 
 
+def test_a_cell_is_clicked_on_if_the_one_beside_it_is_to_be_taken_first():
+    for seed in range(10):
+        office = SmallOffice()
+        moves = [move for move, _ in work(office, task(typed("value", 42, "E6"), request="Put 42 into E6"), seed, planned=["beside"])]
+        assert [(move.what, move.slip) for move in moves[:2]] == [("click on the cell", "beside"), ("click on the cell", "")] and office.words["One", 4, 5] == "42"
+
+
 def test_a_row_is_selected_at_its_head_to_freeze_those_above_it():
     office = SmallOffice()
     moves = work(office, task(step("FreezePanes", {"cells": "A4"})))

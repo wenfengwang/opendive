@@ -490,7 +490,7 @@ class Person:
         if covers(self.now["chosen"], at):
             self.point_at(at)
             return
-        if name in TYPED and self.addressed(at) and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
+        if name in TYPED and self.addressed(at) and "beside" not in self.planned and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
             self.point_at(at)
             return
         yield from self.read_heading(at["sheet"], corners(at)[0])
