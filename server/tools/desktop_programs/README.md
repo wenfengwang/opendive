@@ -9,7 +9,6 @@ It takes rootless podman and Python 3.12 with numpy. All commands here start in 
 ```bash
 export PYTHONPATH=tools:src
 python -m desktops build ubuntu
-python -m desktops build ubuntu --for-training
 python -m desktops build ubuntu-four
 python -m desktops build ubuntu-hundred
 ```
@@ -17,9 +16,9 @@ python -m desktops build ubuntu-hundred
 | Image | Programs | Size |
 | --- | --- | --- |
 | `ubuntu-four` | VSCodium 1.91.1, GIMP 2.10.30, VLC 3.0.16 and Thunderbird 140.7.1 | 3.2 GB |
-| `ubuntu-hundred` | [a hundred others](programs.tsv), each with its version and license | 7.5 GB |
+| `ubuntu-hundred` | the same four and [a hundred others](programs.tsv), each with its version and license | 7.5 GB |
 
-They come from Ubuntu's archive as it was on one fixed day, and VSCodium from its own releases. The programs of the [exam in applications that no training has shown](../unseen_programs/README.md) are in neither image. The recipe also keeps them from coming in as a part of something else.
+They come from Ubuntu's archive as it was on one fixed day, and VSCodium from its own releases. The programs of the [exam in applications that no training has shown](../unseen_programs/README.md) are in neither image. The second recipe also keeps them from coming in as a part of something else.
 
 ## Record
 

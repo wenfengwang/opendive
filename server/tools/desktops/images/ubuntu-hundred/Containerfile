@@ -1,5 +1,5 @@
-# The Ubuntu desktop for training with a hundred more programs. tools/desktop_programs records sessions in them.
-FROM localhost/opendive-ubuntu-training:f50ff86d7e41
+# The desktop of ubuntu-four with a hundred more programs. tools/desktop_programs records sessions in them.
+FROM localhost/opendive-ubuntu-four:f99e949e0ad3
 USER root
 # An exam (tools/unseen_programs) needs programs that no model has seen, not even as an icon. So these cannot come in with any other.
 RUN for package in celluloid gnome-mpv easytag easytag-nautilus geogebra geogebra-gnome gwenview kig lximage-qt lximage-qt-l10n mystiq qwinff pdfsam rawtherapee rawtherapee-data art soundconverter xpad; do \

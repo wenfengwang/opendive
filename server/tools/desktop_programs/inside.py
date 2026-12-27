@@ -358,8 +358,8 @@ def end_all():
 def again(ask):
     at = Path(ask.get("at", START))
     end_all()
-    # They keep the calendars in memory and would write the old ones again. D-Bus starts them anew.
-    subprocess.run(["pkill", "-KILL", "^evolution-"])
+    # The first keep the calendars in memory and would write the old ones again. The other opens no window once its files are gone. D-Bus starts them anew.
+    subprocess.run(["pkill", "-KILL", "^(evolution-|nautilus)"])
     for path in HOME.iterdir():
         if path.name == ".config":
             for one in path.iterdir():
