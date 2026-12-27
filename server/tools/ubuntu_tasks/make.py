@@ -128,6 +128,12 @@ SELECTED = r"\b(this|these|those|that|here|selected|highlighted|marked)\b|[这�
 # How people leave out one of several things, and what takes away how letters look.
 ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|before|above|from|rest|remaining|others?|\w+, \w+,? and)\b|除|以外|之外|不包括|别|不[要动用必改]|跳过|留着|其[他它余]|从|开始|上[面边]|以上|第.[点条项]?[、，和]"
 PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
+# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one.
+HEADED = {
+    "zh": r"(标题|题目|叫|名|表头|抬头|写|称|标[上注为成])[^。；！？]{{0,14}}?{0}|{0}[^。；！？]{{0,8}}(标题|表头|抬头|名)|[加新建插添][^，。；！？]{{0,16}}?{0}\W*[这那]?一?[列栏]|[列栏][^。；！？，]{{0,3}}{0}",
+    "en": r"\b(head|titl|call|nam|label)\w*\b[^.;?!]{{0,40}}?\b{0}|\b{0}\b[^.;?!]{{0,30}}\b((head|titl|label)\w*|name|top)\b|\b(says?|saying|top|write|type|put|enter)\b[^.;?!]{{0,16}}\b{0}|\b(an?|another|new|one( more)?|extra)( new| extra| more)? {0}\W*column|\b(add|insert|create|make|include) (\w+ ){{0,2}}{0}\W*column|\bcolumn (for|of|with)( the)? {0}",
+}
+FIRST_COLUMN = r"(^|[，。；：、])[^，。；：、右旁后空新末]*第一[列栏](?![^，。；]{0,6}空)|\bfirst column\b(?![^.,;]{0,20}\b(right|after|next|beside|past|outside|free|empty|blank)\b)"
 # The first and the last of several rows or columns, as the place names them.
 FIRST_AND_LAST = r"from (?:the )?(?:row )?(?:\d+, )?“([^”]+)”,? down to (?:the )?(?:row )?(?:\d+, )?“([^”]+)”", r"columns [^“]*“([^”]+)” to “([^”]+)”"
 # Characters that nobody writes in Chinese (Simplified).
@@ -1799,8 +1805,10 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
         return "it does not say that every row of the table gets one"
-    if any(not re.search(rf"\b(call|name|title|titling|head|label|say)|\btop\b|标题|题目|叫|名|表头|抬头|写|{re.escape(c['value']['heading'])}\W*(column|[这那一]?[列栏])", said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
-        return "it does not say what stands above the new column"
+    if any(not re.search(HEADED["zh" if chinese(said) else "en"].format(re.escape(c["value"]["heading"])), said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
+        return "it does not say what is to be written above the new column"
+    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and re.search(FIRST_COLUMN, said, re.IGNORECASE):
+        return "the first column is not the first empty one"
     if any(not spoken.says(said, r, known["lang"]) and not re.search(rf"(?<!\d){r}(?!\d)", said) for r in far_down(task, known)):
         return "it does not say the number of the row, which is far down in the table"
     if chinese(said) and (strange := {*re.findall(f"[{TRADITIONAL}]", said)} - {*json.dumps(known, ensure_ascii=False)}):

@@ -407,6 +407,16 @@ def test_a_box_goes_to_the_middle_only_for_those_who_say_in_which_direction():
     assert make.slip(task, {}, "把标题框移到幻灯片正中间") and not make.slip(task, {}, "把标题框上下居中") and not make.slip(task, {}, "move the title box down to the middle of the slide")
 
 
+def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_written():
+    task = lambda heading: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "formula days later", "value": {"formula": "=A2+7", "heading": heading}, "place": {"kind": "new column", "at": [{"sheet": "Orders", "cells": "D1:D9"}], "says": "the first empty column to the right of the table in the tab “Orders”"}}]}
+    files = {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Day", "Who", "Boxes"], "rows": [["2026-05-24", "Farm", 3]] * 8}]}}
+    english, chinese = (lambda said: make.slip(task("Due Date"), {"lang": "en", "files": files}, said)), (lambda said: make.slip(task("到期日"), {"lang": "zh", "files": files}, said))
+    assert not any(english(f"{said} the day a week later in every row") for said in ("add a due date column and put", "in the first empty column write due date at the top, and then", "put a new column with the heading due date there with"))
+    assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
+    assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
+    assert "first empty one" in chinese("第一列标题写到期日，每一行填上七天以后的日子") and "first empty one" in english("call the first column due date and put the day a week later in every row")
+
+
 def test_the_heading_of_a_new_column_is_no_change_of_its_own(person, monkeypatch):
     p = picker(person)
     task = next(t for t in just(p, "formulas", 40, monkeypatch) if t["changes"][0]["place"]["kind"] in make.NEW_COLUMN)
