@@ -80,7 +80,7 @@ def exam(args: argparse.Namespace) -> None:
     from .exam import write
 
     only = set(args.only.read_text(encoding="utf-8").split()) if args.only else None
-    for name, number in sorted(write(args.roots, args.icons, args.out, args.count, args.seed, only).items()):
+    for name, number in sorted(write(args.roots, args.icons, args.out, args.count, args.seed, only, args.absent).items()):
         print(f"{number:4} {name}")
 
 
@@ -159,6 +159,7 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True, help="a new folder")
     p.add_argument("--count", type=int, default=150)
     p.add_argument("--only", type=Path, help="a file with the names of the tasks that may be drawn")
+    p.add_argument("--absent", type=Path, nargs="*", default=[], help="folders from the command absent. Then the list has only pairs, as many as --count says: a task that can be done, and the same request where the thing is missing")
     p.add_argument("--seed", type=int, default=SEED)
     p.set_defaults(run=exam)
 

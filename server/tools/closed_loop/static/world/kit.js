@@ -100,6 +100,31 @@
     if (d.onClose) d.onClose();
     K.report();
   };
+  K.popup = null;
+  K.pop = (pop, ended) => {
+    if (K.popup) K.popup.end("gone");
+    const el = document.createElement("div"), main = pop.buttons.findIndex((_, i) => !pop.close.includes(i));
+    el.className = `popup popup-${pop.look}${pop.filled ? " popup-filled" : ""}`;
+    el.dataset.blocker = "pop";
+    el.style.setProperty("--hue", pop.hue);
+    el.innerHTML = `<div class="popup-box" data-r="pop">${pop.look === "dialog" && pop.art ? `<div class="popup-art"></div>` : ""}<div class="grow"><h4>${K.esc(pop.title)}</h4><p>${K.esc(pop.text)}</p></div>
+      <div class="popup-acts">${pop.buttons.map((label, i) => `<button class="btn ${i === main ? "primary" : ""}" data-r="pop_${i}" data-press="${i}">${K.esc(label)}</button>`).join("")}</div>
+      ${pop.close.includes("x") ? `<button class="ib sm popup-x" data-r="pop_x" data-press="x">${K.icon("x", 16)}</button>` : ""}</div>`;
+    const end = (how) => {
+      if (!K.popup || K.popup.end !== end) return;
+      K.popup = null;
+      el.remove();
+      document.body.style.paddingTop = "";
+      ended(how);
+      if ((pop.after || [])[how]) K.snack(K.esc(pop.after[how]));
+      K.report();
+    };
+    el.addEventListener("click", (e) => { const b = e.target.closest("[data-press]"); e.stopPropagation(); if (b) end(b.dataset.press); });
+    document.body.appendChild(el);
+    if (pop.look === "strip") document.body.style.paddingTop = `${el.offsetHeight}px`;
+    K.popup = { pop, end };
+    K.report();
+  };
   K.menuOpen = null;
   K.menu = (anchor, items, { r = "menu", align = "left", above = false, onClose } = {}) => {
     K.closeMenu();
@@ -231,6 +256,7 @@
   };
   K.allBlockers = () => {
     const out = [...K.blockers()];
+    if (K.popup) out.push({ id: "pop", modal: K.popup.pop.look === "dialog", dismiss: K.popup.pop.close.map((c) => `${K.app}.pop_${c}`) });
     if (K.dlg && K.dlg.blocker) out.push({ id: K.dlg.r, modal: true, dismiss: K.dlg.cancel.map((r) => `${K.app}.${r}`), focus: K.dlg.el.contains(document.activeElement) });
     return out;
   };

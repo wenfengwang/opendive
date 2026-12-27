@@ -29,6 +29,8 @@ from .world import World
 
 SAY = tomllib.loads((HERE / "requests.toml").read_text(encoding="utf-8"))
 TRIES = 4
+# Nobody calls the computer by their own name.
+MYSELF = {"en": r"({name}|(Mr|Mrs|Ms|Miss|Dr|Doctor|Professor)\.? {family})\b", "zh": "{name}|{family}(老师|医生|大夫|护士|律师|教授|经理|师傅|老板|总|工|姐|哥)"}
 ACTS = {"en": r" (that |who )?(bought|wants?|sent|ordered|asked|said|needs|has|had|gave)\b", "zh": "(买|发|说|订|寄|送|让)"}
 BUYS, CART = {"en": r"\b(buy|order|purchase)", "zh": "买|下单"}, {"en": r"\b(cart|basket|later)\b", "zh": "购物车|稍后|以后"}
 LABELS, FOLDER = {"en": r"label|\btag|\bmark|\bflag", "zh": "标|打上|贴"}, {"en": "folder", "zh": "文件夹"}
@@ -233,11 +235,11 @@ def misleading(w: World, changes: list[Row], said: str) -> str | None:
 
 def plain(w: World, said: str) -> str:
     """Only words that somebody can say, in the right language."""
-    if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\") or "\n" in said:
+    if (w.lang == "en") == bool(CJK.search(said)) or any(c in said for c in "[]{}<>*#_/\\$=|") or "\n" in said:
         raise Bad(f"{said!r}: " + ("only plain English, without marks" if w.lang == "en" else "只用中文，不要符号"))
-    if re.search(r"(?<![A-Za-z\d])[\d][\d.,:]*(?![A-Za-z\d])", said):
+    if re.search(r"(?<![A-Za-z\d])[\d][\d.,:]*(?![A-Za-z\d])|\b\d+(st|nd|rd|th)\b", said):
         raise Bad(f"{said!r}: " + ("write numbers as words, not with digits" if w.lang == "en" else "数字要写成汉字，不能有阿拉伯数字"))
-    if said.startswith(w.people["me"]["name"]) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
+    if re.match(MYSELF[w.lang].format(name=re.escape(me := w.people["me"]["name"]), family=re.escape(me[0] if w.lang == "zh" else me.split()[-1])), said) or re.search(r"对(着)?电脑说|说话。|talking to|to the computer", said):
         raise Bad(f"{said[:60]!r}: " + ("only the words that are spoken" if w.lang == "en" else "只写说出口的话"))
     return said
 

@@ -1,0 +1,68 @@
+# How the open-weight models are asked for what is in the files. Names in braces are filled in by contents.py.
+
+subjects = ["customers", "suppliers", "products in stock", "clients", "machines and tools", "orders, each called after who placed it", "bookings, each called after the guest", "places they deliver to or visit", "jobs to be done",
+  "people who take part in something", "repairs, each called after the thing", "invoices, each called after the company"]
+
+writer = """You make up the files on a person's computer, for a computer whose user does not exist. Everything is invented but ordinary: what such a person really keeps, with plain names, \
+real-looking numbers and no jokes. Write everything in {language}, names of files too. All names are plain words with spaces between them, the way people write them, never with underscores or codes. \
+Never write placeholders such as "Example", "Lorem", "Item 1" or "Name A"."""
+
+person = """The person: {name}, {job} at {workplace} in {city}. In their free time: {interests}. Today is {today}.
+People they know: {people}.
+{also}"""
+
+sheet_long = """Plan a spreadsheet file for this person's work: a long list in which every row is about one of its {subject}. A program fills in the rows from your plan.
+
+- file: the name of the file, without an ending. tab: the name of the first tab.
+- heading: what stands above the first column, one or two words.
+- entries: what stands in the first column, from top to bottom: the names of {rows} different {subject}, such as they would really be called. These are {rows} rows of the list, not headings and not kinds of data. No numbers.
+- columns: more columns with a heading each, of these kinds:
+{columns}
+- second and third: two small tables that belong to it, such as prices, contacts or a plan, with all their cells.
+- The headings are one or two words. Cells are short."""
+
+sheet_short = """Plan a small spreadsheet file from this person's private life, such as a budget, a trip, a collection, a training log or a household list. A program fills in the rows from your plan.
+
+- file: the name of the file, without an ending. title: two to five words that stand above the table. tab: the name of the first tab.
+- heading: what stands above the first column, one or two words.
+- entries: what stands in the first column, from top to bottom: {rows} different names of things in this list. These are the rows, not headings. No numbers.
+- columns: more columns with a heading each, of these kinds:
+{columns}
+- second and third: two small tables that belong to it, with all their cells.
+- The headings are one or two words. Cells are short."""
+
+text_work = """Write a text document of this person's work, such as a report, a guide, minutes, a proposal or house rules: {parts} parts with a heading each. Every part has one or two paragraphs of 40 to 80 words. \
+Two or three parts also have a list of points. One table belongs to the document; its first row has the headings. file: the name of the file, without an ending."""
+
+text_home = """Write a text document from this person's private life, such as a letter, a travel plan, a recipe collection, notes of a club or instructions for a neighbour: {parts} parts with a heading each. Every part has \
+one or two paragraphs of 30 to 60 words. Two or three parts also have a list of points. One table belongs to the document; its first row has the headings. file: the name of the file, without an ending."""
+
+slides = """Write the slides of a talk this person gives, at work or in a club: {parts} slides with a title each and three to five short points each. No two slides have the same title. file: the name of the file, without an ending."""
+
+short = """Write short texts that this person could type while working on these files:
+{files}
+
+- comments: remarks of three to eight words that one leaves on a cell or a sentence, such as a question to a colleague or something to check
+- tabs: names for a new tab of a spreadsheet, one or two words
+- folders: names for new folders, one to three words
+- names: better names for files, two to four words, without an ending
+- headings: headings of two to five words for a text
+
+Plain words with spaces between them, no underscores, no code. No text appears twice."""
+
+labels = """This person adds new columns to their tables, and a formula fills them. Write the headings and the words for that, the way such a person would.
+
+{columns}
+
+- For numbers: `level` is the heading of a new column that says whether the number is high or low, and `high` and `low` are the two words that stand in it, such as "large" and "small" or "pricey" and "cheap", whatever fits these numbers. \
+`share` is the heading of a new column that says how much of the total each row makes up.
+- For words: `value` is one of them, `heading` is the heading of a new column that depends on whether this word stands there, and `yes` and `no` are the two words in it, such as "call" and "wait". They are not the words that stand there already.
+- For two columns with numbers: whether multiplying one by the other gives something that means anything (`sensible`), the two, and the `heading` for the result.
+
+Headings have one to three words, all others one or two. Plain words without numbers, brackets or signs. The headings are new, none of them stands there already."""
+
+[columns]
+number = "  - number ({count}): the lowest and the highest value and the number of decimals. The heading makes clear what is counted; the cells have no unit."
+choice = "  - choice ({count}): three to five short values, such as a status or a type"
+date = "  - date ({count})"
+note = "  - note ({count}): eight to twelve short remarks"

@@ -6,7 +6,6 @@ import json
 import re
 import time
 import urllib.request
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +18,12 @@ RULES = """You operate a desktop computer for a user, with nothing but the mouse
 - Make exactly one tool call at a time. Points run from 0 to 1000 across and down the whole screenshot.
 - Look at the new screenshot to see whether your last action worked. If it did not, or if something went wrong, put it right.
 - If something covers what you need, close it first.
+- Do it as people do it in the windows of the programs. Never use a terminal.
+- What you type, paste or insert takes the place of whatever is selected. If the selection has to stay, first put the cursor where the new thing goes.
+- To put the cursor at the end of a paragraph, click into its last line and press the end key. A click near the last letter often lands before the full stop.
+- In a text document a picture appears above the paragraph that the cursor is in. To get it below a paragraph, go to the end of that paragraph and press enter first.
+- A program may take some seconds to open. If you have just opened something and nothing has changed, wait before you try again.
+- What you type into a box of a toolbar or a dialog often takes effect only once you press enter.
 - As soon as the screen shows that the request is done, call finish. If the request is a question, find the answer on the screen and say it in finish."""
 
 SENTENCE = (
@@ -34,9 +39,8 @@ KEYS = {
 }
 
 
-def _tool(name: str, what: str, optional: Sequence[str] = (), **fields: dict[str, Any]) -> dict[str, Any]:
-    required = [field for field in fields if field not in optional]
-    return {"type": "function", "function": {"name": name, "description": what, "parameters": {"type": "object", "properties": fields, "required": required}}}
+def _tool(name: str, what: str, **fields: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "function", "function": {"name": name, "description": what, "parameters": {"type": "object", "properties": fields, "required": [*fields]}}}
 
 
 def _tools() -> list[dict[str, Any]]:
@@ -44,8 +48,9 @@ def _tools() -> list[dict[str, Any]]:
     element = {"type": "string", "description": "Detailed description of the thing on the screen that this is aimed at"}
     x, y = ({"type": "integer", "description": f"{axis} coordinate as integer in [0, 1000]"} for axis in "XY")
     return [
-        _tool("click", "Click at a point.", ["button", "count"], sentence=sentence, element=element, x=x, y=y,
-              button={"type": "string", "enum": ["left", "right"]}, count={"type": "integer", "description": "2 for a double click. 1 if left out"}),
+        _tool("click", "Click once at a point with the left button.", sentence=sentence, element=element, x=x, y=y),
+        _tool("double_click", "Click twice at a point with the left button, for example to open a file or a folder.", sentence=sentence, element=element, x=x, y=y),
+        _tool("right_click", "Click once at a point with the right button, for example to open a menu.", sentence=sentence, element=element, x=x, y=y),
         _tool("move", "Move the pointer to a point without clicking, for example to show what appears when it is over something.",
               sentence=sentence, element=element, x=x, y=y),
         _tool("drag", "Press the left button at the first point, move to the second and let go.",
@@ -81,7 +86,8 @@ class Move:
 
 
 def press(keys: str) -> Press:
-    names = [KEYS.get(name, name) for name in (part.strip().lower() for part in keys.split("+"))]
+    """Some answers have a list of the keys."""
+    names = [KEYS.get(name, name) for name in (part.strip().lower() for part in (json.loads(keys) if keys.startswith("[") else keys.split("+")))]
     held = [name for name in MODIFIERS if name in names]
     return Press("+".join([*held, *(name for name in names if name not in held)]))
 
@@ -104,8 +110,8 @@ def move(name: str, args: dict[str, Any], pointer: tuple[int, int] | None) -> Mo
 
     try:
         match name:
-            case "click":
-                actions = (Click(point(), args.get("button") or "left", whole(args.get("count") or 1)),)
+            case "click" | "double_click" | "right_click":
+                actions = (Click(point(), "right" if name == "right_click" else "left", 2 if name == "double_click" else 1),)
             case "move":
                 actions = (Hover(point()),)
             case "drag":
@@ -154,8 +160,8 @@ def png(picture: Image.Image) -> bytes:
 class Talk:
     """The conversation about one task. Only the last few pictures stay in it."""
 
-    def __init__(self, request: str):
-        self.messages: list[dict[str, Any]] = [{"role": "system", "content": RULES}, {"role": "user", "content": request}]
+    def __init__(self, request: str, hint: str = ""):
+        self.messages: list[dict[str, Any]] = [{"role": "system", "content": RULES}, {"role": "user", "content": f"{request}\n\nHint: {hint}" if hint else request}]
 
     def show(self, picture: bytes) -> None:
         shown = {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(picture).decode()}}

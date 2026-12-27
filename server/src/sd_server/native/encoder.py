@@ -1,9 +1,10 @@
-"""The frozen picture and sound encoders of the base model, run on many sessions at once.
+"""The picture and sound encoders of the base model, run on many sessions at once.
 
 The vectors are the ones the base model's live session computes second by second, up to rounding.
 """
 
 from collections.abc import Sequence
+from functools import cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ LEAD = 560  # the live session puts this many zero samples before the recording
 MEL_FRAMES = 104  # one second and the overlap for its convolutions. The first second has 102
 SECOND = 50  # positions of one second in the sound encoder, before pooling
 MEMORY = 29  # after this many seconds the sound encoder forgets everything and starts again
+VIEWS_AT_ONCE = 64
 
 
 def enlarged(size: tuple[int, int], image_processor, tiles: int) -> tuple[int, int]:
@@ -42,6 +44,14 @@ def cut(picture: Path, image_processor, max_views: int) -> tuple[tuple[np.ndarra
                  for row in ([overview], *tiles))
 
 
+def outline(picture: Path, image_processor, max_views: int) -> tuple[tuple[tuple[Path, int, int], ...], ...]:
+    """In place of each view that cut() gives, where it is found there: the picture, the row and the place in the row. Only the size of the picture is read."""
+    most = max(1, max_views - 1)
+    with Image.open(picture) as image:
+        columns, rows = image_processor.get_sliced_grid(enlarged(image.size, image_processor, most), most) or (0, 0)
+    return tuple(tuple((picture, row, column) for column in range(columns if row else 1)) for row in range(rows + 1))
+
+
 def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
     """(seconds, 80, 104) for (seconds, 16000) samples. Each second is scaled by what was heard up to then."""
     processor.set_streaming_mode(mode="exact", chunk_ms=1000, first_chunk_ms=1035, cnn_redundancy_ms=20,
@@ -57,25 +67,54 @@ def spectrogram(sound: np.ndarray, processor) -> np.ndarray:
     return out
 
 
+@cache
+def places(rows: int, columns: int, side: int, device):
+    """Where the patches of a view are in the encoder's table of positions, which has this many rows and columns. The base model's code works this out again for every view."""
+    import torch
+
+    edges = torch.arange(1 / side, 1.0, 1 / side)
+    row, column = (torch.bucketize(torch.arange(0, 1 - 1e-6, 1 / torch.tensor(n)), edges, right=True) for n in (rows, columns))
+    return (row[:, None] * side + column).flatten().to(device)
+
+
+def resample(resampler, x, rows: int, columns: int):
+    """Turns what the encoder has made of each view into 64 vectors."""
+    query = resampler.ln_q(resampler.query)[:, None]
+    x = resampler.ln_kv(resampler.kv_proj(x)).transpose(0, 1)
+    where = resampler.pos_embed[:rows, :columns].flatten(0, 1)[:, None].to(x.dtype)
+    x = resampler.attn(query.expand(-1, x.shape[1], -1), x + where, x, need_weights=False)[0].transpose(0, 1)
+    return resampler.ln_post(x) @ resampler.proj
+
+
 def encode_pictures(model, patches, sizes):
-    """(views, 64, width) for patches of (views, longest view or more, 14, 14, 3). sizes has the rows and columns of each view."""
+    """(views, 64, width) for patches of (views, longest view or more, 14, 14, 3). sizes has the rows and columns of each view.
+
+    Views of one size go through together. Then nothing is padded, and the attention needs no mask, which would make PyTorch take a slower way.
+    If the resampler learns, it is computed again for the gradient. Otherwise it would keep about 20 times as much as it is given.
+    """
     import torch
     from torch.nn.functional import scaled_dot_product_attention
+    from torch.utils.checkpoint import checkpoint
 
-    vision = model.vpm
-    patches = patches[:, :sizes.prod(1).max()]
-    pixels = patches.permute(0, 4, 2, 1, 3).flatten(3)
-    pixels = ((pixels.float() / 255 - 0.5) / 0.5).to(vision.dtype)
-    there = torch.arange(patches.shape[1], device=patches.device) < sizes.prod(1, keepdim=True)
-    x = vision.embeddings(pixel_values=pixels, patch_attention_mask=there[:, None], tgt_sizes=sizes)
-    mask = None if there.all() else there[:, None, None]
-    for layer in vision.encoder.layers:
-        attention, y = layer.self_attn, layer.layer_norm1(x)
-        q, k, v = (project(y).unflatten(-1, (attention.num_heads, -1)).transpose(1, 2)
-                   for project in (attention.q_proj, attention.k_proj, attention.v_proj))
-        x = x + attention.out_proj(scaled_dot_product_attention(q, k, v, attn_mask=mask).transpose(1, 2).flatten(2))
-        x = x + layer.mlp(layer.layer_norm2(x))
-    return model.resampler(vision.post_layernorm(x), sizes)
+    vision, resampler = model.vpm, model.resampler
+    table, learns = vision.embeddings, torch.is_grad_enabled() and resampler.query.requires_grad
+    last = partial(checkpoint, resample, use_reentrant=False, preserve_rng_state=False) if learns else resample
+    resampler._adjust_pos_cache(sizes, patches.device)
+    out = resampler.query.new_empty(len(sizes), *resampler.query.shape)
+    kinds, kind = sizes.unique(dim=0, return_inverse=True)
+    for number, (rows, columns) in enumerate(kinds.tolist()):
+        for some in (kind == number).nonzero()[:, 0].split(VIEWS_AT_ONCE):
+            pixels = patches[some, :rows * columns].permute(0, 4, 2, 1, 3).flatten(3)
+            pixels = ((pixels.float() / 255 - 0.5) / 0.5).to(vision.dtype)
+            x = table.patch_embedding(pixels).flatten(2).transpose(1, 2) + table.position_embedding(places(rows, columns, table.num_patches_per_side, pixels.device))
+            for layer in vision.encoder.layers:
+                attention, y = layer.self_attn, layer.layer_norm1(x)
+                q, k, v = (project(y).unflatten(-1, (attention.num_heads, -1)).transpose(1, 2)
+                           for project in (attention.q_proj, attention.k_proj, attention.v_proj))
+                x = x + attention.out_proj(scaled_dot_product_attention(q, k, v).transpose(1, 2).flatten(2))
+                x = x + layer.mlp(layer.layer_norm2(x))
+            out[some] = last(resampler, vision.post_layernorm(x), rows, columns)
+    return out
 
 
 def encode_sound(model, mel, seconds: Sequence[int]):

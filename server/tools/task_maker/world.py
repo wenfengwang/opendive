@@ -178,8 +178,15 @@ class World:
         return self.kinds[self.products[i]["cat"]]
 
     def search(self, i: str, route: str) -> str:
-        """What is typed to find a product."""
+        """What is typed to find a product. A route in quotation marks is the words themselves."""
+        if route.startswith('"'):
+            return route[1:-1]
         return self.kind(i) if route.startswith("kind") else self.products[i]["brand"].lower()
+
+    def finds(self, i: str, words: str) -> bool:
+        """Whether the shop shows a product for these words, by the rule of results() in shop.html."""
+        known, words = self.products[i]["keywords"], words.lower().strip()
+        return bool(words) and (words in known or all(word in known for word in words.split()))
 
     def values(self, cells: dict[str, str]) -> dict[str, Any]:
         """What the cells show, with the formulas worked out as the page does."""

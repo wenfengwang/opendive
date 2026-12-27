@@ -188,7 +188,7 @@ def _(lg: L):
             if o.state["os"]["active"] != "chat":
                 return [Click(("os.app_chat",))]
             if c["active"] != cid:
-                return [Click((f"chat.conv_{cid}",))]
+                return chat.to_conv(o, cid)
             if link in c["draft"]:
                 return [Key(("enter",)), Click(("chat.send",))]
             if o.state["os"].get("focus") != "chat.composer":

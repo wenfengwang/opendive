@@ -19,7 +19,7 @@ from made_apps import contained as containers  # noqa: E402
 from made_apps import sessions  # noqa: E402
 from made_apps.agree import changes  # noqa: E402
 from made_apps.design import AXES, design, question  # noqa: E402
-from made_apps.exam import draw  # noqa: E402
+from made_apps.exam import draw, pairs  # noqa: E402
 from made_apps.model import Gate  # noqa: E402
 from made_apps.page import Unusable, improved, mark, mended, page, parts, renamed, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
@@ -357,6 +357,16 @@ def test_an_exam_has_as_much_as_there_is_of_every_kind_and_no_goal_twice():
     assert all(12 <= number <= 15 for number in Counter(row["length"] for row in chosen).values())
     assert min(Counter(row["app"] for row in chosen).values()) >= 4
     assert len(draw(rows, 1000, 1)) == 72
+
+
+def test_an_exam_can_have_pairs(tmp_path):
+    (tmp_path / "a0010b" / "play").mkdir(parents=True)
+    gone = {"id": "a0010b-003", "version": 2, "absent": ["Milk"], "start": {"data": {"notes": []}, "ui": {}}, "wanted": {"data": {"notes": []}, "seen": {}}, "inputs": 2, "log": [{"kind": "move", "grid": [5, 5]}, {"kind": "scroll", "axis": "y", "ticks": -3, "grid": [5, 5]}]}
+    (tmp_path / "a0010b" / "play" / "absent.jsonl").write_text("".join(json.dumps(gone | {"id": name}) + "\n" for name in ("a0010b-003", "a0010b-004")))
+    row = {"id": "a0010b-003v2", "page": "a0010b", "request": "Tick off the milk.", "start": {"data": {"notes": [{"id": 1}]}, "ui": {}}, "wanted": {"data": {}, "seen": {}}, "steps": 4, "way": []}
+    [there, missing] = pairs([row, row | {"id": "a0010b-004"}], [tmp_path], 30, 1)
+    assert there == row | {"pair": "pair-01"}
+    assert missing == there | {"id": "a0010b-003v2x", "absent": ["Milk"], "start": gone["start"], "wanted": gone["wanted"], "steps": 2, "way": [{"HOVER": (5, 5)}, {"SCROLL": {"axis": "y", "delta": -3}}]}
 
 
 class Fake:

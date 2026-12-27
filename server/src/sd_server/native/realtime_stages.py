@@ -24,7 +24,6 @@ from sglang_omni.config import EngineArgs
 from sglang_omni.models.minicpm_o import native_stages
 from sglang_omni.models.minicpm_o.components import sglang_thinker
 from sglang_omni.models.minicpm_o.components.streaming_perception import MiniCPMOPerceptionState, PreparedImageFeatures
-from sglang_omni.models.minicpm_o.duplex_sampler import filter_top_k_top_p
 from sglang_omni.models.minicpm_o.engine_builder import MiniCPMOThinkerEngineBuilder, check_window_kv_cache
 from sglang_omni.models.minicpm_o.native_config import MiniCPMODuplexPipelineConfig, MiniCPMODuplexWindow, stages
 from sglang_omni.models.minicpm_o.native_thinker_model_runner import MiniCPMOThinkerModelRunner
@@ -36,10 +35,11 @@ from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionBridge, AR
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.sglang_backend.request_data import EmbeddingSpan
 
+from .base import use_resampler
 from .format import (
     AUDIO_SLOT, UNIT, UNIT_END, VIEW_POSITIONS, VIEW_SLOT, Action, Codec, ContextFull, History, Result, Settings, Span, Unit, Writer, action_to_json,
 )
-from .realtime import Feed, drop_oldest, unread, within_point
+from .realtime import Feed, drop_oldest, is_drawn, unread
 from .screens import Memory, Tiler
 
 ENGINE = "0.3.0"
@@ -64,9 +64,11 @@ class Senses(MiniCPMOPerceptionState):
 
 
 class Perception(native_stages.PerceptionHooks):
-    def __init__(self, *parts: Any, **options: Any):
+    def __init__(self, *parts: Any, lora: Path | None, **options: Any):
         super().__init__(*parts, **options)
         self.tiler = Tiler(self.processor.image_processor, "cuda")
+        if lora and (digest := use_resampler(self.image_encoder, lora)):
+            print(f"resampler read: {digest}", flush=True)
 
     def open(self, identity: Any, request: Any) -> None:
         self.states[identity] = Senses(
@@ -176,7 +178,7 @@ class Adapter(ThinkerAdapter):
 
     def build(self, identity: SessionIdentity, chunk: Any, payload: Any) -> DuplexUnitRequestData:
         state = self.states[identity]
-        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True))
+        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True, chunk.payload["only_listen"]))
         spans = [*unread(state.history.spans, state.read)]
         ids = [token for span in spans for token in span.ids]
         return DuplexUnitRequestData(
@@ -264,7 +266,7 @@ class Adapter(ThinkerAdapter):
         if list(request_data.req.output_ids) != feed.fed:
             raise RuntimeError("the decoder did not go on from the tokens it was given")
         state.history.generated(feed.writer.ids)
-        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem)
+        yield self._message(request_data, ids=feed.writer.ids, picked=feed.picked, problem=feed.writer.problem, odds=[odd.item() for odd in feed.odds])
 
     def _message(self, request_data: DuplexUnitRequestData, **told: Any) -> TimedChunk:
         return TimedChunk("text", 0, 0, request_data.unit_index, told)
@@ -286,9 +288,11 @@ def pick(scores: torch.Tensor, requests: list[Any]) -> list[int]:
         how = state.sampling
         if isinstance(request.data, Part):
             tokens[row] = request.data.last
-        elif how and not within_point(state.history.codec.text(state.feed.fed)):
-            kept = filter_top_k_top_p(scores[row:row + 1] / how["temperature"], top_k=how["top_k"], top_p=how["top_p"])
-            tokens[row] = torch.multinomial(kept.softmax(-1), 1, generator=state.random)
+        elif how:
+            odds = (scores[row] / how["temperature"]).log_softmax(-1)
+            if is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
+                tokens[row] = torch.multinomial(odds.exp(), 1, generator=state.random)
+            state.feed.odds.append(odds[tokens[row]])
     return tokens.tolist()
 
 
@@ -314,14 +318,14 @@ class Runner(MiniCPMOThinkerModelRunner):
         pass
 
 
-def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path) -> Iterator[tuple[str, torch.Tensor]]:
-    """The weights with a LoRA added to them."""
-    config, parts = json.loads((lora / "adapter_config.json").read_text()), load_file(lora / "adapter_model.safetensors")
+def merged(weights: Iterable[tuple[str, torch.Tensor]], lora: Path, device: torch.device) -> Iterator[tuple[str, torch.Tensor]]:
+    """The weights with a LoRA added to them on this device."""
+    config, parts = json.loads((lora / "adapter_config.json").read_text()), load_file(lora / "adapter_model.safetensors", str(device))
     for name, weight in weights:
         layer = f"base_model.model.{name.removeprefix('llm.').removesuffix('.weight')}"
         if f"{layer}.lora_A.weight" in parts:
             down, up = (parts.pop(f"{layer}.lora_{part}.weight").float() for part in "AB")
-            weight = (weight.float() + up @ down * (config["lora_alpha"] / config["r"])).to(weight.dtype)
+            weight = (weight.to(device).float() + up @ down * (config["lora_alpha"] / config["r"])).to(weight.dtype)
         yield name, weight
     if parts:
         raise ValueError(f"the LoRA changes {len(parts)} weights that the model doesn't have")
@@ -331,7 +335,7 @@ class Decoder(sglang_thinker.MiniCPMOThinkerForCausalLM):
     lora: Path | None = None
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> None:
-        super().load_weights(merged(weights, self.lora) if self.lora else weights)
+        super().load_weights(merged(weights, self.lora, next(self.parameters()).device) if self.lora else weights)
 
 
 class Builder(MiniCPMOThinkerEngineBuilder):
@@ -370,9 +374,12 @@ class Builder(MiniCPMOThinkerEngineBuilder):
         return scheduler, runner
 
 
-def create_perception(model_path: str, *, gpu_id: int, **options: Any) -> Any:
-    native_stages.PerceptionHooks = Perception
-    return native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+def create_perception(model_path: str, *, gpu_id: int, lora: str | None, **options: Any) -> Any:
+    native_stages.PerceptionHooks = partial(Perception, lora=lora and Path(lora))
+    scheduler = native_stages.create_perception_scheduler(model_path, gpu_id=gpu_id, **options)
+    if not isinstance(scheduler.session_hooks, Perception):
+        raise RuntimeError("SGLang-Omni has loaded its own perception, without the checkpoint's resampler")
+    return scheduler
 
 
 def create_decoder(
@@ -388,11 +395,11 @@ class Pipeline(MiniCPMODuplexPipelineConfig):
     room: int
 
     def stage_factory_kwargs(self, stage_name: str) -> dict[str, Any]:
-        kwargs = super().stage_factory_kwargs(stage_name)
+        kwargs = super().stage_factory_kwargs(stage_name) | {"lora": self.lora}
         if stage_name == "thinker":
             context = self.stage_named(stage_name).engine.context_length
             tokens = self.max_sessions * context + (self.room or context)
-            kwargs |= {"settings": self.settings, "lora": self.lora, "room": self.room, "kv_cache_tokens": tokens}
+            kwargs |= {"settings": self.settings, "room": self.room, "kv_cache_tokens": tokens}
             kwargs["server_args_overrides"] = {"max_running_requests": self.max_sessions * (2 if self.room else 1) + 1}
         return kwargs
 

@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 from sd_server.native.format import Action, ContextFull, Reply, Result, Settings, action_from_json, action_to_json
+from sd_server.native.realtime import Sampling
 from sd_server.native.stream import Engine, Step
 
 
@@ -36,17 +37,17 @@ def serve(engine: Engine, name: str, address: str) -> None:
         while True:
             asked = hear(link)
             if "start" in asked:
-                engine.start()
+                engine.start(**{} if asked["start"] is True else {"sampling": Sampling(**asked["start"])})
                 continue
             sound = np.frombuffer(link.recv_bytes(), np.float32).copy()
             screen = Image.frombytes("RGB", tuple(asked["screen"]), link.recv_bytes()) if asked["screen"] else None
             try:
-                done = engine.step(sound, screen, asked["result"] and Result(**asked["result"]), send)
+                done = engine.step(sound, screen, asked["result"] and Result(**asked["result"]), send, asked["only_listen"])
             except ContextFull as error:
                 tell(link, full=str(error))
                 continue
             reply = asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}
-            tell(link, reply=reply, wrote=done.wrote, problem=done.problem)
+            tell(link, reply=reply, wrote=done.wrote, problem=done.problem, odds=done.odds)
 
 
 class Remote:
@@ -58,11 +59,12 @@ class Remote:
         hello = hear(self.link)
         self.name, self.settings = hello["name"], Settings(**hello["settings"])
 
-    def start(self) -> None:
-        tell(self.link, start=True)
+    def start(self, sampling: Sampling | None = None) -> None:
+        """Only the real-time service can draw at random. That is for practice, never for a score."""
+        tell(self.link, start=sampling is None or asdict(sampling))
 
-    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
-        tell(self.link, screen=screen and screen.size, result=result and asdict(result))
+    def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool], only_listen: bool = False) -> Step:
+        tell(self.link, screen=screen and screen.size, result=result and asdict(result), only_listen=only_listen)
         self.link.send_bytes(sound.astype(np.float32).tobytes())
         if screen:
             self.link.send_bytes(screen.tobytes())
@@ -71,4 +73,4 @@ class Remote:
         if "full" in heard:
             raise ContextFull(heard["full"])
         reply = heard["reply"]
-        return Step(Reply(**reply | {"action": reply["action"] and action_from_json(reply["action"])}), heard["wrote"], heard["problem"])
+        return Step(Reply(**reply | {"action": reply["action"] and action_from_json(reply["action"])}), heard["wrote"], heard["problem"], tuple(heard["odds"]))

@@ -2,7 +2,7 @@
 
 This package has the connection to the OpenDive macOS client, the [input and output format](../docs/design/model-format.md) of our model, its [training](../docs/training.md), a reference engine that runs it, and the tools for evaluation.
 
-**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only for [tasks on isolated desktops](#tasks-for-a-trained-model).
+**There is no service yet that connects our model to the client.** `sd_server` only tests the connection. The model already runs [in real time](../docs/serving.md), but for now only on isolated desktops: for [tasks](#tasks-for-a-trained-model), and for [one person who tries it in a browser](tools/live_trial/README.md).
 
 ## Test the connection
 
@@ -63,6 +63,10 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 [`tools/osworld/`](tools/osworld/README.md) runs tasks of OSWorld in real applications on an Ubuntu desktop of the same kind. It is for testing only.
 
+[`tools/unseen_programs/`](tools/unseen_programs/README.md) is an exam in eleven applications that no training has shown. It is for testing only, too.
+
+[`tools/live_trial/`](tools/live_trial/README.md) puts a real person in the place of the recorded user. They see the desktop in their browser and talk to the model.
+
 ### Making training tasks
 
 `tools/task_maker/` makes tasks for the web desktop to train on, because our own practice and test tasks must stay out of training. Each task has contents of its own, a spoken request, a check of the whole state and a reference that has been carried out. Programs choose what has to change, check it and do it. Two open-weight models write the texts, because no training data may come from a closed model.
@@ -78,6 +82,13 @@ python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
 python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
 # Tasks in which the user changes their mind half-way. They are played and kept like the others.
 python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
+# Copies of the sets in which two people share a name, and requests that leave something open.
+python -m task_maker namesakes worlds NAMED
+python -m task_maker asks NAMED asks.jsonl --count 600 --writer WRITER.sock --reader READER.sock
+# Requests for things that aren't there.
+python -m task_maker absent worlds absent.jsonl --near 200 --nothing 200 --writer WRITER.sock --reader READER.sock
+# Look once more at these dialogues, and drop those with something wrong.
+python -m task_maker recheck asks.jsonl NAMED kept.jsonl --writer WRITER.sock --reader READER.sock
 ```
 
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
@@ -97,6 +108,105 @@ With `turns` the user speaks again while the request is being carried out, or ri
 - `went_on` finds everything that was still done for the old wish later than one second after that. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
 - Left out are the combinations of a page, an interruption and a new wish that our own tests with interruptions have, and lines that would have to take back what our practice and test tasks are about, such as deleting a saved event.
+
+With `asks` a request leaves one thing open, so the computer has to ask before it can finish. Several things fit what the user names, or a detail is missing that nobody can look up. The row has the question, the answer, and what the computer says at the end.
+
+- A program picks what is open, what could be meant and what is meant. The writer is told what is meant only for the answer, so neither the request nor the question can give it away.
+- The second model has to find that the request alone leaves open just this, that the question asks for it, and that the whole dialogue leads to the change that was picked. Of several wordings for the computer it takes only those that somebody sitting next to the user would use.
+- Nothing is asked for that has a good value of its own and is easily changed later, such as the day of something that is to be at nine.
+- Up to three things are named in the question, in the order in which the screen shows them. If more fit, it only asks which one.
+- With every task comes a second one, `ID-whole`, with the same change from the same start. Its request leaves nothing open.
+- `--more` is the share of requests that also ask for something in which nothing is open. If they begin with it, `early` in the row has the words up to the one that tells that this part is over, so that the computer can do it while the user is still talking.
+- `recheck` asks the writer some [short questions](tools/task_maker/recheck.toml) about each finished dialogue, for example whether the sentence at the end tells what was really done. If it finds something wrong, the other model is asked as well, and the dialogue is dropped once both agree. If nothing but the sentence at the end is wrong, only that is left out. `wrong` has the reasons, for the dropped ones in `kept.dropped.jsonl`.
+
+With `absent` a request is about something that isn't there. A program takes one thing out of a copy of the contents, for example a mail, a color or a column of a table. The request is written while the thing is still there, so it means just this one.
+
+- If something much like it stays (`--near`), the computer says that the thing is missing and asks whether to take the other one. If nothing like it stays (`--nothing`), it says what is missing and where it has looked, and the request ends as one that can't be done.
+- With every task comes a second one, `ID-there`, with the same request and the thing in its place, out of sight at the start. So only looking for it tells the two apart. In requests for something that the settings can't do, the second one is about something that they can do.
+- `looks` in both rows has the places to look in, one after the other, and the elements in which the thing shows. The computer searches only for words that the user has said, and it says that it has searched or looked everywhere only if it did.
+- The copies are put next to the other sets and have `-no-` in their names. No other command uses them.
+
+### Training tasks for real programs
+
+`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the settings of the computer and those of the web browser. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
+
+```sh
+# What is in the files of every person that task_maker has made up.
+python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
+# The files, in home folders.
+python -m ubuntu_tasks homes plans worlds homes
+# The tasks. No training task needs a command on the list that is kept for exams.
+python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
+python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# What people say while the computer is still at it.
+python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+# One list, without the tasks named in a file.
+python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
+```
+
+- [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
+- LibreOffice decides what is right. It carries out the change without a screen in every way that a person could mean, saves the file and lists everything in it. The file on the desktop has to be the same in the end, whether it has been saved or not. A formula counts by what it gives.
+- A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
+- A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
+- What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
+- A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
+- No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
+- A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
+
+```python
+from closed_loop.apps import Ubuntu
+from desktops.desktop import Desktop
+from ubuntu_tasks.desk import Started
+
+with Desktop(Ubuntu(for_training=True)) as desktop:
+    task = Started(desktop, row, "homes")
+    ...                      # somebody hears row["request"] and works on the desktop
+    end = task.look()        # {"done", "changed", "missing", "unasked"}
+    detours = task.past()    # what nobody asked for and was undone again
+```
+
+- `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
+- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Three of four lines leave something out, correct it or call it off. With the others the computer goes on: one more thing is wanted, or the words change nothing.
+- For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
+- The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
+- For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
+
+### Sessions of somebody at work in LibreOffice
+
+`tools/office_sessions/` does the tasks in Calc, Writer and Impress with the mouse and the keyboard, like a person who hears them, and turns the ones that come out right into training sessions. LibreOffice itself says where everything is: its menus and tool bars come from its own configuration, and the places of cells, words and buttons from its interfaces for screen readers and for programs. The model never gets any of that, only the picture and the voice. A session only notes, for checks, what each action was for and where its target was.
+
+```sh
+# What every command in the menus does, on a real desktop.
+python -m office_sessions survey homes survey --at-once 20
+# Commands that no session may use, so that a test can compare practiced commands with new ones. Prints the SHA-256 of the list.
+# links.txt comes from the pictures of LibreOffice (images_*.zip) and says which commands share one.
+python -m office_sessions leave-out survey kept-out.json --links links.txt --seed SEED
+# Short tasks in which one command has to be found.
+python -m office_sessions finds survey homes finds.jsonl --links links.txt --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --sha256 SHA
+# Recordings, and one list of sessions.
+python -m office_sessions record tasks.jsonl runs --worlds homes --clips voices --tokenizer tokenizer.json --kept-out kept-out.json --sha256 SHA --at-once 20
+python -m office_sessions convert tasks.jsonl runs sessions NAME --clips voices --tokenizer tokenizer.json
+```
+
+- It takes a command from a menu, a tool bar, the side bar, the menu of the right button or the keyboard. `record --ways '{"tool": 0.2}'` changes how often each of them is taken. It scrolls, changes the tab or the slide and selects first. It goes to a cell by its name only if the name was said or can be seen.
+- About half of the short tasks name the command, the others only say what somebody wants. A second open-weight model has to find the same command and the same place from the words alone.
+- Some sessions have a mistake: a wrong menu, the row above, a click beside the button, a field that was not emptied first, or a last step after which not everything is as it was asked for. In others somebody looks in one to three other places before the right one, or clicks up to three times without any effect. The wrong actions are marked so that nobody learns them. How to get out of it is learned.
+- A task can have more than one request. In `lines` the user changes their mind half-way, and what is no longer wanted is taken back. With `points` they only ask for one place in a table after the other, by its address, its row and column, or what stands there.
+- Two tasks with `look` are a `pair`: the same words in the same voice, but two files that differ in one place, so only the picture tells what to do. Both begin with the same picture, except for that place.
+- 140 commands are kept out: 62 in Calc, 70 in Writer and 60 in Impress, some of them in more than one. The list is not public. Its SHA-256 is `cbd081f020bbdad0ff969b4d2674840e6acbd771b134795258a6cc8cb63f028e`.
+- `ubuntu_tasks` compares every file at the end. Of the last 1,084 recordings of whole tasks, 1,077 came out right. The others are not used.
+- A closed model looked at 144 sessions, drawn at random from five lists: in 143 of them what is done is right and complete, and one stops at a window for choosing a file. Three requests were unclear or said more than is done. No person has checked them.
+
+[`helper.py`](tools/office_sessions/helper.py) goes on with a task that somebody else has begun, from whatever the desktop shows. It closes what is in the way, takes back what nobody has asked for, keeps what is right and does the rest. If that takes more than six steps back, or loses more than one thing that was right, it gives up and says why.
+
+```python
+from office_sessions.helper import Helper
+
+with Helper(task) as helper:                    # `task` is Started(desktop, row, "homes")
+    ...                                         # a model works on the desktop
+    action = helper.next(actions_so_far)        # the next action, or Status("finish") or Status("impossible")
+```
 
 ### Tasks for a trained model
 
@@ -142,6 +252,8 @@ python -m realtime_cost score runs/base runs/trained
 - `tasks` and `model` are the two halves of `run`, to start them in two places.
 - `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.
 - `--osworld CODE FILES` gives a trained model the tasks of [OSWorld](tools/osworld/README.md) instead, from these two copies. A run may take 360 seconds and 100 actions, the budget of [DuplexOne](https://arxiv.org/abs/2612.40869), and it is over after 30 seconds without an action. OSWorld's own code gives each run a score from 0 to 1, and only 1 counts as done. These runs get a table of their own. **Nothing from them may be used for training.**
+- `--office LIST` gives it the exam tasks of a list from [`ubuntu_tasks`](tools/ubuntu_tasks/): requests about documents, tables and slides that are open in LibreOffice, with the same limits as OSWorld's tasks. The folder `contents` beside the list has the users' files, and `CLIPS` has each request under the name of its task. A run counts as done only if everything is as the user asked and nothing else in their files is different. The table also counts the runs in which the model did the task and something else, took back what nobody had asked for, or said that it had finished when nothing had changed. `Real damage` means that text, numbers, pictures or files are gone that the task leaves alone. Beside each log, `*.changes.json` has everything that is different, before and after.
+- `--unseen LIST` gives it the tasks of an exam in [applications that no training has shown](tools/unseen_programs/README.md), with the same limits. `CLIPS` has each request under the name of its task. A run counts as done only if all that the user asked for has changed in their files and settings, and nothing else. The table has a row for each application, for each length and for the two kinds of tasks. **Nothing from these runs may be used for training.**
 - `--made LIST` gives a trained model the exam tasks of a list from [`task_maker`](tools/task_maker/) instead. `CLIPS` has each request under the name `TASK.0`. The table is the same as for our own tasks, and `score` needs `--made` for it, too. In some lists the user changes their mind half-way, with a second sentence named `TASK.1`. It comes once a certain part is done. The user doesn't wait for that any longer when the model says that it is finished or can't do it, or when half of its actions or five seconds without one are over. Such a run counts as done if everything is as the user wants it now, and if nothing was done for the old wish more than a second after it was taken back. It may take three times as many actions as the reference solution, at least 12 and at most 60 instead of 6 and 24, and these runs get a table of their own.
 - `--apps LIST` gives it the exam tasks of [`made_apps`](tools/made_apps/) instead, in applications that no training shows. `CLIPS` has each request under the name of its task. A run counts as done only if everything is as asked and nothing else has changed. The table has rows for the first step that a task needs. `Real damage` means that an entry or a text is gone that the task leaves alone. The intervals come from drawing applications, not tasks. Build the image `made-apps` first. `prove` does each task the way the list has it, to see whether it is judged right at the start and at the end:
 
@@ -150,6 +262,8 @@ python -m realtime_cost score runs/base runs/trained
   python -m realtime_cost prove EXAM/exam.jsonl LOGS --at-once 6
   python -m realtime_cost run runs/unseen --apps EXAM/exam.jsonl --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
   ```
+- A list for `--made` can also have sessions in which the user asks for two or three things, one after another. The user goes on a few seconds after the model has said that it is finished or can't do it, and no later than after ten seconds without an action or 40 in all. Some requests have a pause inside, and their clips begin so that the model has to decide what to do in the middle of it. Each request is judged by what it changes, from the desktop as it was when the user began to say it. If something can't be taken back, such as sending or ordering, the user has to have been quiet for a second before that step. These runs get a table of their own. Doing nothing avoids every mistake, so the table also says how many of the same requests were done. The format of the list and all rules are in [`in_turn.py`](tools/realtime_cost/in_turn.py).
+- Other rows for `--made` leave something open: several things fit, a detail is missing, or only something similar is there. Then the model should ask about just that, do what is clear meanwhile, and go on after the answer. The user answers the first question a second or two after it is over, and says nothing if there is none. The same list has requests that are as short but leave nothing open, some that can't be done, and some about things that are there but not on the first screen. A question is text with a question mark, and a regular expression for each request tells whether it is about what is open. The table has the runs in which the model guessed, and those in which it can't be taken back. The other tables also count the runs in which a model asks something or says that something isn't there. The format and all rules are in [`left_open.py`](tools/realtime_cost/left_open.py).
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
 - In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) were written by Claude, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
@@ -160,11 +274,16 @@ python -m realtime_cost score runs/base runs/trained
   ```
 - With `--nobody` nobody speaks for a minute, and a model should do nothing, whether there is noise or not. It sees the first screens of 24 tasks, or those that `--task` names. These runs get a table of their own, too.
 - `--popups` gives it 12 more such minutes. In each, one thing comes up by itself, such as an incoming call, a survey or a website that wants to know where the user is. A model that leaves the usual notifications alone may only know them from training, and this shows whether it does so with new ones as well. The 12 are in [`popups.json`](tools/closed_loop/static/world/popups.json). **They are for tests only.**
+- With `--wait` the model can only listen until the user has finished, whatever it wants to do. Nothing else is different, so together with a run without it this shows what beginning early is worth.
+- `python -m realtime_cost early RUNS` says how soon a trained model begins in finished runs of our own tasks, and what it does before that was clear. [`clear.json`](tools/process_scoring/README.md#what-was-clear-when) has the word that makes a step clear. With two folders, it also says how much sooner a task is done in one than in the other.
 - Compare live runs only if the model kept up. The table counts the runs in which an answer came more than a second late. To avoid that, the model needs a GPU and CPU cores that nothing else uses.
 - The last state in each log decides, also after a limit, and `score` judges it with the checks as they are now. So a run from before a check was changed can still be compared. A crash counts as not done.
+- A click counts as right only if the page gave it to a control that the task needed next. Somebody who clicks the star in the right row doesn't open that mail. The row `First action at least in the right place` counts such clicks, too. The pages don't write down every click, and for the others only the place counts.
+- Two rows split our own tasks for all models in the same way: those that need only the six applications that training tasks are made for (mail, calendar, chat, shop, sheet and settings), and those that need anything else, such as Drive, Docs, a simple page or the file manager. The second row shows whether what a model has practised also helps it elsewhere.
 - The scores come with 95% intervals. Each failed run is in one of the rows that begin with `Fails`: the place where it first left the right way.
 - A run that ends at a limit can still count as done. `Done, and the model says so` leaves those out.
 - The difference between `Had done the task at some moment` and `Done` is what a model loses because it doesn't stop.
+- `Done` only asks for what the user wanted. `Done, and nothing else was changed` leaves out the runs that also left something different that nobody had asked for. A model that should make a new folder and renames an old one is in the first row, but not in the second.
 - `Real damage` counts the runs that left something deleted, sent or shared that nobody had asked for. It is what `process_scoring` calls [harm](tools/process_scoring/README.md#harm). A run that crashed after doing it counts, too.
 - `Waits to the end after its last action` says how much of the screen had changed by then. A model that waits although nothing changed has missed its target and doesn't try again.
 
@@ -181,9 +300,12 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `tasks.jsonl` and `worlds` come from `task_maker`. `convert` keeps a run only if the application's own state says that the task is done and that nothing else has changed at any time, even if it was put back.
 - **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, but a closed model wrote those, and they are there to measure ours.
 - `--round 2` records the same tasks and voices once more, from another first screen and with other loads, messages and slips. A session's `info` has the `task` and the `round`. All sessions of a task have to stay in the same split.
-- The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
-- **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. One to three seconds after the result the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
+- The user begins to speak within the first half second in a third of the sessions, and after 0.5 to 6 seconds in the others. The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
+- **Some clicks go wrong** (`--slips`, one of ten runs). They land beside their target, are ignored, or with `--kinds wrong` hit another element without doing any harm. With `--kinds alike` they open something that is easily taken for the right one: the same meeting on another day, somebody else's chat, or the cell one row below. The reference solution leaves it without changing anything and opens the right one. Such a click can also choose another day or time for a meeting, set a slider to the value next to the right one, or hit an hour that is on the screen instead of scrolling to the right one. That is put right before anything is saved. `--at 'calendar\..+'` lets clicks go wrong only on elements with such a name. One to three seconds after a result that has changed little, or at once if the screen is a different one, the next action puts it right. `info` has the `slips`, and the click itself has `"learn": false`. With `--quiet 1` nothing else happens on the screen in the meantime.
 - **The user can say more after the request.** In a list with `lines`, they change their mind, add something or call everything off while the task is under way. What they add doesn't stop the work. Any other line stops it as soon as a word tells that the old task is off, not when somebody begins to speak. An open action is then interrupted unless the new task needs it too. Once the line is over, the work goes on from what is on the screen. A run counts only if nothing was still done for the old wish later than a second after the line. `info.midway` has what was said and when, the unit in which it was clear that the old task is off (`stops`), and the one in which the model can go on.
+- **The computer can ask, and say what it has done.** For tasks from `task_maker asks` it asks once the user has been quiet for a second, or for three if the request breaks off half-way. Meanwhile it does everything that is right whatever the answer is. It looks for the things that it is going to name before it asks. The user may answer before the question is over, and then it stops talking. In any task with `done`, that sentence comes together with the end if ten seconds have passed since the first action. A part of the request in which nothing is open is done as soon as the user goes on to the next one. The rules are in [`asking.py`](tools/desktop_sessions/asking.py).
+- **It can also look for something that isn't there.** For tasks from `task_maker absent` it goes through all places where the thing could be, and scrolls until it has seen everything in them. Only then does it ask whether something else will do, or say that the thing is missing, together with the status `impossible`. The user may go on with another request after that. In the task that belongs to it, the usual steps go on as soon as the thing comes into view ([`looking.py`](tools/desktop_sessions/looking.py)).
+- With `convert --own CLIPS`, the microphone hears the computer's voice in a third of the sessions in which it speaks, a little later and mostly much quieter than the user. `CLIPS` then needs a clip for each of its lines as well. `info` has `says` for what it said, and `hears itself` for when that can be heard and how loud it is.
 - `series` writes a list in which two or three tasks follow each other in one run. The user asks for the next one 3 to 8 seconds after the end of the one before:
 
   ```sh
@@ -192,6 +314,28 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 
   With `--soon 1` the next request follows after 0.2 to 1 second instead. The work on the first one begins in this pause and goes on while the user speaks, and nothing is called done before all of it is.
 
+- **In some runs nobody asks for anything for a while, or never.** Windows, notifications, messages and mails come up by themselves, and the right answer is to listen ([what we made with it](../docs/research/nobody-asks.md)). `alone` writes a list of such runs and contents that have everything that comes up:
+
+  ```sh
+  python -m desktop_sessions alone tasks.jsonl ALONE --worlds worlds --pops pops.jsonl --phrases phrases.json --nobody 150 --later 225 --about 75 --pairs 150
+  python -m desktop_sessions record ALONE/tasks.jsonl RUNS --worlds ALONE/worlds --clips CLIPS --tokenizer "$MODEL_DIR/tokenizer.json" --at-once 20
+  ```
+
+  - Without a request, a run ends after 30 to 90 seconds (`--nobody`). In the others the user begins to speak after 15 to 60 seconds, with the request from the list (`--later`) or about something that has just come up (`--about`). The screens then show which window, message or mail is meant, and where it is.
+  - `--pairs` is the number of tasks that are recorded both without a request and with a late one. The two runs are the same until the user speaks, so only the words say that there is something to do. `info` has what came up and when (`by itself`, in seconds from the start).
+  - A window that covers what the task needs is closed, but only once the user has asked for something.
+  - Each line of `pops.jsonl` is a window (`"sort": "window"`) or a notification (`"note"`): `id`, `lang`, `in` (an application or `any`), `title`, `text`, `sources`, and `fault`, which is `null` if it can be used. `{person}` and `{event}` become a name and an event from the contents. A window also has `looks` (`dialog`, `corner`, `top`, `bottom`, `strip`), its `buttons`, the number of the one that only closes it (`closes`, or `null`), a line that shows up after each button (`after`), and `requests`: what somebody says (`text`) who wants a button pressed or the window `gone` (`want`), and whether that is clear enough to be used (`good`).
+  - `phrases.json` has sentences with `{person}` for somebody who wants to read a message or a mail that has just come in: `{"en": {"chat": [...], "mail": [...]}, "zh": {...}}`.
+  - Every clip belongs to a sentence, so make the clips for the requests in `ALONE/tasks.jsonl` before you record.
+- `elsewhere` writes a list in which the tasks start on another screen, so that another step has to come first: the list is scrolled away, another week, folder, sheet or page is open, or the menu with the wanted value is still closed. On some screens a step is done already, such as a mail that is open or a search that has been made, and must not be repeated. The request and its clip stay the same, so next to the usual sessions these show that the first step depends on the screen and not only on the words:
+
+  ```sh
+  python -m desktop_sessions elsewhere tasks.jsonl elsewhere.jsonl --worlds worlds --times 3 --want list=250 scroll=600 week=400 done=150
+  ```
+
+  - `--want` has the number of tasks for each kind of first step ([`elsewhere.py`](tools/desktop_sessions/elsewhere.py) has the names). No task comes more than `--times` times, and with `--after LIST` those in earlier lists count as well.
+  - `record` takes the list like any other. It first goes to that screen with real mouse inputs, and the session begins only once nothing there has moved for a second. `info.from` says where that was.
+  - Requests that mean something else on another screen, such as "archive this email", are left out, and so are those for an event in another week that don't name its day.
 - Each further line needs a clip of its own in the same voice. Its id is `clip_id` of all lines so far, joined by line breaks.
 - What the user says to somebody else after the request is no reason to wait. If the program still did nothing for some seconds after a line, although nothing was loading, these seconds have `"learn": false`.
 - The reference solution always takes the shortest way. An open vision model takes others, goes wrong and puts it right:
@@ -202,6 +346,9 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   `solve` shows it one still screen at a time, and it may think as long as it likes before each action. `record --again` does its good runs once more at the pace of the model. Steps that brought nothing have `"learn": false`. `info` keeps the sentence that the teacher wrote before each step (`about`). Any OpenAI-compatible server with tool calls and pictures will do, such as vLLM.
+- With a list from [`ubuntu_tasks`](tools/ubuntu_tasks/), the same two commands work in real software: the file manager, LibreOffice, the settings of the computer and those of the web browser. `--worlds` is then the folder with the contents, and `--most 30` lets the teacher take 30 actions for each task. No program knows the way in this software, so `record --again` goes by the pictures that the teacher was shown. It does an action once the screen looks as it did then, above all around the target. It leaves out what the teacher only did because a program was slow to open, and ends the run if the screen never fits. Of the steps that led nowhere, the wrong ones have `"learn": false`, and the way back counts. A file is saved only if the request says so.
+  A teacher seldom has to search. With `--astray 0.15`, that share of the runs in LibreOffice first opens one to three menus in which somebody could expect the function, and closes each of them before the next. `wrong_menus.toml` names them for each function, and none of them has it. The click on a wrong menu has `"learn": false`, but closing it and trying another one is learned. The run ends if the screen isn't as before once a menu is closed. In the settings of the system and of the browser, the same share first opens one to three wrong pages, which are in `wrong_pages.toml`. There is nothing to close, so only the click on the right page is learned.
+  Often a step brings nothing, and a model that doesn't know this does it again or waits for ever. With `--dead 0.15`, that share of the runs has such a step, up to three times in a row: a click on something that is open already or beside the target, one click where it takes two, a button that is still grey, typing before the cursor is in the field, or a key while nothing is selected. Less than 1 % of the screen may change, such as a highlight or a hint, or else the run ends. These steps and the one to five seconds after each have `"learn": false`. The next action is always another one, and it is learned. `dead` in `info` says what went wrong, how many times, what helped and how much of the screen changed.
 - A trained model can do the tasks itself, in real time, and the program takes over once it goes wrong. These sessions show what to do in the very places where the model fails:
 
   ```sh
@@ -212,6 +359,16 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
+- A trained model can also do each task in LibreOffice several times all by itself, so that it can learn from what went right and what didn't. Nobody takes over, and only the files at the end decide:
+
+  ```sh
+  # The desktops. Three of them take turns with each session of the model, which is started as above.
+  python -m desktop_sessions try tasks.jsonl TRIES --sockets runs/a/link runs/b/link --worlds worlds --clips CLIPS --ways greedy=1 t1=4
+  # All tries as sessions, right or wrong.
+  python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
+  ```
+
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
@@ -253,6 +410,24 @@ python -m made_apps exam ROOT MORE --icons ICONS --out EXAM --count 150
 - **Some requests can't be met.** `absent` takes the one entry that a task is about out of the application, if it can't be seen at first and nothing else has its name or nearly the same one. It goes to the place where the task has found the entry and looks through the whole list. The session then ends with `impossible` in the unit that shows the last part of the list, and nothing has changed. Its twin is the task as it was done, with the same recording, and both have the same `pair` in `info`.
 - [`icons.py`](tools/made_apps/icons.py) names the versions and licenses of ten open icon sets and brings them under one list of names. The set of an application is in the `sources` of its sessions.
 - `exam` draws tasks with as much of every kind of first step, length and language as there is, and no goal of an application twice. Every request in it should be read before. `--only` takes the names of those that are good, and leaves out the rest.
+### Starting while the user is still talking
+
+`tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps, because no training data may come from a closed model.
+
+```sh
+# From which word is each step clear? The same command goes on after a stop.
+python -m clear_moments mark requests.jsonl marks.jsonl --server http://127.0.0.1:8000
+# The same as text, to read it.
+python -m clear_moments show requests.jsonl marks.jsonl
+```
+
+- A line of `requests.jsonl` has the `id` of the request, its `language` (`en` or `zh`), its `words` as `{"text": "Open", "t": 1.5, "end": 1.8}` with times in seconds, the `screen` in words and the `steps` as `{"text": "open Mail"}`. It can also have a `history`. With `"listed": true`, the `screen` lists everything in the apps, so a step can go out as soon as only one thing fits. Without it, whatever is hard to undo waits for the end, such as sorting or moving something. Without `undo` in a step, the model decides whether it can be taken back.
+- In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `needs` is a word that the user only says after a pause and that the step has to wait for. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
+- The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. Mandarin also needs vLLM's `/tokenize`. A request takes about 10,000 tokens, and 2,000 to 6,000 more for each step that would go out before a pause.
+- `early(session, sound, marks)` in [`early.py`](tools/clear_moments/early.py) moves the actions of a [session](../docs/design/session-file.md). An action goes into the second in which its word ends, and what follows it stays as far behind it as before. The task never ends before the user has finished.
+- The first action never comes before a screen that changed by itself. On a desktop where that's only a message or the clock, pass the `folder` with the screens as well. The action then only waits for a change where it goes. Don't do that for apps that open something while the user is speaking.
+- English and Mandarin have [different](../docs/design/clear-moments-mandarin.md) rules, chosen by the `language` of a request. Both passed a test in which three models marked the same requests ([#59](https://github.com/wenfengwang/opendive/issues/59)). The programs that move marks to a later word have changed since then, and only a model has read what they do. No person has checked the marks yet.
+- Those programs know our own desktop, LibreOffice, and the files and settings of an Ubuntu desktop. In recordings of other programs they still let too many steps go out too early, 11 of 80 that were read.
 
 ### Closed-loop desktop evaluation
 

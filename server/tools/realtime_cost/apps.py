@@ -120,6 +120,12 @@ def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | Non
     return judged(task.row, end) | {"lost": lost(task, end), "reached": any(judged(task.row, state["value"])["success"] for state in eventlog.load(path).all("state"))}
 
 
+def about(row: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """What the table has to know about a run. If the thing that the request is about is missing, only the model can say so."""
+    absent = {"absent": True, "success": result["success"] and result["stop"] == "impossible"} if "absent" in row else {}
+    return {name: row[name] for name in ("app", "app language", "steps", "first")} | absent
+
+
 def reference(session: Session) -> None:
     """What is in the list as the way to do the task."""
     session.desktop.settle()
@@ -130,7 +136,7 @@ def reference(session: Session) -> None:
 
 
 def prove(path: Path, out: Path, at_once: int) -> list[dict[str, Any]]:
-    """Does every task the way the list has it. It must not count as done at the start, but at the end, and nothing else may change on the way."""
+    """Does every task the way the list has it. It must count as done at the end and nothing else may change on the way. At the start it must not, unless there is nothing to do because a thing is missing."""
     out.mkdir(parents=True)
 
     def attempt(task: Task) -> dict[str, Any]:
@@ -140,7 +146,7 @@ def prove(path: Path, out: Path, at_once: int) -> list[dict[str, Any]]:
         except (RuntimeError, OSError) as error:
             return {"task": task.id, "good": False, "error": re.sub(r"\s+", " ", str(error))[-300:]}
         start = judged(task.row, eventlog.load(log).all("state")[0]["value"])
-        return {"task": task.id, "good": end["success"] and not end["unasked"] and not start["success"] and not start["unasked"], "start": start, "end": end}
+        return {"task": task.id, "good": end["success"] and not end["unasked"] and start["success"] == ("absent" in task.row) and not start["unasked"], "start": start, "end": end}
 
     with ThreadPoolExecutor(at_once) as pool:
         return [*pool.map(attempt, load(path).values())]

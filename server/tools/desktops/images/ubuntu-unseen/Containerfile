@@ -1,0 +1,10 @@
+# The Ubuntu desktop with eleven programs that no training may show. Only the exam in tools/unseen_programs starts from it.
+FROM localhost/opendive-ubuntu:f50ff86d7e41
+USER root
+RUN export DEBIAN_FRONTEND=noninteractive HOME=/root; \
+    apt-get update && apt-get install -y \
+      celluloid easytag geogebra gwenview kig lximage-qt mystiq pdfsam rawtherapee soundconverter xpad \
+      breeze-icon-theme qt5-gtk-platformtheme qt5-image-formats-plugins kio-extras libqt5svg5 yelp \
+      ffmpeg gir1.2-notify-0.7 gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly python3-mutagen \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+USER user

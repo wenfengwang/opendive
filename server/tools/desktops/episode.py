@@ -190,12 +190,15 @@ def to_command(action: Action, obs: Obs) -> dict[str, Any] | None:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS,
-        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False, background: np.ndarray | None = None) -> bool:
+        facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, pointer: bool = False, background: np.ndarray | None = None,
+        prepare: Callable[[Desktop], None] | None = None) -> bool:
     """Runs one episode, logs it in `path` and returns whether the task was done at the end. Without `clips` the user makes no sound.
 
-    `facts` and `pointer` are as for a desktop, `background` is as for a voice.
+    `facts` and `pointer` are as for a desktop, `background` is as for a voice. `prepare` gets the desktop before the episode begins.
     """
     with Desktop(opened(task), facts, pointer=pointer) as desktop:
+        if prepare:
+            prepare(desktop)
         return task.done(play(task, desktop, agent, path, clips=clips, limit=limit, background=background))
 
 

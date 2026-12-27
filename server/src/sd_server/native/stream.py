@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .base import MODEL_ID, load_base
+from .base import MODEL_ID, load_base, use_resampler
 from .encoder import LEAD, enlarge
 from .format import AUDIO_SLOT, PROMPT, VIEW_SLOT, Action, Codec, History, Reply, Result, Settings, Span, Unit, Writer
 from .session_file import SAMPLE_RATE
@@ -23,11 +23,15 @@ def first_choice(scores: Any) -> int:
 
 @dataclass(frozen=True)
 class Step:
-    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why."""
+    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why.
+
+    If tokens were drawn at random, odds has the logarithm of the chance of each token in wrote.
+    """
 
     reply: Reply
     wrote: str
     problem: str | None
+    odds: tuple[float, ...] = ()
 
 
 class Engine:
@@ -41,13 +45,13 @@ class Engine:
         self.stream.start(self.history.ids)
 
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
-             send: Callable[[Action], bool] = lambda action: True) -> Step:
-        """send gets an action as soon as it is complete and says whether it left for the desktop."""
+             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False) -> Step:
+        """send gets an action as soon as it is complete and says whether it left for the desktop. With only_listen the model can't do anything."""
         unit = Unit(sound, () if screen is None else self.stream.views(screen), result)
         if not self.history.fits(unit):
             self.shorten()
         scores = self.stream.read(self.history.observe(unit))
-        start, writer, picked = self.stream.length, Writer(self.history, send), []
+        start, writer, picked = self.stream.length, Writer(self.history, send, only_listen), []
         while True:
             picked.append(self.pick(scores))
             kept = len(writer.ids)
@@ -156,7 +160,7 @@ class Stream:
 
 
 def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engine:
-    """checkpoint is what training exports: format.json and a LoRA in adapter/. Without it the base model runs untrained."""
+    """checkpoint is what training exports: format.json and adapter/, with a LoRA and perhaps a resampler. Without it the base model runs untrained."""
     model, processor = load_base(weights)
     settings = Settings()
     if checkpoint:
@@ -164,4 +168,5 @@ def load(weights: str | Path = MODEL_ID, checkpoint: Path | None = None) -> Engi
 
         settings = Settings.load(checkpoint)
         model.llm = PeftModel.from_pretrained(model.llm, str(checkpoint / "adapter")).merge_and_unload()
+        use_resampler(model, checkpoint / "adapter")
     return Engine(Stream(model, settings), Codec(processor.tokenizer, settings))

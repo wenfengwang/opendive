@@ -1,0 +1,102 @@
+# Where somebody looks who doesn't know which page of the settings has something: pages with a word of the request in them, or
+# with settings of the same kind. The most likely one comes first, and none of them has the setting itself. Two pages are never
+# among them: the first one of the browser, because it is what its settings show at first, and Power, because opening it changes a
+# setting. The window often closes by itself on the way from Region & Language to Accessibility.
+
+[settings]
+"Accessibility: Always Show Accessibility Menu" = ["Users", "Displays"]
+"Accessibility: Cursor Size" = ["Mouse & Touchpad", "Displays"]
+"Accessibility: Enable Animations" = ["Displays", "Default Applications"]
+"Accessibility: High Contrast" = ["Displays", "Color"]
+"Accessibility: Large Text" = ["Displays", "Appearance"]
+"Accessibility: Repeat Keys" = ["Keyboard", "Mouse & Touchpad"]
+"Accessibility: Screen Keyboard" = ["Keyboard", "Displays"]
+"Accessibility: Sound Keys" = ["Sound", "Keyboard"]
+"Accessibility: Visual Alerts" = ["Sound", "Displays"]
+"Accessibility: Zoom" = ["Displays", "Mouse & Touchpad"]
+"Appearance: Auto-hide the Dock" = ["Multitasking", "Displays", "Background"]
+"Appearance: Color" = ["Background", "Displays"]
+"Appearance: Include Network Volumes" = ["Network", "Sharing", "Multitasking"]
+"Appearance: Include Unmounted Volumes" = ["Sharing", "Multitasking"]
+"Appearance: Panel mode" = ["Multitasking", "Displays", "Background"]
+"Appearance: Position of New Icons" = ["Background", "Multitasking", "Displays"]
+"Appearance: Position on screen" = ["Displays", "Multitasking", "Background"]
+"Appearance: Show Personal folder" = ["Background", "Multitasking", "Sharing"]
+"Appearance: Show Trash" = ["Background", "Multitasking"]
+"Appearance: Show Volumes and Devices" = ["Background", "Multitasking", "Sharing"]
+"Appearance: Size" = ["Displays", "Background"]
+"Appearance: Style" = ["Background", "Displays"]
+"Date & Time: Time Format" = ["Region & Language", "About"]
+"Displays: Fractional Scaling" = ["Appearance", "Background", "Accessibility"]
+"Displays: Night Light" = ["Appearance", "Background"]
+"Mouse & Touchpad: Primary Button" = ["Keyboard", "Multitasking", "Accessibility"]
+"Multitasking: Active Screen Edges" = ["Displays", "Appearance", "Mouse & Touchpad"]
+"Multitasking: Hot Corner" = ["Displays", "Mouse & Touchpad", "Appearance"]
+"Multitasking: Workspaces" = ["Appearance", "Displays", "Keyboard"]
+"Notifications: Lock Screen Notifications" = ["Background", "Sound", "Multitasking"]
+"Privacy, File History & Trash: Automatically Delete Period" = ["Search", "Sharing", "Online Accounts"]
+"Privacy, File History & Trash: Automatically Delete Temporary Files" = ["Search", "Sharing", "Online Accounts"]
+"Privacy, File History & Trash: Automatically Delete Trash Content" = ["Search", "Appearance", "Sharing"]
+"Privacy, File History & Trash: File History" = ["Search", "Sharing", "Online Accounts"]
+"Privacy, File History & Trash: File History Duration" = ["Search", "Sharing", "Online Accounts"]
+"Privacy, Location: Location" = ["Network", "Online Accounts", "Sharing"]
+"Privacy, Screen Lock: Automatic Screen Lock" = ["Displays", "Background"]
+"Privacy, Screen Lock: Blank Screen Delay" = ["Displays", "Background"]
+"Privacy, Screen Lock: Lock Screen on Suspend" = ["Displays", "Background"]
+"Search: Files" = ["Multitasking", "Sharing", "Keyboard"]
+"Search: Search" = ["Multitasking", "Sharing", "Keyboard"]
+"Sound: Over-Amplification" = ["Notifications", "Accessibility"]
+
+[browser]
+"Accessibility: Navigate pages with a text cursor" = ["Appearance", "Languages", "System"]
+"Accessibility: Show a quick highlight on the focused object" = ["Appearance", "System", "Languages"]
+"Accessibility: Swipe between pages" = ["Appearance", "System", "On startup"]
+"Appearance: Allow split view drag-and-drop on left, right, or bottom edge of window" = ["System", "Accessibility", "Performance"]
+"Appearance: Automatically pin new tab groups created on any device to the bookmarks bar" = ["On startup", "Performance", "System"]
+"Appearance: Bookmarks bar" = ["On startup", "System", "Performance"]
+"Appearance: Chrome Panels Side panel position" = ["System", "Accessibility", "Default browser"]
+"Appearance: Font size" = ["Accessibility", "Languages", "System"]
+"Appearance: Show home button" = ["On startup", "Default browser", "System"]
+"Appearance: Show tab groups in bookmarks bar" = ["On startup", "Performance", "System"]
+"Appearance: Show tab memory usage" = ["System", "Accessibility"]
+"Appearance: Show tab preview images" = ["Privacy and security", "Accessibility"]
+"Appearance: Show tab search button" = ["Search engine", "On startup", "System"]
+"Appearance: Tab position" = ["System", "On startup", "Accessibility"]
+"Appearance: Use system title bar and borders" = ["System", "Accessibility", "Default browser"]
+"Autofill and passwords, Addresses and more: Automatically verify your email" = ["Privacy and security", "System"]
+"Autofill and passwords, Addresses and more: Save and fill addresses" = ["Privacy and security", "Search engine", "Downloads"]
+"Autofill and passwords, Payment methods: Allow sites to check if you have payment methods saved" = ["Privacy and security", "System"]
+"Autofill and passwords, Payment methods: Card benefits" = ["Privacy and security", "AI innovations", "System"]
+"Autofill and passwords, Payment methods: Save and fill payment methods" = ["Privacy and security", "Downloads"]
+"Autofill and passwords, Payment methods: Save security codes" = ["Privacy and security", "System"]
+"Downloads: Ask where to save each file before downloading" = ["System", "Privacy and security", "On startup"]
+"Downloads: Show downloads when they're done" = ["Appearance", "System", "Accessibility"]
+"Languages: Use Google Translate" = ["AI innovations", "Accessibility", "Search engine"]
+"Performance: Inactive tabs appearance" = ["Appearance", "System", "Accessibility"]
+"Performance: Performance issue alerts" = ["System", "Privacy and security", "Appearance"]
+"Performance: Preload pages" = ["Privacy and security", "On startup", "System"]
+"Privacy and security, Site settings: Automatically remove permissions from unused sites" = ["Performance", "System", "Autofill and passwords"]
+'Privacy and security, Third-party cookies: Send a "Do Not Track" request with your browsing traffic' = ["Search engine", "Autofill and passwords", "System"]
+"Search engine, Manage search engines and site search: Keyboard shortcut to search a site" = ["Accessibility", "System", "Languages"]
+"System: Continue running background apps when Chromium is closed" = ["On startup", "Performance", "Privacy and security"]
+"System: Use graphics acceleration when available" = ["Performance", "Appearance", "Accessibility"]
+
+# Whoever says one of these words knows the page already.
+[said]
+"Accessibility" = "accessibility|辅助功能|无障碍"
+"Appearance" = "appearance|外观"
+"Autofill and passwords" = "autofill|password|自动填充|密码"
+"Date & Time" = "date|time|日期|时间"
+"Displays" = "display|显示器|显示设置"
+"Downloads" = "download|下载"
+"Languages" = "language|语言"
+"Mouse & Touchpad" = "mouse|touchpad|鼠标|触[摸控]板"
+"Multitasking" = "multitask|多任务"
+"Notifications" = "notification|通知"
+"Performance" = "performance|性能"
+"Privacy" = "privacy|隐私"
+"Privacy and security" = "privacy|security|隐私|安全"
+"Search" = "search|搜索"
+"Search engine" = "search engine|搜索引擎"
+"Sound" = "sound|声音"
+"System" = "system|系统"

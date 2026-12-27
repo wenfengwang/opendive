@@ -22,6 +22,14 @@ CROWDED = 0.25
 REPORT = '<script src="/static/made.js"></script>\n</body>'
 
 
+def named(task: Row) -> str:
+    return f"{task['id']}v{task['version']}" if "version" in task else task["id"]
+
+
+def way(task: Row) -> list[Row]:
+    return [action_to_json(action(line)) for line in task["log"] if line.get("slip") in (None, "astray", "early")]
+
+
 def tasks(root: Path, only: set[str] | None) -> list[Row]:
     found = []
     for app in sorted(path.parent for path in root.glob("*/steps")):
@@ -31,13 +39,13 @@ def tasks(root: Path, only: set[str] | None) -> list[Row]:
         said = {task["id"]: task for task in row["said"] if "request" in task}
         for name in ("tasks", "versions"):
             for task in listed(app / "play" / f"{name}.jsonl") if (app / "play" / f"{name}.jsonl").exists() else ():
-                title = f"{task['id']}v{task['version']}" if "version" in task else task["id"]
+                title = named(task)
                 if task["id"] in said and length(task["inputs"]) in SHARES["length"] and task.get("first") and (only is None or title in only):
                     kind = SAME.get(task["first"], task["first"])
                     found.append({
                         "id": title, "use": "exam", "app": app.name[:5], "page": app.name, "lang": said[task["id"]]["lang"], "app language": row["design"]["language"], "request": said[task["id"]]["request"], "steps": task["inputs"],
                         "length": length(task["inputs"]), "first": kind if kind in FIRST else "other", "look": task["look"], "goals": [goal for goal, _ in task["goals"]], "asked": task["asked"], "screen": row["design"]["screen"],
-                        "start": task["start"], "wanted": task["wanted"], "way": [action_to_json(action(line)) for line in task["log"] if line.get("slip") in (None, "astray", "early")],
+                        "start": task["start"], "wanted": task["wanted"], "way": way(task),
                     })
     return found
 
@@ -59,9 +67,22 @@ def draw(rows: list[Row], count: int, seed: int) -> list[Row]:
     return sorted(chosen, key=lambda row: row["id"])
 
 
-def write(roots: list[Path], icons: Path, out: Path, count: int, seed: int, only: set[str] | None) -> Counter:
+def pairs(rows: list[Row], absent: list[Path], count: int, seed: int) -> list[Row]:
+    """Tasks that can be done, each followed by the same request where the thing that it is about is missing (absent.py)."""
+    known = {(row["page"], row["id"]): row for row in rows}
+    found = [(known[key], gone) for root in absent for path in sorted(root.glob("*/play/absent.jsonl")) for gone in listed(path) if (key := (path.parts[-3], named(gone))) in known]
+    chosen = []
+    for number, (row, gone) in enumerate(sorted(random.Random(seed).sample(found, min(count, len(found))), key=lambda each: each[0]["id"]), 1):
+        pair = {"pair": f"pair-{number:02d}"}
+        missing = {"id": f"{row['id']}x", "absent": gone["absent"], "start": gone["start"], "wanted": gone["wanted"], "steps": gone["inputs"], "way": way(gone)}
+        chosen += [row | pair, row | pair | missing]
+    return chosen
+
+
+def write(roots: list[Path], icons: Path, out: Path, count: int, seed: int, only: set[str] | None, absent: list[Path]) -> Counter:
     """The list, a page for each application in it, and the requests for voices.speak."""
-    chosen = draw([task for root in roots for task in tasks(root, only)], count, seed)
+    rows = [task for root in roots for task in tasks(root, only)]
+    chosen = pairs(rows, absent, count, seed) if absent else draw(rows, count, seed)
     (out / "pages").mkdir(parents=True)
     for name in {task["page"] for task in chosen}:
         row = last(next(root / name for root in roots if (root / name).exists()))

@@ -84,7 +84,7 @@ def test_numbers_and_symbols_stay_as_written_and_are_given_to_the_voice_as_words
         ("9:05", "", "nine oh five", "九点零五分"), ("16:10", "ratio", "sixteen by ten", "十六 比 十"), ("4:3", "", "four by three", "四 比 三"),
         ("2024-10-05", "", "October fifth twenty twenty-four", "二零二四年十月五号"), ("$45.50", "", "forty-five dollars fifty", "四十五点五零 美元"),
         ("1,200", "", "one thousand two hundred", "一千二百"), ("-3", "", "minus three", "负 三"), ("20%", "", "twenty percent", "百分之二十"),
-        ("3/4", "", "three quarters", "四分之三"), ("A1:B4", "", "A one to B four", "A 一 到 B 四"), ("6-row", "", "six row", "六 row"), ("2.5x", "", "two point five x", "二点五 倍"),
+        ("3/4", "", "three quarters", "四分之三"), ("A1:B4", "", "Eigh one to B four", "A 一 到 B 四"), ("AH13", "", "A H thirteen", "A H 十三"), ("6-row", "", "six row", "六 row"), ("2.5x", "", "two point five x", "二点五 倍"),
         ("22nd", "", "twenty-second", "第二十二"), ("C#", "", "C sharp", "C sharp"), ("a_b.docx", "", "a underscore b dot doc X", "a 下划线 b 点 doc X"),
     ],
 )
@@ -97,6 +97,29 @@ def test_a_number_is_read_by_what_stands_next_to_it():
     assert (read_out("2025", "zh", "", " 年"), read_out("2025", "zh", "共 ", " 行")) == ("二零二五", "两千零二十五")
     assert (read_out("11", "en", "January "), read_out("1998", "en"), read_out("2005", "en")) == ("eleventh", "nineteen ninety-eight", "two thousand five")
     assert (unit("px", "en", "to 20 "), unit("px", "zh", "改成 20 "), unit("px", "en", "the ")) == ("pixels", "像素", "")
+
+
+@pytest.mark.parametrize("text", ["删掉第 11 行", "把张伟那行标黄", "就用三月那行", "往下移一行", "表头行高度", "行距设为二", "15 到 17 的行", "待审核的行数", "拖住行号 5", "第三行不要动", "删掉多行", "那五行文字", "那行文字", "看 竹节棉 行在 C 列的格子", "挑出曹强行的B列", "看到 夏芳 这行了吗", "行头是豆瓣酱的话", "把轻羽行的备注格子选中", "9 和 11 之间选全行", "下面的行往上提"])
+def test_a_row_is_not_said_like_all_right(text):
+    r = parse(text, "zh")
+    assert [w.said for w in r.words if w.text == "行"] == ["航"] and r.intended.replace(" ", "") == text.replace(" ", "")
+
+
+@pytest.mark.parametrize("text", ["看着写着九月的[pause 1.7]行，在 C 列选一下", "包括 6 到 10 的[pause 1.4]行", "要选的是李杰行的[pause 0.8]B 列", "[repeat 往下移]一[pause 0.5]行", "HIIT 行的[pause 0.6]心率区间", "把第[correct 三行 | 不对， | 四行]删掉"])
+def test_a_row_is_a_row_next_to_a_mark(text):
+    rows = [w.said for w in parse(text, "zh").words if w.text == "行"]
+    assert rows and set(rows) == {"航"}
+
+
+def test_rename_and_bring_up_get_the_right_sound():
+    r = parse("把它重命名成预算，再把设置窗口调[pause 0.6]出来", "zh")
+    assert [(w.text, w.said) for w in r.words if w.said] == [("重", "虫"), ("调", "掉")] and r.intended == "把它重命名成预算，再把设置窗口调出来"
+    assert not any(w.said for w in parse("重新调整长度，别重复，重做一遍再了解一下", "zh").words)
+
+
+@pytest.mark.parametrize("text", ["那行，就这样", "嗯那行吧", "这样就行", "行，删掉", "删掉行吗", "调到五十行不行", "差不多行了", "单行道", "那个不行", "打开运行状态", "旅行计划", "那行程单呢", "正在进行", "执行 B 列的宏", "再不行，在 B 列试试", "流行的格式"])
+def test_all_right_is_not_said_like_a_row(text):
+    assert not any(w.said for w in parse(text, "zh").words)
 
 
 def test_strings_of_letters_are_said_one_by_one_and_misread_names_are_respelled():

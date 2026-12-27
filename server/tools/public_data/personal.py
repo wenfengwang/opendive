@@ -50,14 +50,14 @@ NAME = {
 NAMES_SHAPE = {"type": "object", "required": ["names"], "additionalProperties": False, "properties": {"names": {"type": "array", "maxItems": 12, "items": NAME}}}
 
 
-def details(url: str, row: dict) -> list[str]:
+def details(url: str, row: dict, priority: int) -> list[str]:
     """The kinds of personal details in a task: what the patterns find, and what the model finds and is really there. Known people are none.
 
     The model is asked a second time only for names, because it overlooks some at first.
     """
     text = "\n".join([row["goal"], *row["typed"]])
     task = {"goal": json.dumps(row["goal"], ensure_ascii=False), "typed": json.dumps(row["typed"], ensure_ascii=False)[:4000]}
-    answers = [answer for question, shape in ((ASK, SHAPE), (NAMES, NAMES_SHAPE)) for answer in open_model.ask(url, [], question.format(**task), shape, tokens=600, priority=-1)]
+    answers = [answer for question, shape in ((ASK, SHAPE), (NAMES, NAMES_SHAPE)) for answer in open_model.ask(url, [], question.format(**task), shape, tokens=600, priority=priority)]
     if len(answers) < 2:
         return ["no answer"]
     found = {kind: answers[0][kind] for kind in KINDS[:-1]}
@@ -68,11 +68,11 @@ def details(url: str, row: dict) -> list[str]:
     return [kind for kind, names in found.items() if names]
 
 
-def write(tasks: Path, out: Path, url: str, jobs: int) -> Counter:
+def write(tasks: Path, out: Path, url: str, priority: int, jobs: int) -> Counter:
     """`tasks` has the goal and the typed texts of every task. The tasks without personal details go to `out`, the kinds found in the others to OUT.left-out."""
     rows = listed(tasks)
     with ThreadPoolExecutor(jobs) as pool:
-        found = list(pool.map(lambda row: details(url, row), rows))
+        found = list(pool.map(lambda row: details(url, row, priority), rows))
     out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row, kinds in zip(rows, found) if not kinds), encoding="utf-8")
     out.with_suffix(".left-out").write_text("".join(json.dumps({"id": row["id"], "kinds": kinds}) + "\n" for row, kinds in zip(rows, found) if kinds), encoding="utf-8")
     return Counter(kinds[0] if kinds else "kept" for kinds in found)

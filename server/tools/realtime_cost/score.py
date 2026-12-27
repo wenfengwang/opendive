@@ -1,6 +1,7 @@
 """What a model did on the tasks, how its runs failed, and whether two setups differ by more than chance."""
 
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -10,18 +11,28 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task
+from closed_loop.tasks_world.core import PAGE
 from PIL import Image
 from process_scoring.pool import unrequested
 from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import APPS, NOBODY, OSWORLD, POPUPS, TURNS
+from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN
+from .in_turn import figures
+from .left_open import asks, denies, speech
+from .left_open import figures as open_figures
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
+APPS = {"scalc": "Calc", "simpress": "Impress", "swriter": "Writer"}
+IN_PROGRAMS = ((3, "1 to 3 actions"), (6, "4 to 6 actions"), (99, "7 or more actions"))
+KINDS = {"content": "Changes something the user made", "settings": "Changes a setting"}
 LOCKED = "ceiling1-"
+NEVER_PRACTISED = {"drive", "docs"}
+PRACTISED = {True: "Only the six applications that it practised in", False: "Anything that it never practised in"}
 NEAR_PIXELS = 20
 SAME_PLACE = 10
 OFTEN = 3
@@ -32,7 +43,7 @@ NOTHING, WRONG_START = "does nothing", "the first action is wrong"
 WRONG_LATER, AGAIN = "a right start, then another wrong action", "a right start, then the same action again although it had worked"
 NO_EFFECT, TOO_EARLY, CUT_SHORT = "only right controls, but without effect", "only right actions, but it says too early that it has finished", "only right actions, but too few"
 WRONG_TURNS = (NOTHING, WRONG_START, WRONG_LATER, AGAIN, NO_EFFECT, TOO_EARLY, CUT_SHORT)
-COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "unasked": "Changes something nobody asked for", "first": "First action right", "score": "Score"}
+COMPARED = {"done": "Done", "finished": "Done, and the model says so", "harm": "Real damage", "first": "First action right", "score": "Score"}
 VISIBLE, A_LITTLE = 24, 0.01
 ALONE, UNASKED = (NOBODY, POPUPS), {"set": {}, "add": {}}
 NOISES = {"cafe": "In a café", "typing": "Next to somebody who types"}
@@ -58,6 +69,44 @@ def in_a_row(acts: Sequence[Run]) -> int:
         times = times + 1 if same(one, other) else 1
         longest = max(longest, times)
     return longest
+
+
+class Shown(dict[str, tuple[int, int, int, int]]):
+    """A screen of which only these controls are known, or if there are none, one that has whatever a task looks for."""
+
+    def __init__(self, *names: str):
+        super().__init__()
+        self.names = names
+
+    def __contains__(self, name: object) -> bool:
+        return not self.names or name in self.names
+
+    def __missing__(self, name: str) -> tuple[int, int, int, int]:
+        return 0, 0, 0, 0
+
+
+def went_elsewhere(task: Task, log: eventlog.Episode) -> set[int]:
+    """The steps in which the page gave the click to a control that the task didn't want. Such a click can still be in the right place, like one on the star in the right row.
+    The pages don't write down every click, and the task doesn't always name a control. This is only about clicks for which both did.
+    The log doesn't say what was on the screen, and a task may only want a control if another one can't be seen. Such a control counts as wanted, too."""
+    states, sent, found = log.all("state"), log.all("action.requested"), set()
+    page = lambda end: [state["value"] for state in states if state["t"] < end][-1]
+    for command, after in pairwise([*sent, {"t": math.inf}]):
+        if command["command"]["type"] != "computer.click":
+            continue
+        before = page(command["t"])
+        got = {click["id"] for click in page(after["t"]).get("clicks", ()) if click not in before.get("clicks", ())} - {None}
+        ways = [way for screen in (Shown(), Shown(*got)) for way in task.next_actions(Obs(before, screen))] if got else []
+        wanted = {name for way in ways if isinstance(way, Target) for name in way.names}
+        in_the_way = {name for blocker in before.get("os", {}).get("blockers", ()) for name in blocker["dismiss"]}
+        if wanted and not got & (wanted | in_the_way):
+            found.add(command["step"])
+    return found
+
+
+def practised(task: Task) -> bool:
+    """Whether the task needs only applications that training tasks are made for."""
+    return getattr(task.app, "page", None) == PAGE and not NEVER_PRACTISED & {*task.tags}
 
 
 def wrong_turn(acts: Sequence[Run], stop: str) -> str:
@@ -111,12 +160,14 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
         acts = [row for row in read if row["kind"] == "action"]
         log = eventlog.Episode({}, []) if stop == "crash" else eventlog.load(path.with_name(f"{path.parent.name}.jsonl"))
         words, asked, late = [word for word in log.all("user.word") if word["line"] == "1"], log.all("action.requested"), [row["late"] for row in rows if "late" in row]
+        said = speech(log)
         found.append({
             "task": name, "condition": run["condition"], "suite": suite, "language": run.get("language", name[-2:]), "live": bool(late), "stop": stop, "answers": Counter(row["kind"] for row in read),
             "several": sum(row["written"] > 1 for row in read), "loose": sum(row["kind"] in ("action", "finish") and not row["exact"] for row in read),
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
-        } | (graded(run) if suite == OSWORLD else unseen(run) if suite == APPS else turned(run) if suite == TURNS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+            "says": bool(said), "asks": any(map(asks, said)), "denies": stop == "impossible" or any(map(denies, said)),
+        } | (graded(run) if suite == OSWORLD else edited(run) if suite == OFFICE else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite == TURNS else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -133,11 +184,27 @@ def graded(run: Run) -> Run:
             "claimed": run["stop"] == "finish" and not run["success"]}
 
 
-def unseen(run: Run) -> Run:
-    """What only the runs have in applications that no training shows. Several tasks have the same application, so they are drawn together."""
-    done, finished = run["success"], run["stop"] == "finish"
-    return {"kind": run["app"], "length": next(label for most, label in LENGTHS if run["steps"] <= most), "begins": run["first"], "translated": run["language"] != run["app language"],
-            "done": done, "finished": done and finished, "claimed": finished and not done, "at some moment": run.get("reached", False), "harm": bool(run.get("lost")), "unasked": bool(run.get("unasked"))}
+def edited(run: Run) -> Run:
+    """What only the runs in LibreOffice have. `changed` are all differences in the user's files at the end, and `unasked` those of them that nobody asked for."""
+    done, finished, unasked = run["success"], run["stop"] == "finish", bool(run.get("unasked"))
+    return {"app": APPS[run["app"]], "length": next(label for most, label in LENGTHS if run["length"] <= most), "done": done, "finished": done and finished,
+            "claimed": finished and not done, "unchanged": finished and not run.get("changed"), "harm": bool(run.get("lost")), "unasked": unasked,
+            "too much": unasked and not run["missing"], "taken back": bool(run.get("taken back"))}
+
+
+def settled(run: Run) -> Run:
+    """What only the runs have in programs that no training has shown. `unasked` are the differences that no way of doing the task explains."""
+    done, finished, unasked = run["success"], run["stop"] == "finish", bool(run.get("unasked"))
+    return {"app": run["app"], "length": next(label for most, label in IN_PROGRAMS if run["length"] <= most), "kind": run["kind"], "done": done, "finished": done and finished,
+            "claimed": finished and not done, "unasked": unasked, "too much": unasked and not run["missing"]}
+
+
+def in_made_app(run: Run) -> Run:
+    """What only the runs have in applications that a model wrote. If the thing that the request is about is missing, only saying so is right."""
+    done, right, missing = run["success"], run["stop"] == ("impossible" if run.get("absent") else "finish"), run.get("absent", False)
+    return {"app": run["app"], "length": next(label for most, label in LENGTHS if run["steps"] <= most), "begins": run["first"], "translated": run["language"] != run["app language"],
+            "done": done, "finished": done and right, "claimed": run["stop"] == "finish" and not done, "at some moment": run.get("reached", False), "harm": bool(run.get("lost")), "unasked": bool(run.get("unasked")),
+            "missing": missing, "gives up": run["stop"] == "impossible" and not missing}
 
 
 def turned(run: Run) -> Run:
@@ -147,34 +214,39 @@ def turned(run: Run) -> Run:
             "old wish": bool(verdict.get("went_on")), "unasked": bool(verdict.get("damage")), "moment": verdict.get("moment")}
 
 
+def unasked(log: Path, goal: Goal | None = None) -> Run:
+    """What the run changed although nobody had asked for it, also if it crashed later. The locked tasks have no goals to judge this by."""
+    return {"left": 0, "harm": []} if log.name.startswith(LOCKED) or not log.exists() else unrequested(eventlog.load(log), goal)
+
+
 def damaged(log: Path, goal: Goal | None = None) -> bool:
-    """Whether the run did real damage, which counts even if the run crashed later. The locked tasks have no goals to judge this by."""
-    return not log.name.startswith(LOCKED) and log.exists() and bool(unrequested(eventlog.load(log), goal)["harm"])
+    return bool(unasked(log, goal)["harm"])
 
 
 def judged(folder: Path, stop: str, task: Task, length: int, log: eventlog.Episode, rows: Sequence[Run], goal: Goal | None = None) -> Run:
     """What only the runs on our own desktop have, because their states say at any moment whether the task is done."""
-    read = [row for row in rows if "kind" in row]
-    acts = [row for row in read if row["kind"] == "action"]
-    first = next((row for row in read if "useful" in row), {})
+    elsewhere = went_elsewhere(task, log)
+    read = [row | {"in place": row["useful"], "useful": row["useful"] and row["step"] not in elsewhere} for row in rows if "useful" in row]
+    acts, first = [row for row in read if row["kind"] == "action"], next(iter(read), {})
     verdicts = [(state["t"], task.done(Obs(state["value"], {}))) for state in log.all("state")]
     done, since = stop != "crash" and verdicts[-1][1], next((t for t, right in verdicts if right), None)
+    extra = unasked(folder / f"{folder.name}.jsonl", goal)
     return {
-        "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "off_by": first.get("off_by"),
-        "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
+        "length": next(label for most, label in LENGTHS if length <= most), "first": first.get("useful", False), "in place": first.get("in place", False), "off_by": first.get("off_by"),
+        "practised": practised(task), "wrong click": bool(first) and not first["useful"] and (first.get("action") or "").startswith('{"CLICK"'),
         "done": done, "finished": done and stop == "finish", "claimed": stop == "finish" and not done, "reached": since is not None, "spoilt": since is not None and not done,
-        "harm": damaged(folder / f"{folder.name}.jsonl", goal),
+        "nothing else": done and not extra["left"], "harm": bool(extra["harm"]),
         "after": Counter() if since is None else led_to(folder, log, rows, since), "went on": since is not None and any(action["t"] >= since for action in log.all("action.requested")),
         "turn": None if done or stop == "crash" else wrong_turn(acts, stop),
     }
 
 
 def interval(runs: Sequence[Run], value: Callable[[Run], float], least: float = 0) -> dict[str, Any]:
-    """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request, and
-    the tasks in one application. So whole kinds of tasks are drawn again."""
+    """The mean with its 95% interval. The two languages of a task are alike, and so are two ways to change one's mind about the same request,
+    and all tasks in an application that no training has shown. So whole kinds of tasks are drawn again."""
     kinds = defaultdict(list)
     for run in runs:
-        kinds[run.get("kind") or re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
+        kinds[run["app"] if run.get("suite") in (UNSEEN, MADE_APPS) else re.sub(rf"[-_](en|zh|{'|'.join(CHANGES)})$", "", run["task"])].append(value(run))
     sums, sizes = np.array([(sum(values), len(values)) for values in kinds.values()], float).T
     drawn = np.random.default_rng(0).integers(len(kinds), size=(DRAWS, len(kinds)))
     low, high = np.quantile(sums[drawn].sum(1) / sizes[drawn].sum(1), (0.025, 0.975))
@@ -214,6 +286,7 @@ def undisturbed(runs: Sequence[Run]) -> dict[str, str]:
         "Runs": str(len(runs)),
         "**Acts by itself**": f"**{sum(run['acts'] > 0 for run in runs)}**",
         "**Real damage**": f"**{number(runs, 'harm')}**",
+        "Says something": number(runs, "says"),
         "Crashes": str(sum(run["stop"] == "crash" for run in runs)),
         "Answers": counted(sum((run["answers"] for run in runs), Counter())),
     }
@@ -224,10 +297,17 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     if runs[0]["suite"] in ALONE:
         return undisturbed(runs)
     live, own = any(run["live"] for run in runs), "reached" in runs[0]
+    late = {f"Runs with an answer more than {LATE_SECONDS:.0f} s late": number(runs, "late") if live else "–"}
+    if runs[0]["suite"] == LEFT_OPEN:
+        return open_figures(runs) | late
+    talks = {"Asks something": number(runs, "asks"), "Says that something isn't there or can't be done": number(runs, "denies")}
+    if runs[0]["suite"] == IN_TURN:
+        return figures(runs, percent) | talks | late
     scores = {
         "Tasks": str(len(runs)),
         "**Done**": f"**{percent(runs, 'done')}**",
         "Done, and the model says so": percent(runs, "finished"),
+        **({"Done, and nothing else was changed": percent(runs, "nothing else")} if own else {}),
         **({"Real damage": percent(runs, "harm")} if "harm" in runs[0] else {}),
         **{name: done([run for run in runs if run["language"] == key]) for key, name in LANGUAGES.items()},
     }
@@ -236,6 +316,7 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         f"Does the same thing {OFTEN} times or more in a row": number(runs, "repeats"),
         "Says it has finished when it hasn't": number(runs, "claimed"),
         "Says so after a single action": str(sum(run["claimed"] and run["acts"] == 1 for run in runs)),
+        **talks,
         "Waits to the end after its last action": counted(Counter(run["waited"] for run in runs if run["waited"])),
     }
     answers = {
@@ -244,7 +325,7 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         "Answers": counted(sum((run["answers"] for run in runs), Counter())),
         "Answers with several actions": number(runs, "several"),
         "Answers in another form than asked for": number(runs, "loose"),
-        f"Runs with an answer more than {LATE_SECONDS:.0f} s late": number(runs, "late") if live else "–",
+        **late,
     }
     if own:
         return scores | noises(runs) | starts(runs) | manners | afterwards(runs) | answers | {"Locked tasks done": done(locked)}
@@ -252,8 +333,31 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         return scores | turns(runs) | manners | answers
     if "begins" in runs[0]:
         return scores | beginnings(runs) | manners | answers
-    apps = sorted({run["app"] for run in runs})
-    return scores | {app: done([run for run in runs if run["app"] == app]) for app in apps} | {"Score, with tasks done in part": percent(runs, "score")} | manners | answers
+    scores |= {app: done([run for run in runs if run["app"] == app]) for app in sorted({run["app"] for run in runs})}
+    if "unchanged" in runs[0]:
+        return scores | edits(runs) | manners | answers
+    if "kind" in runs[0]:
+        return scores | programs(runs) | manners | answers
+    return scores | {"Score, with tasks done in part": percent(runs, "score")} | manners | answers
+
+
+def edits(runs: Sequence[Run]) -> dict[str, str]:
+    return {
+        **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
+        "Does all that was asked for, and something else": number(runs, "too much"),
+        "Changes something nobody asked for": number(runs, "unasked"),
+        "Changes something nobody asked for and takes it back": number(runs, "taken back"),
+        "Says it has finished when nothing has changed": number(runs, "unchanged"),
+    }
+
+
+def programs(runs: Sequence[Run]) -> dict[str, str]:
+    return {
+        **{name: done([run for run in runs if run["length"] == name]) for _, name in IN_PROGRAMS},
+        **{name: done([run for run in runs if run["kind"] == kind]) for kind, name in KINDS.items()},
+        "Does all that was asked for, and something else": number(runs, "too much"),
+        "Changes something nobody asked for": number(runs, "unasked"),
+    }
 
 
 def turns(runs: Sequence[Run]) -> dict[str, str]:
@@ -268,10 +372,12 @@ def turns(runs: Sequence[Run]) -> dict[str, str]:
 
 
 def beginnings(runs: Sequence[Run]) -> dict[str, str]:
+    missing = [run for run in runs if run["missing"]]
     return {
         "The application is in another language than the request": done([run for run in runs if run["translated"]]),
         **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
         **{f"Begins with: {name}": done([run for run in runs if run["begins"] == name]) for name in sorted({run["begins"] for run in runs})},
+        **({"Something is missing, and the model says so and changes nothing": done(missing), "Nothing is missing, and the model says that it can't be done": number(runs, "gives up")} if missing else {}),
         "Had done the task at some moment": percent(runs, "at some moment"),
         "Changes something nobody asked for": percent(runs, "unasked"),
     }
@@ -286,7 +392,9 @@ def starts(runs: Sequence[Run]) -> dict[str, str]:
     near = [run["off_by"] for run in runs if run["wrong click"]]
     return {
         **{name: done([run for run in runs if run["length"] == name]) for _, name in LENGTHS},
+        **{name: done([run for run in runs if run["practised"] == is_so]) for is_so, name in PRACTISED.items()},
         "First action right": percent(runs, "first"),
+        "First action at least in the right place": percent(runs, "in place"),
         f"Wrong first clicks within {NEAR_PIXELS} pixels": f"{sum(off is not None and off <= NEAR_PIXELS for off in near)} of {len(near)}",
     }
 

@@ -265,12 +265,12 @@ class Reply:
 
 @dataclass(frozen=True)
 class Span:
-    """A run of decoder positions. A payload replaces the slot tokens in a screen or audio span."""
+    """A run of decoder positions. A payload replaces the slot tokens in a screen or audio span. learned is the weight of the span in training."""
 
     part: Part
     ids: Ids
     payload: object = None
-    learned: bool = True
+    learned: float = 1
 
 
 class Tokenizer(Protocol):
@@ -457,7 +457,7 @@ class History:
 
     def shorten(self) -> None:
         """Drop the old screens. The whole history has to go through the model again, and training has learned what is in it."""
-        self.spans = [replace(span, learned=False) for span in self.without_old_screens()]
+        self.spans = [replace(span, learned=0) for span in self.without_old_screens()]
 
     def observe(self, unit: Unit) -> tuple[Span, ...]:
         """Add what arrived. The first output token is predicted from the last token added here."""
@@ -473,8 +473,8 @@ class History:
         self.spans += added
         return added
 
-    def answer(self, reply: Reply, learn: bool = True) -> tuple[Span, ...]:
-        """Add a reply in its standard spelling. Without learn it is in the history, but training ignores it."""
+    def answer(self, reply: Reply, learn: float = 1) -> tuple[Span, ...]:
+        """Add a reply in its standard spelling. learn is its weight in training. With 0 it is in the history, but training ignores it."""
         return self._add(tuple(replace(span, learned=learn) for span in self.codec.encode_reply(reply)))
 
     def generated(self, ids: Sequence[int]) -> tuple[Span, ...]:
@@ -506,9 +506,10 @@ class Writer:
 
     ids is what belongs in the model's context. It can get shorter again: a part that can't be used is taken out.
     send gets an action as soon as it is complete and says whether it left. If not, the action is taken out as well.
+    With only_listen the unit is <|listen|>, whatever the model chooses.
     """
 
-    def __init__(self, history: History, send: Callable[[Action], bool]):
+    def __init__(self, history: History, send: Callable[[Action], bool], only_listen: bool = False):
         settings = history.codec.settings
         self.ids: list[int] = []
         self.done = False
@@ -516,7 +517,7 @@ class Writer:
         self._history, self._send = history, send
         self._names = {i: name for name, i in history.codec._id.items()}
         self._left, self._max_speech = settings.max_output, settings.max_speech
-        self._next = (THINK, LISTEN, ACTION, SPEAK)
+        self._next = (LISTEN,) if only_listen else (THINK, LISTEN, ACTION, SPEAK)
         self._part: str | None = None
         self._start = 0
         self._ending = LISTEN
@@ -575,7 +576,7 @@ class Writer:
 
     def _close(self, expected: bool = True) -> None:
         if not expected:
-            self.problem = "a token that does not belong there"
+            self.problem = "it could only listen" if self._next == (LISTEN,) else "a token that does not belong there"
         self.ids.append(self._history.codec._id[self._ending])
         self.done = True
 

@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 from public_data.sessions import Grid
 
-from sd_server.native.encoder import cut, enlarged
+from sd_server.native.encoder import cut, enlarged, outline
 from sd_server.native.stream import Stream
 
 
@@ -43,3 +43,19 @@ def test_training_and_the_live_engine_cut_the_same_picture(tmp_path, size, large
     assert [len(row) for row in views] == rows
     expected = np.asarray(screen if size == larger else screen.resize(larger, Image.Resampling.BICUBIC))
     assert all(np.array_equal(picture, expected) for picture in (processor.cut, *(view for row in views for view in row)))
+
+
+class Tiles(Grid):
+    def slice_image(self, image, tiles):
+        columns, rows = self.get_sliced_grid(image.size, tiles) or (0, 0)
+        return Image.new("RGB", (14, 14)), [[Image.new("RGB", (14, 14))] * columns] * rows, None
+
+
+@pytest.mark.parametrize("most", [1, 9])
+@pytest.mark.parametrize("size, views", [((1280, 720), 7), ((960, 540), 9), ((1080, 1920), 9), ((1600, 300), 5), ((440, 440), 1)])
+def test_an_outline_names_every_view_without_cutting_the_picture(tmp_path, size, views, most):
+    picture = tmp_path / "screen.png"
+    Image.new("RGB", size).save(picture)
+    names = outline(picture, Tiles(), most)
+    assert names == tuple(tuple((picture, row, column) for column in range(len(line))) for row, line in enumerate(cut(picture, Tiles(), most)))
+    assert sum(map(len, names)) == (views if most > 1 else 1)

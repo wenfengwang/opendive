@@ -7,6 +7,7 @@ checked, so whoever does the task has nothing but the mouse and the keyboard.
 
 import json
 import subprocess
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,6 +22,7 @@ from .tasks import Task
 
 IMAGE = Path(__file__).parent / "checker"
 LIMITS = ("--pids-limit", "256", "--memory", "4g", "--cpus", "4")
+SECONDS_BEFORE_CHECK = 20
 SERVER = """
 import os, sys, threading
 sys.path.insert(0, '/osworld')
@@ -87,10 +89,14 @@ class Exam:
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:
-    """Runs one episode, logs it in `path`, saves the user's files beside it and returns OSWorld's score. The rest is as for our own tasks."""
+    """Runs one episode, logs it in `path`, saves the user's files beside it and returns OSWorld's score. The rest is as for our own tasks.
+
+    The check waits as long as in OSWorld's own program, because an application may still be busy with the last action.
+    """
     with Desktop(task.app, pointer=pointer) as desktop, Exam(task, desktop, Path(path).with_suffix(".osworld.txt")) as exam:
         exam.set_up()
         play(task, desktop, agent, path, clips=clips, limit=limit)
+        time.sleep(SECONDS_BEFORE_CHECK)
         claims = eventlog.load(path).all("model.status")
         score = exam.score(bool(claims) and claims[-1]["status"] == "impossible")
         exam.save_files(Path(path).with_suffix(".files.tar"))

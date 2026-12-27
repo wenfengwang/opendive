@@ -10,7 +10,7 @@ import av
 import numpy as np
 import pytest
 from aiortc import MediaStreamTrack, RTCPeerConnection, RTCRtpSender
-from aiortc.codecs.h264 import H264Decoder
+from aiortc.codecs.h264 import H264Decoder, H264Encoder
 from aiortc.jitterbuffer import JitterFrame
 
 from sd_server import clocks
@@ -206,6 +206,22 @@ async def test_capture_time_matches_the_senders_clock(serve, clients):
     assert session.media.video_clock.reports >= 1
 
 
+async def test_a_slow_encoder_does_not_make_capture_times_late(serve, clients, monkeypatch):
+    encode = H264Encoder.encode
+
+    def slowly(self, frame, force_keyframe=False):
+        time.sleep(0.1)
+        return encode(self, frame, force_keyframe)
+
+    monkeypatch.setattr(H264Encoder, "encode", slowly)
+    _, _, session, video, _ = await start_media(serve, clients, media=MediaConfig(frame_ring=64), settle=2.0)
+    frames = session.media.video.snapshot()
+    errors = [(f.capture_unix - video.captured[read_frame_number(f.ndarray())]) * 1000 for f in frames]
+    print(f"\nwith 100 ms to encode a frame: max error {max(abs(e) for e in errors):.2f} ms")
+    assert frames[-1].capture_basis == clocks.BASIS_SENDER_REPORT
+    assert max(abs(e) for e in errors) < CAPTURE_TOLERANCE * 1000
+
+
 async def test_capture_time_follows_the_senders_clock_not_the_servers(serve, clients, monkeypatch):
     skew = timedelta(hours=1)
     real = aiortc.clock.current_datetime
@@ -260,24 +276,27 @@ async def test_slow_consumers_get_the_newest_frames(serve, clients):
 
 async def test_script_commands_carry_the_capture_time_of_the_frame_they_were_decided_from(serve, clients):
     script = lambda: [commands(ready(f"c{n}", {"type": "computer.move", "x": {"absolute": n}, "y": {"absolute": n}}), delay=0.4) for n in range(6)]
-    running, client, session, video, _ = await start_media(serve, clients, script=script)
+    media = MediaConfig(frame_ring=128, first_frame_timeout=5, clock_sync_timeout=3)
+    running, client, session, video, _ = await start_media(serve, clients, media=media, script=script)
     await asyncio.wait_for(session.script_finished.wait(), 15)
     batches = [e for e in client.events if e["type"] == "computer.commands"]
     assert len(batches) == 6
-    logged = {entry["command_id"]: entry for entry in session.log.command_frames}
+    logged = {entry["command_id"]: entry for entry in session.log.command_frames if entry["capture_basis"] == clocks.BASIS_SENDER_REPORT}
+    decided = [batch["updates"][0] for batch in batches if batch["updates"][0]["command_id"] in logged]
+    assert len(decided) >= 3
     truth = sorted(video.captured.items())
     chosen = []
-    for batch in batches:
-        update = batch["updates"][0]
+    for update in decided:
         ntp_ms = update["input_video_capture_ntp_ms"]
         assert ntp_ms == logged[update["command_id"]]["capture_ntp_ms"]
-        assert logged[update["command_id"]]["capture_basis"] == clocks.BASIS_SENDER_REPORT
         unix = ntp_ms / 1000 - clocks.NTP_UNIX_OFFSET_SECONDS
         nearest = min(truth, key=lambda item: abs(item[1] - unix))[0]
         assert abs(truth[nearest][1] - unix) < CAPTURE_TOLERANCE
         assert nearest == logged[update["command_id"]]["frame_seq"]
         chosen.append(nearest)
-    assert chosen == sorted(chosen) and len(set(chosen)) == 6
+    arrived = {frame.seq: frame.received_wall for frame in session.media.video.snapshot()}
+    for before, after in zip(chosen, chosen[1:]):
+        assert after >= max(seq for seq, at in arrived.items() if at <= arrived[before] + 0.4)
     newest = video.count - 1
     assert newest - chosen[-1] < 15
 

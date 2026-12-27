@@ -1,6 +1,7 @@
 import json
 import random
 import re
+import shutil
 import threading
 import time
 import wave
@@ -14,23 +15,28 @@ import pytest
 from closed_loop import tasks
 from closed_loop.apps import WebApp
 from closed_loop.tasks import TASKS, Obs, Task
-from desktops.episode import User
+from desktops.desktop import Desktop
+from desktops.episode import User, opened
 from desktops.voice import RATE, SILENT, Clip, Voice, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Settings, Status, TypeText, action_to_json
+from sd_server.native.format import SCROLL_PIXELS_PER_TICK, Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, action_to_json
 from sd_server.native.session_file import StoredUnit, check, read_audio, write
 from sd_server.native.stream import Step
 from task_maker.make import FIRST_CONVERSATION, Picker
+from task_maker.tasks import merged
+from task_pool.facts import facts
 from test_native_format import ByteTokenizer
 from test_task_maker import task as row_of
 from test_task_maker import world  # noqa: F401
 
-from desktop_sessions import made, program, record, replay
+from desktop_sessions import final, made, program, record, replay
+from desktop_sessions.__main__ import listed
 from desktop_sessions.convert import convert, further, needless
+from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
-from desktop_sessions.program import Program, beside, coming, spoken
+from desktop_sessions.program import Program, beside, coming, lookalike, spoken
 
 FINISH, STUCK, INTERRUPT, WAIT = Status("finish"), Status("impossible"), Status("interrupt"), None
 DONE = Result("succeeded")
@@ -106,6 +112,19 @@ def model(page, codec, slip=None, stir=False, choice=0):
     return out
 
 
+def on_a_list(page, name):
+    """The page says that the pointer is over this list already."""
+    observe = page.observe
+
+    def there():
+        obs = observe()
+        obs.state["os"]["pointer"] = name
+        return obs
+
+    page.observe = there
+    return page
+
+
 def click(name):
     return tasks.Click((name,))
 
@@ -159,15 +178,15 @@ def hits(page, action):
     page.number += isinstance(action, Click) and action.point == at([*BUTTONS][page.number]).point
 
 
-def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lambda obs: False):
-    ran = Practice(page, codec, random.Random(1), (0, 0), model=Script(codec, *actions), routes=routes or [page.task], allowed=allowed, harmed=harmed)
+def practise(page, codec, *actions, allowed=0, units=8, routes=None, harmed=lambda obs: False, **options):
+    ran = Practice(page, codec, random.Random(1), (350, 220), model=Script(codec, *actions), routes=routes or [page.task], allowed=allowed, harmed=harmed, **options)
     ran.choice = 0
     wrote = page.do(ran, units)
     return ran, wrote, [unit for unit, note in ran.notes.items() if note.get("learn") is False]
 
 
 ONE, TWO, THREE = map(at, BUTTONS)
-NOWHERE, ELSEWHERE = Click((900, 900)), Click((500, 900))
+NOWHERE, ELSEWHERE, TWO_POINTED = Click((900, 900)), Click((500, 900)), Hover(TWO.point)
 
 
 def two_steps(**options):
@@ -194,23 +213,26 @@ def test_the_program_takes_over_in_the_unit_in_which_the_model_goes_wrong(codec)
 
 
 def test_nobody_learns_the_useless_actions_that_may_go_out(codec):
-    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, NOWHERE, allowed=2)
+    third = Click((700, 500))
+    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, ELSEWHERE, WAIT, third, allowed=2)
     assert (wrote, unlearned) == ([NOWHERE, WAIT, ELSEWHERE, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
-    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(NOWHERE), "risky": False}}
+    assert ran.summary() == {"allowed": 2, "useless": 3, "handover": {"unit": 4, "why": "useless", "held": action_to_json(third), "risky": False}}
 
 
-def test_the_program_goes_on_once_a_second_click_on_the_same_place_has_changed_nothing(codec):
-    def flash(page, action):
-        hits(page, action)
-        page.loading = 2 * (action == NOWHERE)
-
-    near = Click((910, 890))
-    ran, wrote, unlearned = practise(two_steps(), codec, NOWHERE, WAIT, near, WAIT, ONE, allowed=2)
-    assert (wrote, unlearned) == ([NOWHERE, WAIT, near, WAIT, ONE, TWO, FINISH, WAIT], [0, 1, 2])
-    assert ran.summary() == {"allowed": 2, "useless": 2, "handover": {"unit": 3, "why": "clicks the same place again"}}
-    page = Page([[click("app.one")], [click("app.two")], []], flash, last=2)
-    ran, wrote, _ = practise(page, codec, NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO, allowed=2)
-    assert (wrote, ran.handover) == ([NOWHERE, WAIT, WAIT, NOWHERE, WAIT, WAIT, ONE, TWO], None)
+def test_what_the_model_has_done_in_vain_a_moment_before_never_goes_out_again(codec):
+    near, others = Click((910, 890)), [Click((900, 500)), Click((900, 700)), Click((700, 900)), Click((500, 500))]
+    for actions, why in (
+        ([NOWHERE, near], "clicks the same place again"),
+        ([NOWHERE, ELSEWHERE, near], "does an earlier step again"),
+        ([NOWHERE, Hover((900, 900)), Hover((905, 900))], "does an earlier step again"),
+        ([NOWHERE, *others[:3], near], "does an earlier step again"),
+        ([ONE, NOWHERE, ONE], "does an earlier step again"),
+        ([NOWHERE, *others, near], None),
+        ([NOWHERE, Hover((900, 900)), Click((900, 940))], None),
+    ):
+        ran, wrote, _ = practise(two_steps(), codec, *actions, allowed=6, units=len(actions))
+        assert ran.handover == (why and {"unit": len(actions) - 1, "why": why, "held": action_to_json(actions[-1]), "risky": actions[-1] == ONE})
+        assert wrote[:-1] == actions[:-1] and (wrote[-1] == actions[-1]) == (why is None)
 
 
 def test_a_useless_action_that_could_change_something_never_goes_out(codec):
@@ -266,6 +288,37 @@ def test_the_model_may_take_another_way_and_the_program_goes_on_with_it(codec):
     page = Page([[click("app.one")], [click("app.two")], []], go_on, last=2)
     ran, wrote, unlearned = practise(page, codec, THREE, NOWHERE, units=4, routes=[here.task, there.task])
     assert (wrote, unlearned, ran.handover["unit"]) == ([THREE, ONE, FINISH, WAIT], [], 1)
+
+
+def test_pointing_at_a_list_before_the_first_scroll_is_useful_and_nobody_learns_to_scroll_without_it(codec):
+    def page():
+        def react(page, action):
+            page.number += isinstance(action, Scroll)
+
+        return on_a_list(Page([[tasks.Scroll(1)], [tasks.Scroll(1)], []], react, last=2), "app.two")
+
+    down = Scroll("y", -3)
+    ran, wrote, unlearned = practise(page(), codec, TWO_POINTED, down, down, FINISH, units=4)
+    assert (wrote, unlearned, ran.handover) == ([TWO_POINTED, down, down, FINISH], [], None)
+    ran, wrote, unlearned = practise(page(), codec, down, down, FINISH, units=3)
+    assert (wrote, unlearned, ran.handover) == ([down, down, FINISH], [0, 1], None)
+    ran, _, _ = practise(page(), codec, TWO_POINTED, TWO_POINTED, units=3)
+    assert ran.handover["why"] == "does an earlier step again"
+
+
+def test_the_model_may_search_with_words_of_its_own(codec):
+    def types(page, action):
+        page.number += isinstance(action, TypeText) and action.text == "green tea" or isinstance(action, Press)
+
+    def tries(*actions):
+        page = Page([[tasks.Type("tea")], [tasks.Key(("ctrl+a",))], []], types, last=2)
+        own = replace(page.task, next_actions=lambda obs: [[tasks.Type("green tea")], [tasks.Key(("enter",))], []][obs.state["app"]])
+        return practise(page, codec, *actions, units=len(actions), worded=lambda words: [own] if words == "green tea" else [])
+
+    ran, wrote, unlearned = tries(TypeText("green tea"), Press("enter"), FINISH)
+    assert (wrote, unlearned, ran.handover) == ([TypeText("green tea"), Press("enter"), FINISH], [], None)
+    ran, wrote, _ = tries(TypeText("coffee"))
+    assert (wrote, ran.handover["why"]) == ([TypeText("tea")], "useless")
 
 
 def test_the_model_may_cut_a_text_where_it_likes(codec):
@@ -386,6 +439,13 @@ def test_the_user_goes_on_after_so_many_actions_or_when_the_task_is_over(codec, 
     assert made.due(1, page.observe())
 
 
+def test_the_user_waits_until_what_the_line_takes_for_done_is_done(codec):
+    for units, comes in ((2, False), (3, True)):
+        page = Page([[click("app.one")], [click("app.two")], []], go_on, last=9).then(Line("switch", "Two.", 1, holds=lambda obs: obs.state["app"] == 2), 2, [])
+        page.do(model(page, codec), units)
+        assert (page.number, "next_line" in page.notes) == (2, comes)
+
+
 def test_the_next_request_can_follow_after_less_than_a_second(codec):
     page = Page([[click("app.one")], []], go_on, last=1, heard=(0,)).then(Line("ask", "Two.", None, soon=True), 2, [click("app.two")])
     page.user.clips = {"Go": SILENT, "Two.": Clip(np.zeros(0), ({"t": 0.25, "end": 0.75, "text": "Two"},))}
@@ -397,6 +457,37 @@ def test_the_next_request_can_follow_after_less_than_a_second(codec):
         begins.add(begins_at + 0.25)
         assert number == 1 and program.PHASE[0] <= (begins_at + 0.75) % 1 <= program.PHASE[1]
     assert len(begins) == 40 and 3.7 <= min(begins) < max(begins) <= 4.4
+
+
+@pytest.mark.parametrize("button, wrote", [("app.two", [WAIT, TWO, FINISH, WAIT]), ("mail.c_send", [WAIT, WAIT, TWO, FINISH])])
+def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, button, wrote):
+    page = Page([[click(button)], []], go_on, last=1, rects=BUTTONS | {"mail.c_send": BUTTONS["app.two"]}, heard=(None, 1))
+    page.user.last = lambda: (1, 1.4)
+    ran = model(page, codec)
+    assert page.do(ran, 4) == wrote
+    assert [unit for unit, note in ran.notes.items() if note.get("held")] == [n for n in (1,) if button == "mail.c_send"]
+    assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * (button == "mail.c_send")
+
+
+def test_it_says_that_everything_is_done_only_after_a_second_of_silence(codec):
+    page = Page([[]], go_on, last=0, heard=(None, 1))
+    page.user.last = lambda: (1, 1.4)
+    ran = model(page, codec)
+    assert page.do(ran, 4) == [WAIT, WAIT, FINISH, WAIT]
+    assert ran.notes == {1: {"held": True}}
+
+
+def test_to_save_an_event_and_to_delete_a_mail_can_be_taken_back_or_not():
+    event = lambda *guests: Obs({"calendar": {"editor": {"id": "e1", "guests": [*guests]}, "events": [{"id": "e1", "guests": ["p1"]}]}}, {})
+    folder = lambda name: Obs({"mail": {"folder": name}}, {})
+    assert [final.is_final("calendar.ed_save", event(*guests)) for guests in (("p1",), (), ("p1", "p2"))] == [False, False, True]
+    assert [final.is_final("mail.tb_delete", folder(name)) for name in ("inbox", "trash")] == [False, True]
+
+
+def test_a_correction_that_follows_at_once_changes_what_is_wanted_at_once(codec):
+    page = Page([[click("app.one")]] * 9, go_on, last=9, heard=(1, None, 2), whole=(1, 1, 2)).then(Line("correct", "No three", None, soon=True), 3, [click("app.three")])
+    page.user.clips = spoken_by_the_user("Go", "No three")
+    assert page.do(model(page, codec), 5)[2] == THREE
 
 
 def test_a_line_has_been_heard_once_its_last_word_is_over():
@@ -441,6 +532,75 @@ def test_after_a_wrong_click_it_does_what_it_should_have_done(codec):
     ran = model(page, codec, slip="wrong")
     assert page.do(ran, 5) == [Click((250, 361)), WAIT, Click((469, 306)), FINISH, WAIT]
     assert ran.notes[0] == {"target": "mail.row_m1", "box": [234, 278, 703, 333], "slip": "wrong", "learn": False, "hit": "mail.cb_m2"} and "slip" not in ran.notes[2]
+
+
+def test_what_is_easily_taken_for_the_right_one():
+    def found(name, state, *others, unseen=()):
+        rects = {each: (100, 100 + 40 * n, 200, 130 + 40 * n) for n, each in enumerate([name, *others])}
+        obs = Obs(state={"os": {"active": "chat", "unseen": [*unseen]}} | state, rects=rects, vt=0.0, t=0.0)
+        return {lookalike(name, obs, random.Random(seed)) for seed in range(60)}
+
+    events = [{"id": id, "title": title, "date": f"2027-07-{day:02}", "start": start} for id, title, day, start in (
+        ("a", "Yoga", 5, "18:00"), ("b", "Lunch", 5, "12:00"), ("c", "Call", 6, "18:00"), ("d", "Yoga", 7, "09:00"), ("e", "Review", 8, "10:00"))]
+    ev = lambda *ids: [f"calendar.ev_{id}" for id in ids]
+    calendar = {"calendar": {"events": events}}
+    assert found(*ev("a"), calendar, *ev("b", "c", "d", "e"), "calendar.create") == {*ev("b", "c", "d")}
+    assert found(*ev("a"), calendar, *ev("e")) == {*ev("e")} and found(*ev("a"), calendar, *ev("d"), unseen=ev("d")) == {None}
+    assert found("calendar.pop_edit", calendar, "calendar.pop_close", "calendar.pop_delete") == {"calendar.pop_close"}
+
+    chat = {"chat": {"active": "ch_b"}}
+    assert found("chat.conv_ch_a", chat, "chat.conv_ch_b", "chat.conv_ch_c", "chat.conv_dm_p01", "chat.search") == {"chat.conv_ch_c"}
+    assert found("os.app_mail", chat, "os.app_chat", "os.app_sheet") == {"os.app_sheet"}
+
+    sheet = {"sheet": {"sheet": "Tasks", "cells": {"Tasks": dict.fromkeys(("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"), {})}}}
+    cells = [f"sheet.c_{ref}" for ref in ("B1", "B2", "B4", "B5", "A3")]
+    assert found("sheet.c_B3", sheet, *cells) == {"sheet.c_B2", "sheet.c_B4"}
+    assert found("sheet.tab_Team", sheet, "sheet.tab_Tasks", "sheet.tab_menu_Tasks", "sheet.tab_Costs") == {"sheet.tab_Costs"}
+    assert found("mail.m_archive", {}, "mail.m_delete") == {None}
+
+    # What a trained model often gets wrong in the calendar, in a list and on a slider
+    assert found("calendar.view_btn", {}, "calendar.today", "calendar.next", "calendar.create") == {"calendar.today", "calendar.next"}
+    assert found("calendar.dp_2027-07-08", {}, "calendar.dp_2027-07-07", "calendar.dp_next", "calendar.mini_2027-07-09") == {"calendar.dp_2027-07-07"}
+    assert found("calendar.mini_2027-07-08", {}, "calendar.mini_2027-07-05", "calendar.mini_2027-07-11", "calendar.mini_2027-07-12") == {"calendar.mini_2027-07-12"}
+    assert found("calendar.st_09:30", {}, "calendar.st_10:00", "calendar.et_10:00") == {"calendar.st_10:00"}
+    assert found("mail.cb_m1", {}, "mail.cb_m2", "mail.row_m1") == {"mail.cb_m2"} and found("shop.title_a", {}, "shop.title_b", "shop.add_b") == {"shop.title_b"}
+    volume = [f"settings.vol_tick_{value}" for value in (90, 70, 100, 60, 0)]
+    assert found("settings.vol_tick_80", {}, "settings.alertvol_tick_80", *volume, "settings.vol_thumb") == {*volume[:2]}
+
+
+def test_instead_of_scrolling_to_an_hour_it_clicks_one_that_is_on_the_screen(codec):
+    grid = {"calendar.grid": (300, 100, 1200, 700), "calendar.slot_2027-07-08_09:00": (500, 200, 600, 230), "calendar.slot_2027-07-08_09:30": (500, 230, 600, 260), "calendar.ev_a": (510, 202, 590, 228)}
+    free, closing, there = Click((430, 340)), Click((547, 153)), Hover((586, 556))
+    page = Page([[tasks.MoveTo(("calendar.grid",))], [click("calendar.qc_close")], [tasks.MoveTo(("calendar.grid",))], []],
+                lambda page, action: setattr(page, "number", {free: 1, closing: 2, there: 3}.get(action, page.number)), last=3, rects=grid | {"calendar.qc_close": (690, 100, 710, 120)})
+    ran = model(page, codec, slip="alike")
+    assert page.do(ran, 5) == [free, closing, there, FINISH, WAIT]
+    assert ran.notes[0]["hit"] == "calendar.slot_2027-07-08_09:30" and [note.get("learn", True) for note in ran.notes.values()] == [False, True, True]
+    # No other slip can take the place of a move.
+    page.number, other = 0, model(page, codec, slip="missed")
+    assert page.do(other, 1) == [there] and not any("slip" in note for note in other.notes.values())
+
+
+def test_a_slip_comes_only_where_it_may(codec):
+    page = Page([[click("app.one")], [click("app.two")], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
+    ran = model(page, codec, slip="missed")
+    ran.at = r"app\.two"
+    page.do(ran, 3)
+    assert [note.get("slip") for note in ran.notes.values()] == [None, "missed"]
+
+
+def test_it_leaves_what_it_opened_by_mistake_and_opens_the_right_one(codec):
+    rects = {"mail.row_m1": (300, 200, 900, 240), "mail.row_m2": (300, 240, 900, 280), "mail.back": (100, 100, 140, 140)}
+    right, wrong, back = Click((469, 306)), Click((469, 361)), Click((94, 167))
+
+    def react(page, action):
+        page.number = {right: 2, wrong: 1, back: 0}.get(action, page.number)
+
+    page = Page([[click("mail.row_m1")], [click("mail.back")], []], react, last=2, rects=rects)
+    ran = model(page, codec, slip="alike")
+    assert page.do(ran, 5) == [wrong, back, right, FINISH, WAIT]
+    assert [(note["target"], note.get("hit"), note.get("slip"), note.get("learn", True)) for note in ran.notes.values()] == [
+        ("mail.row_m1", "mail.row_m2", "alike", False), ("mail.back", None, None, True), ("mail.row_m1", None, None, True)]
 
 
 def test_after_a_result_that_changed_nothing_it_waits_as_long_as_agreed(codec, monkeypatch):
@@ -495,6 +655,16 @@ def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
     assert page.do(model(page, codec), 4) == [Hover((391, 306)), Click((664, 306)), FINISH, WAIT]
 
 
+@pytest.mark.parametrize("first, wrote", [([], []), ([click("app.two")], [Click((273, 306))])])
+def test_the_pointer_goes_to_a_list_before_the_first_scroll_unless_a_click_has_put_it_there(codec, first, wrote):
+    def react(page, action):
+        page.number += not isinstance(action, Hover)
+
+    steps = [*([first] if first else []), [tasks.Scroll(1)], [tasks.Scroll(1)], []]
+    page = on_a_list(Page(steps, react, last=len(steps) - 1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)}), "app.list")
+    assert page.do(model(page, codec), 5) == [*(wrote or [Hover((617, 561))]), Scroll("y", -6), Scroll("y", -6), FINISH, WAIT]
+
+
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
     assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
@@ -536,13 +706,20 @@ def test_the_clock_of_the_pages_moves_on_after_the_end(codec):
     assert page.clock is None
 
 
-def test_the_request_comes_after_some_quiet_and_does_not_end_with_a_unit():
-    clip = Clip(np.ones(RATE, np.float32), ({"t": 0.2, "end": 0.5, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
-    for seed in range(50):
+@pytest.mark.parametrize("first", [0.2, 0.45, 3.0])
+def test_a_third_of_the_users_begin_within_the_first_half_second_whatever_comes_before_them_in_the_clip(first):
+    sound = np.linspace(0.1, 1, round((first + 0.7) * RATE), dtype=np.float32)
+    clip = Clip(sound, ({"t": first, "end": first + 0.3, "text": "Go"}, {"t": first + 0.3, "end": first + 0.7, "text": "on"}))
+    begins = []
+    for seed in range(600):
         moved = record.later(clip, random.Random(seed))
-        wait = moved.words[0]["t"] - 0.2
-        assert 1 <= moved.words[0]["t"] <= 3 and moved.end == pytest.approx(0.9 + wait) and 0.1 <= moved.end % 1 <= 0.85
-        assert np.array_equal(moved.sound[round(wait * RATE):], clip.sound) and 0 < np.abs(moved.sound[:round(wait * RATE)]).max() < 0.01
+        begins.append(moved.words[0]["t"])
+        assert moved.end == pytest.approx(begins[-1] + 0.7) and 0.1 <= moved.end % 1 <= 0.85
+        added = round((begins[-1] - first) * RATE)
+        assert np.array_equal(moved.sound[max(0, added):], sound[max(0, -added):]) and np.abs(moved.sound[:max(0, added)]).max(initial=0) < 0.01
+    assert min(begins) >= 0.2 and max(begins) > 5.5 and sum(t <= 0.5 for t in begins) / 600 == pytest.approx(1 / 3, abs=0.05)
+    others = [t for t in begins if t > 0.5]
+    assert all(sum(low < t <= low + 1.1 for t in others) / len(others) == pytest.approx(0.2, abs=0.07) for low in (0.5, 1.6, 2.7, 3.8, 4.9))
 
 
 def test_things_happen_at_random_times_unless_the_task_sets_them():
@@ -578,6 +755,21 @@ def test_steps_that_brought_nothing_are_marked(codec, monkeypatch):
     ran = again(page, codec, monkeypatch, *((CLICK, name, "") for name in ("app.two", "app.three", "app.two", "app.one")))
     assert page.do(ran, 7)[-2:] == [FINISH, WAIT]
     assert [note.get("detour", False) for note in ran.notes.values()] == [True, False, True, False]
+
+
+def test_a_click_on_something_smaller_inside_the_right_element_brings_nothing(codec, monkeypatch):
+    for star, useful in (((190, 200, 200, 240), True), ((120, 215, 130, 225), False)):
+        page = Page([[click("app.one")], []], lambda page, action: None, last=1, rects=BUTTONS | {"app.star": star})
+        ran = again(page, codec, monkeypatch, ({"CLICK": [1, 1]}, "app.one", ""))
+        page.do(ran, 1)
+        assert ran.useful == [useful]
+
+
+def test_pointing_at_a_list_before_the_first_scroll_brings_something(codec, monkeypatch):
+    page = on_a_list(Page([[tasks.Scroll(1)], []], lambda page, action: setattr(page, "number", int(isinstance(action, Scroll))), last=1), "app.two")
+    ran = again(page, codec, monkeypatch, ({"HOVER": [1, 1]}, "app.two", ""), ({"SCROLL": {"axis": "y", "delta": -3}}, None, ""))
+    assert page.do(ran, 4) == [Hover((254, 306)), Scroll("y", -3), FINISH, WAIT]
+    assert ran.useful == [True, True] and not any("detour" in note for note in ran.notes.values())
 
 
 @pytest.mark.parametrize("places, wanted, useful, brought_nothing", [
@@ -654,6 +846,15 @@ def test_a_run_becomes_a_session_with_the_times_at_which_everything_happened(ran
     assert min(levels) > 0.0008 and max(levels) < 0.0012
 
 
+def test_a_clip_that_was_cut_begins_with_the_session(ran, tmp_path, codec):
+    log = ran[0] / "log.jsonl"
+    log.write_text(log.read_text().replace('"t": 1.6, "end": 1.7', '"t": 0.6, "end": 0.7'))
+    out = convert("a-1", *ran, tmp_path, codec, {})
+    assert out.info["words"] == [{"t": 0.1, "end": 0.2, "text": "Click"}]
+    loud = np.flatnonzero(np.abs(read_audio(out, tmp_path).reshape(-1)) > 0.1)
+    assert (loud[0], loud[-1]) == (0, round(0.4 * RATE) - 1)
+
+
 def test_nobody_learns_to_wait_once_the_user_has_finished_unless_something_loads():
     act, wait = StoredUnit(reply=Reply(action=Click((100, 100)))), StoredUnit()
     stored = [wait, wait, wait, act, replace(wait, result=DONE), StoredUnit(reply=Reply(action=FINISH)), wait, wait, wait, act, wait, replace(act, result=DONE), wait]
@@ -687,6 +888,12 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
 
 
+def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):
+    says = {"app": "files", "functions": ["view.star"], "begins": "there", "pair": "made-1b", "look": {"decides": "what"}, "nothing": False}
+    info = convert("a-1", *ran, tmp_path, codec, {"made-1": says | {"request": "Click.", "sources": {}}}).info
+    assert {name: info[name] for name in says} == says
+
+
 def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))
@@ -695,11 +902,110 @@ def test_a_task_starts_on_another_screen_the_second_time(world):  # noqa: F811
         assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"].get("conversation") for change in row["changes"]]
 
 
+def starts(world, app, op, first, seed=1, **args):  # noqa: F811
+    return [start for start in STARTS[app](world, {"op": op, "args": args}, random.Random(seed)) if start.first == first]
+
+
+def test_a_mail_is_out_of_sight_from_every_end_of_the_list_at_which_a_task_starts(world):  # noqa: F811
+    inbox = sorted((mail for mail in world.mails.values() if mail["folder"] == "inbox"), key=lambda mail: mail["time"], reverse=True)
+    ways = [[start.before for start in starts(world, "mail", "mail_open", "scroll", mail=mail["id"])] for mail in inbox]
+    end, beginning = (("scroll", "mail.list", END),), ()
+    # One more mail can come in, which moves all others down.
+    assert (len(inbox), ways[0], ways[12], ways[13], ways[-1]) == (27, [end], [end], [beginning], [beginning])
+
+
+def test_a_step_that_is_done_already_is_one_of_the_task(world):  # noqa: F811
+    first, second, *_, last = [mail["id"] for mail in sorted((mail for mail in world.mails.values() if mail["folder"] == "inbox"), key=lambda mail: mail["time"], reverse=True)]
+    ways = lambda *mails: [(start.route, [name for _, name, *_ in start.before]) for start in starts(world, "mail", "mail_move", "done", mails=[*mails], to="trash")]
+    assert ways(first) == [("open", [f"mail.row_{first}"]), ("tick", [f"mail.cb_{first}"])]
+    assert ways(last) == [("open", ["mail.list", f"mail.row_{last}"]), ("tick", ["mail.list", f"mail.cb_{last}"])]
+    assert ways(first, second) == [("tick", [f"mail.cb_{first}", f"mail.cb_{second}"])] and ways(first, last) == []
+    for change in made.OPERATIONS["cart"].choices(world):
+        found = {start.first for first in ("done", "choice", "list") for start in starts(world, "shop", "cart", first, **change)}
+        choose = bool(change["color"] or change["size"])
+        assert found == (set() if change["product"] in world.cart else {"choice" if choose else "done"} | ({"list"} if change["count"] > 1 else set()))
+
+
+def test_tasks_of_earlier_lists_count_as_used(world):  # noqa: F811
+    tasks = [row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(60))]
+    lists = []
+    for _ in range(3):
+        lists.append(pick(tasks, world.folder.parent, {"page": 100}, 2, random.Random(1), [row for rows in lists for row in rows]))
+    names = [row["as"] for rows in lists for row in rows]
+    assert len({*names}) == len(names) and {*Counter(row["id"] for rows in lists for row in rows).values()} == {2} and len(lists[0]) == 50 > len(lists[2])
+
+
+def test_another_week_is_never_the_week_of_the_event(world):  # noqa: F811
+    turn = {"calendar.next": 1, "calendar.prev": -1}
+    for event, weeks in (("e_standup", -1), ("e_planning", 0), ("e_quarterly", 1)):
+        shown = {sum(turn[name] for _, name in start.before) for seed in range(30) for start in starts(world, "calendar", "event_open", "week", seed, event=event)}
+        assert len(shown) > 3 and weeks not in shown
+
+
+def test_a_cell_is_out_of_sight_until_the_names_of_the_columns_are_back(world):  # noqa: F811
+    ticks = lambda row: {start.before[0][2] for seed in range(30) for start in starts(world, "sheet", "cell", "scroll", seed, sheet=next(iter(world.sheets)), cell=f"B{row}", value="1")}
+    for row in (2, 9, 10):
+        # One turn of the wheel can get lost.
+        assert (min(ticks(row)) - 1) * SCROLL_PIXELS_PER_TICK > row * ROW_PIXELS and END in ticks(row)
+    assert ticks(12) == set()
+
+
+@pytest.mark.parametrize("request_, event, same", [
+    ("Archive the mail from Ana about the trip.", None, True), ("Archive this email.", None, False), ("把这封归档", None, False), ("把当前页面上的单价改成五十", None, False), ("打开星期三的例会", "e_quarterly", True),
+    ("Open the planning meeting.", "e_planning", True), ("Open the quarterly review.", "e_quarterly", False), ("Open the quarterly review on Tuesday.", "e_quarterly", True), ("打开季度总结", "e_quarterly", False),
+])
+def test_a_request_has_to_mean_the_same_on_every_screen(world, request_, event, same):  # noqa: F811
+    assert makes_sense({"request": request_, "changes": [{"op": "event_open" if event else "mail_move", "args": {"event": event} if event else {}}]}, world) == same
+
+
+def test_a_list_of_starts_changes_nothing_but_the_screen_and_the_way(world, tmp_path):  # noqa: F811
+    old = {f"t{n}": row | {"id": f"t{n}", "request": "On Monday."} for n, row in enumerate(Picker(world, 1).tasks(60))}
+    rows = pick([*old.values()], world.folder.parent, {"scroll": 20, "page": 60}, 2, random.Random(1))
+    # These contents are in one language only, and half of each number is meant for the other one.
+    assert Counter(row["first"] for row in rows) == {"scroll": 10, "page": 30} and max(Counter(row["id"] for row in rows).values()) == 2
+    assert min(Counter(row["from"] for row in rows if row["first"] == "page").values()) >= 2
+    for row in rows:
+        same = old[row["id"]]
+        assert {name for name in same if row[name] != same[name]} <= {"start", "changes"} and row["start"]["apps"] == same["start"]["apps"]
+        assert [change | {"route": ""} for change in row["changes"]] == [change | {"route": ""} for change in same["changes"]]
+    (tmp_path / "list.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert [*listed(tmp_path / "list.jsonl")] == [row["as"] for row in rows]
+
+
+def test_the_way_to_the_first_screen_waits_for_each_page_and_stops_at_what_is_missing():
+    sent, looks = [], []
+
+    def act(command):
+        sent.append((command["type"], len(looks) and looks[-1]))
+        looks.clear()
+
+    def observe():
+        looks.append(len(looks) > 1)
+        return Obs({"os": {"active": "app", "loading": len(looks) < 3}, "app": min(len(looks), 4)}, BUTTONS, vt=0, t=0)
+
+    desktop = SimpleNamespace(observe=observe, act=act, settle=lambda: sent.append("still"))
+    record.prepare(desktop, [("click", "app.one"), ("scroll", "app.two", 60)])
+    assert sent == [("computer.click", True), ("computer.move", True), ("computer.scroll", 0), "still"]
+    with pytest.raises(ValueError, match="app.four is not on the screen"):
+        record.prepare(desktop, [("click", "app.four")])
+
+
 def test_after_an_ignored_click_only_ways_that_the_request_allows_are_left(world):  # noqa: F811
     row = row_of(world, ("mail_move", {"mails": [next(iter(world.mails))], "to": "trash"}), ("product_open", {"product": next(iter(world.products))}))
     ways = made.other_routes(row | {"contents": world.name}, world.folder.parent)
     # Another way to the product types words that nobody has said.
     assert [[change["route"] for change in way["changes"]] for way in ways] == [["tick", "brand"], ["open", "brand"]]
+
+
+def test_other_words_that_find_the_product_make_a_way_of_their_own(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(made, "build", lambda row, worlds, every: row["changes"])
+    product = next(i for i in world.products if i not in world.cart)
+    buy, dark = ("cart", {"product": product, "color": "", "size": 0, "count": 1}), ("setting", {"name": "appearance", "value": "dark"})
+    row = row_of(world, buy, dark) | {"contents": world.name}
+    words = " ".join(reversed(world.products[product]["title"].split()[:2]))
+    (first, second), = made.worded(row, world.folder.parent, words)
+    assert (world.search(product, first["route"]), second) == (words, row["changes"][1])
+    assert made.worded(row, world.folder.parent, "something else") == []
 
 
 def test_harm_is_what_nobody_asked_for_even_if_it_is_put_back(world, monkeypatch):  # noqa: F811
@@ -734,6 +1040,16 @@ def test_what_was_called_off_has_to_be_gone_in_the_end_even_if_the_rest_may_stay
     assert problems(one | two | three) and problems(two | three) and problems(one)
 
 
+def test_a_line_waits_only_for_what_it_takes_for_done_and_what_lasts(world, monkeypatch):  # noqa: F811
+    row, one, two, _ = called_off(world, "switch", [0])
+    monkeypatch.setattr(made, "world", lambda folder: (world, {}))
+    monkeypatch.setattr(made, "facts", lambda state: state)
+    waits = lambda row: [not made.holds(row, world.folder.parent, 1)(SimpleNamespace(state=now)) for now in ({}, two, one, one | two)]
+    assert waits(row) == [True, True, False, False]
+    seen = row_of(world, ("mail_open", {"mail": next(iter(world.mails))}))["changes"]
+    assert waits(row | {"changes": seen}) == waits(row | {"lines": [{"kind": "ask"}]}) == [False] * 4
+
+
 @pytest.mark.parametrize("kind, done, before, after, found", [
     ("switch", [0], (0,), (0,), []), ("switch", [0], (0,), (0, 1), ["done"]), ("cancel", [0], (0, 1), (0, 1), ["done"]), ("cancel", [0], (), (0,), ["not done"]), ("correct", [0], (), (0, 1), []),
 ])
@@ -764,6 +1080,14 @@ def test_the_requests_of_a_series_can_follow_each_other_at_once(world):  # noqa:
         assert [line.soon for line in made.made_task(row, world.folder.parent, False).more] == ["when" in line for line in row["lines"]]
 
 
+def test_nobody_goes_on_speaking_while_something_is_sent(world):  # noqa: F811
+    rows = Picker(world, 1).tasks(8)
+    rows += [rows[0] | row_of(world, ("chat_answer", {"message": message, "text": "Fine."})) for message in ("g1", "g2", "g3")]
+    rows = [row | {"id": f"t{number}", "request": f"Do {number}.", "sources": []} for number, row in enumerate(rows)]
+    series = made.in_series(rows, world.folder.parent, 40, random.Random(1), soon=1.0)
+    assert {(before in ("t8", "t9", "t10"), "when" in line) for row in series for before, line in zip(row["id"].split("+"), row["lines"])} == {(False, True), (True, False)}
+
+
 def test_the_request_before_is_still_wanted_if_the_next_one_follows_at_once(world, monkeypatch):  # noqa: F811
     row, first, second, _ = called_off(world, "ask", [])
     monkeypatch.setattr(made, "world", lambda folder: (world, {}))
@@ -782,6 +1106,13 @@ def test_nobody_asks_for_the_same_thing_twice_in_a_series(world):  # noqa: F811
     assert any(made.follow(world, [row, other]) for row in only_looks for other in rows)
 
 
+def written(folder, codec):
+    """The actions of a run and their units."""
+    steps = eventlog.load(folder / "log.jsonl").all("model.step")
+    actions = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))).action for step in steps]
+    return [(unit, action) for unit, action in enumerate(actions) if action]
+
+
 @pytest.mark.container
 def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     monkeypatch.undo()
@@ -792,9 +1123,63 @@ def test_a_slip_and_late_loads_on_a_real_desktop(tmp_path, codec, monkeypatch):
     row = record.record(task, tmp_path / "run", {line: clip for line in [task.utterance]}, codec, seed=1, late=1.0, stir=True, after=5, worker=partial(Program, slips=["missed"]))
     assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
     steps = eventlog.load(tmp_path / "run" / "log.jsonl").all("model.step")
-    wrote = [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))).action for step in steps]
-    first, second, end = (unit for unit, action in enumerate(wrote) if action)
+    (first, _), (second, _), (end, last) = written(tmp_path / "run", codec)
     assert row["notes"][first]["slip"] == "missed" and row["notes"][first]["target"] == row["notes"][second]["target"]
-    assert (second - first, wrote[end], len(steps) - 1 - end) == (2, FINISH, 5)
+    assert (second - first, last, len(steps) - 1 - end) == (2, FINISH, 5)
     # The mail took at least one second longer to open, and something came in after the end.
     assert end - second >= 2 and any("screens" in step for step in steps[end + 1:])
+
+
+@pytest.mark.container
+def test_a_meeting_opened_by_mistake_is_closed_again_on_a_real_desktop(tmp_path, codec, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(program, "SLIP_NOW", 1)
+    task = TASKS["cal_location_en"]
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Change"},))
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, worker=partial(Program, slips=["alike"]))
+    assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
+    wrong, back, right, *_ = row["notes"].values()
+    assert wrong["hit"].startswith("calendar.ev_") and wrong["hit"] != wrong["target"] == right["target"] and back["target"] == "calendar.pop_close"
+
+
+@pytest.mark.container
+def test_a_session_begins_where_the_inputs_before_it_lead_on_a_real_desktop(tmp_path, codec, monkeypatch):
+    monkeypatch.undo()
+    task = TASKS["mail_open_en"]
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "mail.list", END)])
+    assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
+    # The pointer has to be on the list before the wheel can turn it.
+    assert [*dict.fromkeys(type(action) for _, action in written(tmp_path / "run", codec))] == [Hover, Scroll, Click, Status]
+
+
+@pytest.mark.container
+def test_cookies_that_are_in_the_way_are_declined_on_a_real_desktop(tmp_path, codec, monkeypatch):
+    monkeypatch.undo()
+    task = TASKS["shop_cookie_lamp_en"]
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Add"},))
+    # The banner covers the button of the lamp there.
+    row = record.record(task, tmp_path / "run", {task.utterance: clip}, codec, seed=1, quiet=True, before=[("scroll", "shop.page", 4)])
+    assert (row["done"], row["ended"], row["log"]) == (True, "finish", [])
+    assert [note["target"] for note in row["notes"].values()] == ["shop.cookie_reject", "shop.add_p_lamp_nimbus"]
+
+
+@pytest.mark.container
+def test_a_message_is_sent_once_the_user_agrees_and_has_been_quiet_for_a_second_on_a_real_desktop(world, tmp_path, codec, monkeypatch):  # noqa: F811
+    monkeypatch.undo()
+    args = {"conversation": next(name for name in world.convs if name.startswith("dm_")), "text": "On my way"}
+    prepare, last = ([{"op": name, "args": args}] for name in ("chat_write", "chat_send"))
+    row = {
+        "id": "a", "final": "chat", "contents": "a", "lang": world.lang, "start": {"apps": "mail,chat", "app": "mail", "cookie": "0"}, "changes": prepare, "goal": merged(world, prepare), "request": "Write it.",
+        "lines": [{"kind": "ask", "text": "Send it.", "when": {"done": []}, "changes": last, "goal": merged(world, last)}],
+    }
+    with Desktop(opened(made.made_task(row | {"contents": world.name}, world.folder.parent, any_route=False))) as desktop:
+        shutil.copytree(world.folder, tmp_path / "a")
+        (tmp_path / "a" / "facts.json").write_text(json.dumps(facts(record.at_rest(desktop).state)), encoding="utf-8")
+    clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Go"},))
+    out = record.record(made.made_task(row, tmp_path, any_route=False), tmp_path / "run", {"Write it.": clip, "Send it.": clip}, codec, seed=1, quiet=True)
+    assert (out["done"], out["ended"], out["log"]) == (True, "finish", [])
+    (sent, note), = ((int(unit), note) for unit, note in out["notes"].items() if note.get("target") == "chat.send")
+    log = eventlog.load(tmp_path / "run" / "log.jsonl")
+    agreed = max(word["end"] for word in log.all("user.word") if word["line"] == "2")
+    assert note["mark"] == {"undo": False} and log.all("model.step")[sent]["audio"][1] - agreed >= final.QUIET_SECONDS

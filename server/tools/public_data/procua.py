@@ -6,11 +6,11 @@ and keeps the images that were asked for.
 
 import hashlib
 import json
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from public_data.remote import RemoteStream, save, tar_folders
 from public_data.sources import PROCUA
+from public_data.workers import workers
 
 SHARDS = 50
 
@@ -44,7 +44,7 @@ def scan_shard(index: int, out: Path) -> dict:
 
 def scan(out: Path, shards: list[int], jobs: int):
     (out / "records").mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         for future in [pool.submit(scan_shard, index, out) for index in shards]:
             print(json.dumps(future.result()), flush=True)
 
@@ -69,6 +69,6 @@ def collect_shard(index: int, out: Path, images: set[str]) -> int:
 
 
 def collect(out: Path, wanted: dict[int, set[str]], jobs: int):
-    with ProcessPoolExecutor(jobs) as pool:
+    with workers(jobs) as pool:
         for index, future in [(index, pool.submit(collect_shard, index, out, images)) for index, images in sorted(wanted.items())]:
             print(json.dumps({"shard": index, "images": future.result()}), flush=True)

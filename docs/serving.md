@@ -37,15 +37,15 @@ engine.stop()
 
 `Service` holds the model, and each `Engine` on it is one session. For [several sessions at once](#several-sessions-at-once), make a `Service` with `sessions=2` or more and use each engine in a thread of its own.
 
-The model always writes its first choice. For letting it practice, `Engine(service, Sampling())` draws at random what it does, when, and what it says or types. Points on the screen are still the first choice, because a neighbouring digit can miss the target. Never use this for a score. `python -m native_eval model --realtime --temperature 1` does the same for [tasks on desktops](../server/README.md#tasks-for-a-trained-model).
+The model always writes its first choice. For letting it practice, `engine.start(sampling=Sampling())` draws at random what it does, when, and what it says or types in this session. It draws from all tokens, not only from the likely ones, so that a training can calculate the same chances again. Each step then also has `odds`, the logarithm of the chance of every token that it wrote. Never use this for a score. In [tasks on desktops](../server/README.md#tasks-for-a-trained-model), `Remote.start` takes the same `Sampling`, so runs with and without it can share a service.
 
-A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks. With 0.7, and only the most likely 80% instead of 95%, it is 4% and 42%.
+A trained model is quite sure of what it does, so a low temperature changes little. In 40 recorded tasks, a temperature of 1 changes 9% of the seconds and 68% of the tasks, if only the most likely 95% can be drawn. With 0.7 and the most likely 80%, it is 4% and 42%.
 
-Keeping the first choice for points is enough for practice in which a program takes over after a mistake. **Reinforcement learning will have to draw the first two digits of a point as well.** Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
+Points on the screen stay the first choice, because a neighbouring digit can miss the target. That is enough for practice in which a program takes over after a mistake. **Reinforcement learning has to draw the first two digits of each number as well,** with `Sampling(digits=2)`. Otherwise a task that begins with a click in the wrong place almost never goes right. We drew the first action of 244 desktop tasks 24 times each, all of them tasks that have to begin with a click:
 
 | Digits of a point | First choice right, 162 tasks: share of draws that are right too | First choice wrong, 82 tasks: right at least once in 8 draws |
 |---|---|---|
-| All first choice, as now | 86% | 4% |
+| All first choice | 86% | 4% |
 | The first two drawn, the last one first choice | 67% | 41% |
 | All drawn | 64% | 35% |
 
@@ -59,7 +59,7 @@ The last column is calculated from the share of right draws in each task.
 - **Screens are cut on the GPU.** The pixels are the same as from the base model's own code. A 1920x1080 screen takes 2 ms instead of 52.
 - **Only the pictures that changed are encoded again.** On our desktops, 54% of the pictures of a new 1920x1080 screen are the same as in the one before, pixel by pixel. All of them still go into the history.
 - **No help from the graphics driver between two answers.** One process takes in sound and screens, and another runs the decoder. The vectors go from one to the other through host memory. So the service goes on while [other programs](#other-programs-on-the-machine) keep the driver busy.
-- **The LoRA is added to the weights while the model loads.** The service doesn't start if SGLang-Omni has loaded a decoder without it.
+- **The LoRA is added to the weights while the model loads.** If the checkpoint has a [resampler of its own](training.md#training-the-resampler-too), it takes the place of the base model's, and the service prints the SHA-256 of its file. It doesn't start if SGLang-Omni has loaded a decoder without the LoRA, or encoders without the resampler.
 - **The last layer runs in float32,** as in training.
 - **The base model can forget.** It was trained on short histories. `window=(8000, 6000)` drops the oldest seconds once a history is longer than 8,000 tokens, until 6,000 are left. A trained model doesn't need this.
 
@@ -91,7 +91,7 @@ All this is on one RTX PRO 6000 GPU with 96 GB that did nothing else.
 
 ### Several sessions at once
 
-**One GPU works in time for eight sessions on our own web tasks, and for three on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
+**One GPU works in time for eight sessions on our own web tasks, and for four on LibreOffice at 1920x1080.** It depends on how often the model acts and on how long the histories are. Each token of an answer takes a pass through the model, and the longer the history, the slower the pass.
 
 #### Web tasks
 
@@ -115,7 +115,9 @@ With eight sessions, only [the pictures that changed](#what-it-does) were encode
 
 **Start several sessions a few seconds apart.** If all begin at once, their first actions come at the same time. In an earlier run with eight sessions that took up to 911 ms, six seconds after the start.
 
-**With eight real desktops of 1280x720, no answer was late either.** A trained model did 208 tasks in 11 minutes on one GPU. Of the 4,457 answers, the longest took 861 ms. The service itself used 0.4 processor cores on average, and at most 2.8 in any tenth of a second.
+**With eight real desktops of 1280x720, no answer was late either.** A trained model did 208 tasks in 11 minutes on one GPU. Of the 4,457 answers, the longest took 861 ms.
+
+**The service needs few processor cores.** With eight sessions and the recorded tasks it used 1.3 on average, and at most 3.7 in any tenth of a second. We also ran eight sessions for ten minutes with only 8 cores. None of the 4,650 answers was late, and the longest took 842 ms.
 
 If the model writes a sentence before each action, four sessions are in time.
 
@@ -126,13 +128,16 @@ A model that works in LibreOffice acts more often. In 113 OSWorld tasks on real 
 | | Sessions | Minutes | Answers | Median | 99% | Longest | Late |
 |---|---|---|---|---|---|---|---|
 | Real desktops | 6 | 34 | 9,432 | 211 | 875 | 1,536 | 45 |
-| Played back | 4 | 10 | 2,392 | 277 | 814 | 1,219 | 2 |
-| | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
+| Played back | 3 | 10 | 1,794 | 275 | 734 | 911 | 0 |
 | | 3 | 10 | 1,795 | 131 | 642 | 752 | 0 |
+| | 4 | 10 | 2,392 | 257 | 720 | 897 | 0 |
+| | 4 | 10 | 2,389 | 243 | 679 | 826 | 0 |
 
 For the playback we took 84 of these runs, with their screens, results and answers in the same seconds. Each session went on for six minutes, as long as a task may take, and filled its context up to five times.
 
-**Four sessions are too close to the limit.** The two late answers came from a fault in reading ahead, which is gone. But the longest of the other answers still took 963 ms. A drag or a double click has 19 to 28 tokens, and it takes about a second when several sessions write one at once. In a simulation from the recorded times, 54 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+**Four sessions are close to the limit.** A drag or a double click has 19 to 28 tokens, and it takes up to 0.9 seconds when several sessions write one at once. In a simulation from recorded times, 91 of 100 runs of ten minutes with four sessions had no late answer, and 98 of 100 with three. Its error is 4 to 8 ms at the median, and up to 48 ms for the longest answer of a run.
+
+With four sessions, only [the pictures that changed](#what-it-does) were encoded again. The other rows are from before.
 
 ### When the context is full
 
@@ -153,26 +158,31 @@ Most of the wait is for host memory that the program has pinned, as PyTorch does
 | 84 GB of GPU memory | 0.14 to 0.21 s |
 | 1 GB of GPU memory and 32 GB of pinned memory | 1.33 s |
 
-**The service doesn't need the driver between two answers.** We ran it side by side with the version before this change on the same card, one session each, while another program with 40 GB of pinned memory ended eight times. Each time the driver held everyone up for 2.6 to 2.8 seconds:
+**The service doesn't need the driver between two answers.** An earlier version did, because it passed the vectors from one process to the other in GPU memory. We ran both side by side on the same card, one session each, while other programs ended:
 
-| The vectors go from one process to the other | Longest time on the way | Longest answer | Late |
+| What ended | Others waited | Longest answer, earlier version | Longest answer, now |
 |---|---|---|---|
-| in GPU memory, as before | 2,769 ms | 3,070 ms | 16 of 243 |
-| through host memory | 19 ms | 429 ms | 0 of 243 |
+| A program with 40 GB of pinned memory, eight times | 2.6 to 2.8 s | 3,070 ms | 429 ms |
+| A training on four other GPUs with `pin_memory=True` | 1.5 s, then 6.1 s | 5,387 ms | 229 ms |
+
+The earlier version was late 22 times and the present one never.
 
 Other programs on the GPU still have to wait. So a program should not pin much memory, or give it back with `torch._C._host_emptyCache()` before it ends. Our [training](training.md) doesn't pin any.
+
+**Many containers at once block Podman, not the service.** We asked for 2, 5, 10 and 15 new containers a second beside the service, each with a browser. No answer was late, and the longest took 416 ms. But Podman managed only about five a second. The others waited for its lock, and so did every other Podman command of the same user, some for more than 20 seconds. So start desktops one after the other.
+
+**Once the services on four GPUs were slow at the same moment, and we don't know why.** It lasted about five seconds. In an earlier run with eight sessions, 6 of 4,622 answers were late then, and the longest took 1,440 ms. About twelve containers a second were starting on that machine, more than twice as many as in our test.
 
 ## Memory
 
 | | GPU memory |
 |---|---|
 | One session with the whole context of 40,960 tokens | 34 GB |
-| Three sessions | 55 GB |
-| Six sessions | 74 GB |
+| Four sessions | 59 GB |
 | Eight sessions | 84 GB |
 | One session with a window of 8,000 tokens | 24 GB |
 
-Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full). We measured three and six sessions while the vectors still went through GPU memory, so they should take a little less now.
+Each session has room for its whole context, and there are up to two more contexts for [reading ahead](#when-the-context-is-full).
 
 It doesn't grow with time. In the 45-minute run it was the same after 10 minutes and at the end. The process that takes in sound and screens has a limit, 4 GB and half a GB more for each session. It encodes the sound of all sessions in one block that grows every second, and without a limit PyTorch kept a block of every size, 15 GB in all after five minutes with eight sessions.
 

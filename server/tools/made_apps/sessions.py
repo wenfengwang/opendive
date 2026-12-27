@@ -17,6 +17,7 @@ import json
 import math
 import random
 import re
+import tempfile
 import wave
 from collections import Counter, defaultdict
 from collections.abc import Iterator
@@ -117,6 +118,19 @@ def silence(clip: Row, sound: Path, before: float, rng: random.Random) -> tuple[
     return rng.choice(places) if places else None
 
 
+def parted(sound: Path, moment: float, folder: Path) -> list[Path]:
+    """The recording as two, which go quiet towards the moment at which it is cut."""
+    with wave.open(str(sound), "rb") as file:
+        form, speech = file.getparams(), np.frombuffer(file.readframes(file.getnframes()), "<i2")
+    cut, fade = round(moment * form.framerate), np.linspace(1, 0, 80)
+    ways = folder / "first.wav", folder / "second.wav"
+    for path, part in zip(ways, (np.concatenate([speech[: cut - 80], speech[cut - 80 : cut] * fade]), np.concatenate([speech[cut : cut + 80] * fade[::-1], speech[cut + 80 :]]))):
+        with wave.open(str(path), "wb") as file:
+            file.setparams(form)
+            file.writeframes(part.astype("<i2").tobytes())
+    return [*ways]
+
+
 def gaps(words: list[Row], spoken: float) -> list[float]:
     """How long the user says nothing after each word, up to the end of the request."""
     return [after["t"] - word["end"] if after["t"] < spoken else 0 for word, after in zip(words, words[1:])] or [0]
@@ -194,7 +208,9 @@ def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str
                 names[unit.screen] = save_screen(picture.convert("RGB"), out)
     units = [StoredUnit(unit.screen and names[unit.screen], unit.result, unit.reply, unit.info, unit.learn) for unit in units]
     audio = out / "audio" / f"{title}.wav"
-    audio.write_bytes(recording(sound, wait, len(units), rng.getrandbits(32), (moment, longer)))
+    with tempfile.TemporaryDirectory() as folder:
+        clips = [(sound, wait)] if not longer else [(part, wait + later) for part, later in zip(parted(sound, moment, Path(folder)), (0, moment + longer))]
+        audio.write_bytes(recording(clips, len(units), rng.getrandbits(32)))
     return Session(
         id=title, split=clip["split"], audio=f"audio/{audio.name}", units=tuple(units),
         sources=sources(design, task["id"], json.loads((icons / f"{design['icons']}.json").read_text(encoding="utf-8"))["source"], runtime, clip),

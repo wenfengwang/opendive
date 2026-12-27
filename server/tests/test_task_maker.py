@@ -12,6 +12,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
 from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
+from task_maker.final import FINAL  # noqa: E402
 from task_maker.kinds import held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
 from task_maker.tasks import APPS, after, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
@@ -65,6 +66,33 @@ def test_the_check_wants_exactly_what_was_asked_for(world):
             assert wrong(goal, start, start), (name, args)
             assert wrong(goal, start, after(goal, start) | {"mail.n99.folder": "trash"}), (name, args)
             assert wrong(goal, start, after(goal, start) | {"calendar.new": [*after(goal, start).get("calendar.new", []), {"title": "x", "when": "2026-12-20 10:00-11:00"}]}), (name, args)
+
+
+def test_the_last_click_is_a_task_of_its_own(world):
+    chat, thread = next(c for c in world.convs if c.startswith("dm_")), next(m for m in world.messages if world.messages[m]["conv"].startswith("ch_"))
+    letter, gone = (next(m for m in world.mails if world.mails[m]["folder"] == folder) for folder in ("inbox", "trash"))
+    assert not FINAL.keys() & OPERATIONS.keys()
+    for prepare, last, args in (
+        ("chat_write", "chat_send", {"conversation": chat, "text": "On my way"}), ("thread_write", "thread_send", {"message": thread, "text": "On my way"}), ("mail_write", "mail_send", {"mail": letter, "body": "On my way"}),
+        ("guests", "invite", {"event": world.timed[0], "people": [p for p in world.people if p != "me"][:2]}), ("empty_ask", "empty", {"folder": "trash"}), ("tick_gone", "delete_gone", {"mail": gone}),
+    ):
+        first, goal = (FINAL[name].goal(world, **args) for name in (prepare, last))
+        start = untouched(world, goal)
+        assert wrong(goal, start, after(goal, start)) == [] and wrong(goal, start, start), last
+        assert wrong(first, start, after(first, start)) == [] and wrong(first, start, after(goal, start)), prepare
+
+
+def test_it_is_prepared_only_while_the_page_shows_it():
+    mail = lambda **state: Obs({"mail": {"view": "list", "folder": "trash", "sel": ["n1"], "dialog": None, "compose": None} | state}, {})
+    event = lambda **state: Obs({"calendar": {"editor": {"id": "e1", "guests": ["p1", "p2"], "typed": "", "notify": "10"} | state}}, {})
+    draft, empty = {"mode": "reply", "ref": "n1"}, {"dialog": "confirm_empty"}
+    for name, args, right, others in (
+        ("tick_gone", {"mail": "n1"}, mail(), (mail(sel=[]), mail(sel=["n1", "n2"]), mail(folder="inbox"))),
+        ("empty_ask", {"folder": "trash"}, mail(**empty), (mail(), mail(folder="spam", **empty))),
+        ("mail_write", {"mail": "n1", "body": "Hi"}, mail(compose=draft), (mail(), mail(compose=draft | {"mode": "forward"}), mail(compose=draft | {"ref": "n2"}))),
+        ("guests", {"event": "e1", "people": ["p2"]}, event(), (event(id="e2"), event(guests=["p1"]), event(typed="Li"))),
+    ):
+        assert FINAL[name].holds(right, **args) and not any(FINAL[name].holds(other, **args) for other in others), name
 
 
 def test_no_task_has_a_kind_of_our_practice_and_test_tasks(world):
@@ -230,6 +258,15 @@ def test_a_change_that_an_accident_undid_is_made_again(world):
     assert later.step(world, store(world, cart=[], saved=[]), "", product=saved, to="cart") == [Click(("shop.search",))]
 
 
+def test_a_product_can_go_into_the_cart_from_what_a_search_has_found_or_from_its_own_page(world):
+    new = next(i for i in world.products if i not in (*world.cart, *world.saved))
+    title, add = (Click((f"shop.{button}_{new}",)) for button in ("title", "add"))
+    found = lambda *buttons: store(world, [f"{button}_{new}" for button in buttons], "search", results=[new])
+    ways = lambda route, *buttons: OPERATIONS["cart"].step(world, found(*buttons), route, product=new, color="", size=0, count=1)
+    assert ways("kind", "title", "add") == [title, add] and ways("kind card", "title", "add") == [add, title] and ways("kind", "title") == [title]
+    assert OPERATIONS["product_open"].step(world, found("title", "add"), "kind", product=new) == [title]
+
+
 def test_what_was_scrolled_past_is_scrolled_back_to(world):
     saved = dict(product=world.saved[0], to="gone")
     assert OPERATIONS["saved_for_later"].step(world, store(world, ["checkout"]), "", **saved) == [Scroll(1)]
@@ -369,6 +406,18 @@ def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
     for use in ("training", "exam"):
         lengths = [keep.length(r) for r in out if r["use"] == use]
         assert [round(lengths.count(i) / len(lengths), 1) for i in range(3)] == [0.2, 0.4, 0.4] or lengths.count(3) <= 0.06 * len(lengths)
+
+
+def test_the_list_of_conversations_is_scrolled_until_the_right_one_can_be_seen(world):
+    conversation = [*world.convs][-1]
+    page = lambda pointer, *rows: Obs({"os": {"active": "chat", "pointer": pointer}, "chat": {}}, {f"chat.{n}": [0, 0, 9, 9] for n in ("side", *rows)})
+    way = lambda o: OPERATIONS["chat_open"].step(world, o, None, conversation)
+    assert way(page(None, "nav_threads")) == [MoveTo(("chat.side",)), Scroll(1)]
+    assert way(page("chat.side")) == [Scroll(-1)]
+    assert way(page("chat.side", f"conv_{conversation}")) == [Click((f"chat.conv_{conversation}",))]
+    hidden = page("chat.side", "snack_close")
+    hidden.state["chat"]["snack"] = {"text": "Marked unread", "action": None}
+    assert way(hidden) == [Click(("chat.snack_close",))]
 
 
 def test_a_drag_counts_as_one_step():
