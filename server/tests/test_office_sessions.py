@@ -190,6 +190,18 @@ def test_a_row_many_screens_away_is_searched_for_by_a_name_that_somebody_has_sai
         assert marked(office, "Italic") == {"C251"} and moves[:5] == ["open the search", "write what to look for", "look for it", "look for it", "close the search"]
 
 
+def test_the_wheel_is_not_turned_up_to_a_row_that_nobody_can_know_to_be_there():
+    for seed in range(10):
+        for row, begins, scrolls in ((30, 60, False), (12, 40, False), (45, 40, False), (2, 40, True)):
+            office = SmallOffice(used=(3, 80))
+            office.words["One", 0, row], office.top = "Ora Ford", begins
+            wanted = task(step("Italic", {"cells": f"C{row + 1}"}), request="make the price of ora ford italic")
+            wanted["changes"][0]["place"]["says"] = f"cell C{row + 1}, column “price” of the row “Ora Ford”, in the tab “One”"
+            moves = work(office, wanted, seed)
+            up = [move for move, _ in moves if isinstance(move.action, Scroll) and move.action.delta > 0]
+            assert marked(office, "Italic") == {f"C{row + 1}"} and bool(up) == scrolls and ("look for it" in what(moves)) == (row < begins and not scrolls)
+
+
 def test_a_long_part_that_begins_far_down_is_reached_by_the_number_of_its_first_row():
     for seed in range(10):
         for request in ("Italic for column B from row two hundred and fifty-one down to the end", "把 B 列从第二百五十一行到最后都变成斜体", "everything from cell b251 down to the last one in italics"):
@@ -271,6 +283,16 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
         rows = [row for *_, row in before_writing(office, task(typed("formula", "=SUM(B2:B121)", "F2"), begins="selected"), seed)]
         highest = rows.index(max(rows))
         assert max(rows) > 120 and rows[: highest + 1] == sorted(rows[: highest + 1]) and rows[highest:] == sorted(rows[highest:], reverse=True) and office.top == 0
+
+
+def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
+    monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
+    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "front": False, "t": t} | more
+    person.now |= {"manager": {"title": "Home", "front": True}}
+    opened, own = lambda: next(person.open("Documents/List.xlsx")).until, {"title": "List.xlsx - LibreOffice Calc", "open": ["List.xlsx"]}
+    first, behind = opened(), opened()
+    assert opened()(look(1, front=True, **own)) and [first(look(0)), first(look(1, **own)), first(look(2, **own))] == [False, False, True]
+    assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
 
 
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
@@ -1101,6 +1123,7 @@ def test_the_request_can_end_at_any_moment_of_a_second():
     clip = Clip(np.zeros(16000, np.float32), ({"t": 0.1, "end": 0.4, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
     ends = [later(clip, random.Random(seed)).words[-1]["end"] % 1 for seed in range(400)]
     assert all(70 <= count <= 130 for count in Counter(int(end * 4) for end in ends).values()) and 1 <= later(clip, random.Random(1)).words[0]["t"] <= 4
+    assert [later(clip, random.Random(seed), 2.35).words[0]["t"] for seed in range(3)] == [pytest.approx(2.35)] * 3
 
 
 def test_the_survey_tells_what_a_command_has_done():

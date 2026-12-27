@@ -341,8 +341,9 @@ def chosen(doc, kind):
     if kind == "scalc":
         sheet, now = view.ActiveSheet, doc.CurrentSelection
         ranges = [range_name(a) for a in now.RangeAddresses] if hasattr(now, "RangeAddresses") else [range_name(now.RangeAddress)] if hasattr(now, "RangeAddress") else []
+        # Its last column and its last row can be seen as a whole. `seen` ends with the first ones that cannot.
         seen = view.VisibleRange
-        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn, seen.EndRow], "editing": False, "things": drawn(now)}
+        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn + 1, seen.EndRow + 1], "editing": False, "things": drawn(now)}
     if kind == "swriter":
         cursor = getattr(view, "ViewCursor", None)
         now = doc.CurrentSelection
@@ -460,7 +461,7 @@ def in_sheet(at, doc, root, down):
     fixed = [shown[0][k + 2] + 1 if view.hasFrozenPanes() and len({r[k] for r in shown}) > 1 else 0 for k in (0, 1)]
     out = {"tabs": tabs(root, down), "names": list(doc.Sheets.ElementNames), "active": sheet.Name, "fixed": fixed}
     panes = sorted(((box(p, down), kids(p)[0]) for p in found(root, {"document spreadsheet"}, 6, CLOSED - {"document spreadsheet"})), key=lambda p: p[0][:2])
-    out["seen"], out["grid"] = shown[-1], panes[-1][0]
+    out["seen"], out["grid"] = [*shown[-1][:2], shown[-1][2] + 1, shown[-1][3] + 1], panes[-1][0]
     left, top = panes[0][0][:2]
     size = lambda lines, n, side: int(getattr(lines.getByIndex(n), side) * 96 / 2540 * view.ZoomValue / 100) * lines.getByIndex(n).IsVisible
     if new := len(panes) < len(shown):
