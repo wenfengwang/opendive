@@ -155,6 +155,13 @@ def test_a_teacher_is_told_what_has_to_be_put_back_by_hand():
     assert "“Style” is set to “Light”" in told("settings", [style], line | {"back": [style | {"value": "Light"}], "changes": []})[1]
 
 
+def test_a_teacher_is_told_how_to_work_with_several_files(tmp_path):
+    row = {"id": "a", "request": "Put both pictures in the trash.", "app": "files", "functions": ["view.rename"]}
+    assert solve.OnUbuntu(row, tmp_path).hint == f"{solve.FILES} {solve.HINTS['view.rename']}"
+    assert solve.OnUbuntu(row | {"app": "settings", "functions": []}, tmp_path).hint == ""
+    assert solve.OnUbuntu(row | {"app": "several", "functions": [], "changes": [{"app": "files"}, {"app": "swriter"}]}, tmp_path).hint == solve.FILES
+
+
 @pytest.mark.container
 def test_a_teacher_hears_what_is_said_after_the_work_once_the_notification_is_gone(tmp_path):
     documents = tmp_path / "en001/home/Documents"

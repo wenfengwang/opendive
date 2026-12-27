@@ -2809,6 +2809,8 @@ def test_both_tasks_of_a_pair_have_the_same_dock_with_what_they_need():
     assert first == second != third and first["folder"] == "Documents" and one["start"] == {"folder": "Documents"}
     assert {docks.PROGRAMS[app] for app in ("files", "swriter", "settings")} <= {*first["dock"]} <= {*called}
     assert docks.with_dock(program := {"id": "c", "program": "gedit", "start": "gedit-1"}, called, 1) == program | {"dock": "1/c/dock"}
+    setting = {"app": "settings", "start": {}, "changes": [{"function": "Preferences of the file manager: Expandable Folders in List View"}]}
+    assert all(docks.PROGRAMS["files"] in docks.with_dock(setting | {"id": str(n)}, called, 1)["start"]["dock"] for n in range(20))
 
 
 @container
