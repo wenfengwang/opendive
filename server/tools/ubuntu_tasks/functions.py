@@ -434,6 +434,16 @@ def sayable(text: Any) -> bool:
     return len(text) < 50 and bool(re.fullmatch(r"(19|20)\d\d|[A-Za-z][A-Za-z'’&-]+( ([A-Za-z'’&-]+|\d{1,2})){0,6}", text)) and not re.search(r"[a-z][A-Z]", text)
 
 
+# What stands in brackets behind the name of a column, such as （元/千克）. Nobody reads it out.
+UNIT = re.compile(r"\s*[（(\[【]([^（()）\[\]【】]*)[)）\]】]\s*$")
+
+
+def heard(headings: list[Any]) -> list[bool]:
+    """Which columns of a file from elsewhere have a name that can be said, without its unit, and means no other one."""
+    plain = [UNIT.sub("", str(h)) for h in headings]
+    return [sayable(h) and plain.count(h) == 1 for h in plain]
+
+
 def without_number(heading: str) -> str:
     """Nobody reads out the number of a chapter."""
     return re.sub(r"^\s*([（(]?[一二三四五六七八九十\d]+[）)、.．]\s*|[\d.]+\s+|第[一二三四五六七八九十\d]+[章节]\s*)+", "", heading).strip()
@@ -454,7 +464,11 @@ def spread(some: list[int], most: int) -> list[int]:
 
 
 # The headings of numbers that count nothing.
-ONLY_NAMES = re.compile(r"\b(date|year|extension|ext|phone|id|code|zip)\b|\b(number|no)\.?$|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编", re.IGNORECASE)
+ONLY_NAMES = re.compile(
+    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|round|block)$"
+    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
+    re.IGNORECASE,
+)
 
 
 def counts(head: str, values: list[Any]) -> bool:
@@ -473,13 +487,15 @@ def calc_places(file: Row) -> list[Place]:
     out: list[Place] = [{"kind": "tabs", "at": [{"sheet": file["tabs"][0]["name"]}], "says": "the tabs of the file", "holds": ", ".join(t["name"] for t in file["tabs"])}]
     for t in file["tabs"]:
         name, top, heads, rows, below = t["name"], t["top"], t["headings"], t["rows"], t.get("below", [])
+        # The row with the totals, if it comes right after the table and not after an empty row.
+        total = below[0][0] if below else ""
         first, last, end = top + 1, top + len(rows), letter(len(heads) - 1)
         often = Counter(str(row[0]) for row in rows)
         # In a long table a few of the rows and cells are enough to pick from. In a diary the same names come again and again.
         named = [] if t.get("diary") else spread([r for r, row in enumerate(rows, first) if own or often[str(row[0])] == 1 and sayable(row[0])], len(rows) if own else 60)
-        heard = [own or sayable(h) and heads.count(h) == 1 for h in heads]
+        said = [True] * len(heads) if own else heard(heads)
         columns = [[row[c] for row in rows] for c in range(len(heads))]
-        number = [bool(c) and heard[c] and numeric(values) for c, values in enumerate(columns)]
+        number = [bool(c) and said[c] and numeric(values) for c, values in enumerate(columns)]
 
         def place(kind: str, at: list[Row], says: str, holds: str = "", **more: Any) -> None:
             out.append({"kind": kind, "at": [{"sheet": name} | a for a in at], "says": f"{says} the tab “{name}”", "holds": holds} | more)
@@ -501,7 +517,7 @@ def calc_places(file: Row) -> list[Place]:
             place("title", [{"cells": "A1"}, {"cells": f"A1:{end}1"}, {"rows": [1, 1]}], "cell A1, the title above the table in", t["title"])
             place("title row", [{"cells": f"A1:{end}1"}], f"the cells A1 to {end}1 with the title above the table in", t["title"])
         for c, head in enumerate(heads):
-            if not heard[c]:
+            if not said[c]:
                 continue
             col, values = letter(c), columns[c]
             spans = [{"columns": [col, col]}, *({"cells": f"{col}{a}:{col}{b}"} for b in dict.fromkeys((last, last + len(below))) for a in (top, first))]
@@ -524,7 +540,7 @@ def calc_places(file: Row) -> list[Place]:
                 for part in (0.2, 0.45, 0.65):
                     r = min(first + int(len(rows) * part) + 2 * c, last - 8)
                     for kind in ("rest of a column", *(("rest of the numbers",) if number[c] else ())):
-                        place(kind, [{"cells": f"{col}{r}:{col}{last}"}], f"the cells {col}{r} to {col}{last}, which is the column “{head}” from {called(r)} down to the last row {f'before “{below[0][0]}”' if below else 'of the table'}, in", cut(values[r - first]))
+                        place(kind, [{"cells": f"{col}{r}:{col}{last}"}], f"the cells {col}{r} to {col}{last}, which is the column “{head}” from {called(r)} down to the last row {f'before “{total}”' if total else 'of the table'}, in", cut(values[r - first]))
             if long and len({*values}) > 3 and in_people_s_order(values):
                 place("sorted column", [{"cells": f"{col}{first}"}, {"cells": f"{col}{top}"}, {"cells": f"{col}{last}"}], some, shown)
             if len(full) < len(values):
@@ -533,12 +549,12 @@ def calc_places(file: Row) -> list[Place]:
                 if 2 <= len(empty) <= 5 and full and int(empty[-1].removeprefix(col)) <= FAR_DOWN:
                     numbers, words = all(isinstance(v, int | float) for v in full), sorted({v for v in full if isinstance(v, str) and (own or sayable(v))})
                     place("empty cells", [{"cells": empty[0]}], f"the {len(empty)} cells under the heading “{head}” in which nothing stands yet, {', '.join(empty)}, in", shown, empty=empty, numbers=numbers, words=words if len(words) <= 6 else [])
-            if number[c] and not (below and below[0][c] != ""):
-                where = f"the empty cell in the row “{below[0][0]}” at the end of the table, under the column “{head}”, in" if below else f"the empty cell right under the column “{head}” in"
+            if number[c] and all(row[c] == "" for row in below):
+                where = f"the empty cell in the row “{total}” at the end of the table, under the column “{head}”, in" if total else f"the empty cell right under the column “{head}” in"
                 place("under a column", [{"cells": f"{col}{last + 1}"}], where, shown, column=c)
         for a in range(1, len(heads)):
             for b in range(a + 1, min(a + 4, len(heads))):
-                if not all(heard[a : b + 1]):
+                if not all(said[a : b + 1]):
                     break
                 x, y = letter(a), letter(b)
                 kinds = lambda name: (name, *((f"{name} {'with' if name == 'some columns' else 'of'} numbers",) if all(number[a : b + 1]) else ()))
@@ -556,7 +572,7 @@ def calc_places(file: Row) -> list[Place]:
 
         if len(heads) > 3 and len(rows) > 3:
             for c, head in enumerate(heads):
-                if heard[c]:
+                if said[c]:
                     sides = [[{"columns": [a, b]}, {"cells": f"{a}{top}:{b}{last}"}, {"cells": f"{a}{first}:{b}{last}"}, *[{"cells": f"{a}{top}:{b}{last + len(below)}"}] * bool(below)] for a, b in ((letter(x), letter(y)) for x, y in ((0, c - 1), (c + 1, len(heads) - 1)) if x <= y)]
                     others = [n for x, n in enumerate(number) if x != c]
                     without(("some columns", *(("some columns with numbers",) if all(others) else ())), sides, f"all columns except column {letter(c)}, “{head}”, in", ", ".join(heads))
@@ -566,10 +582,10 @@ def calc_places(file: Row) -> list[Place]:
                 upper = [{"rows": [first, r - 1]}, {"cells": f"A{first}:{end}{r - 1}"}, {"rows": [top, r - 1]}, {"cells": f"A{top}:{end}{r - 1}"}, *[{"rows": [1, r - 1]}] * (top > 1)]
                 lower = ([{"rows": [r + 1, last]}, {"cells": f"A{r + 1}:{end}{last}"}] * 3)[: len(upper)]
                 without(("some rows",), [upper] + [lower] * (r < last), f"all rows under the headings except row {r}, “{rows[r - first][0]}”, in", ", ".join(heads))
-            if below:
-                without(("some rows",), [[{"rows": [first, last]}, {"cells": f"A{first}:{end}{last}"}, {"rows": [top, last]}, *[{"rows": [1, last]}] * (top > 1)]], f"all rows under the headings except the last one, “{below[0][0]}”, in", ", ".join(heads))
+            if total:
+                without(("some rows",), [[{"rows": [first, last]}, {"cells": f"A{first}:{end}{last}"}, {"rows": [top, last]}, *[{"rows": [1, last]}] * (top > 1)]], f"all rows under the headings except the last one, “{total}”, in", ", ".join(heads))
             for c, head in enumerate(heads):
-                if c and heard[c] and near:
+                if c and said[c] and near:
                     col, r = letter(c), near[(7 * c + 1) % len(near)]
                     # The row with the totals may belong to it or not, and so may the heading.
                     ends = [last, *[last + len(below)] * any(row[c] != "" for row in below)]
@@ -577,17 +593,17 @@ def calc_places(file: Row) -> list[Place]:
                     without(("block", *(("block of numbers",) if number[c] else ())), sides, f"all cells in column {col}, “{head}”, except the one in row {r}, “{rows[r - first][0]}”, in", ", ".join(cut(v, 24) for v in columns[c][:4]) + ", ...")
         for c in (c for c in range(1, len(heads)) if number[c] and "" not in columns[c]):
             labels = columns[c - 1]
-            if heard[c - 1] and not number[c - 1] and "" not in labels and len({*labels}) == len(labels) <= 20:
+            if said[c - 1] and not number[c - 1] and "" not in labels and len({*labels}) == len(labels) <= 20:
                 a, b = letter(c - 1), letter(c)
                 place("chart columns", [{"cells": f"{a}{top}:{b}{last}"}], f"the columns {a} and {b}, “{heads[c - 1]}” and “{heads[c]}”, with their headings, rows {top} to {last}, in", ", ".join(cut(v, 24) for v in labels[:4]) + ", ...")
-        groups = [heads[c] for c in range(len(heads)) if heard[c] and not number[c] and "" not in columns[c] and 2 <= len({*columns[c]}) <= min(12, len(rows) // 2)]
+        groups = [heads[c] for c in range(len(heads)) if said[c] and not number[c] and "" not in columns[c] and 2 <= len({*columns[c]}) <= min(12, len(rows) // 2)]
         if groups and any(number) and len(rows) >= 8:
             place("pivot source", [{"cells": f"A{top}:{end}{last}"}], "the whole table in", ", ".join(heads), groups=groups, numbers=[heads[c] for c in range(len(heads)) if number[c]])
         free = len(heads)
         for r in range(top, top + 3):
             place("beside the table", [{"cells": f"{letter(free + 1)}{r}"}], f"the empty cell {letter(free + 1)}{r}, to the right of the table, in", ", ".join(heads))
         # Whether the row with the totals gets one as well is left open.
-        place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{n}"} for n in dict.fromkeys((last, last + len(below)))], "the first empty column to the right of the table in", ", ".join(heads))
+        place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{n}"} for n in dict.fromkeys((last, last + len(below) * bool(total)))], "the first empty column to the right of the table in", ", ".join(heads))
         if len(rows) > 3 and in_time([row[0] for row in rows]):
             place("new column from the second row on", [{"cells": f"{letter(free)}{first + 1}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
         for cell, code in t.get("codes", {}).items():
@@ -608,7 +624,7 @@ def calc_places(file: Row) -> list[Place]:
             if r + 1 in named:
                 place("two rows", [{"rows": [r, r + 1]}, {"cells": f"A{r}:{end}{r + 1}"}], f"rows {r} and {r + 1}, “{row[0]}” and “{rows[r - first + 1][0]}”, in", holds)
             for c, v in enumerate(row):
-                if not blank(v) and heard[c] and (own or c < 8):
+                if not blank(v) and said[c] and (own or c < 8):
                     place("cell", [{"cells": f"{letter(c)}{r}"}], f"cell {letter(c)}{r}, column “{heads[c]}” of the row “{row[0]}”, in", cut(v))
     return without_people(file, out)
 
@@ -637,7 +653,7 @@ def month(words: Any) -> int:
 
 def in_time(labels: list[Any]) -> bool:
     """Whether each row is the month or the year after the one before, so that people compare them."""
-    months, years = [month(x) for x in labels], [int(x) if re.fullmatch(r"(19|20)\d\d", str(x)) else 0 for x in labels]
+    months, years = [month(x) for x in labels], [int(m[1]) if (m := re.fullmatch(r"((?:19|20)\d\d)年?", str(x))) else 0 for x in labels]
     steps = lambda some: {b - a for a, b in zip(some, some[1:])}
     return all(months) and {n % 12 for n in steps(months)} == {1} or all(years) and steps(years) == {1}
 

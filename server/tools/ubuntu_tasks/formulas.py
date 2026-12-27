@@ -8,7 +8,7 @@ import random
 import re
 from typing import Any
 
-from .functions import Function, Place, Row, counts, letter, numeric, sayable, typed_formula
+from .functions import NO_MONEY, ONLY_NAMES, UNIT, Function, Place, Row, chinese, counts, heard, in_time, letter, numeric, sayable, typed_formula
 
 OVER = {"SUM": "the sum", "AVERAGE": "the average", "MAX": "the largest number", "MIN": "the smallest number", "MEDIAN": "the median"}
 ACROSS = {"row sum": ("SUM", "the sum"), "row average": ("AVERAGE", "the average"), "row largest": ("MAX", "the largest")}
@@ -26,10 +26,42 @@ HEADINGS = {
 }
 
 
+# In files from elsewhere, where a column may hold anything, its name and the title of the table say what it makes sense to work out.
+SHARES = re.compile(r"%|率|比|系数|指数|标准差|ph值|\b(rate|ratio|share|pct|percent\w*|index|indices|sd|ph|coefficient)\b", re.IGNORECASE)
+AT_ONE_TIME = re.compile(r"\b(prices?|tariff|population)\b|单价|均价|价格|人口|存栏", re.IGNORECASE)
+MEASURES = re.compile(
+    r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil)\b"
+    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|盖度|病级|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
+    re.IGNORECASE,
+)
+WHOLE = re.compile(r"\b(total|overall|all|world|average|mean|min|max|minimum|maximum)\b|全国|合计|平均|总|最[高低大小]|极[大小]", re.IGNORECASE)
+PROVINCE = re.compile("(北京|天津|河北|山西|内蒙古|辽宁|吉林|黑龙江|上海|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|广西|海南|重庆|四川|贵州|云南|西藏|陕西|甘肃|青海|宁夏|新疆)(省|市|.{0,4}自治区)?")
+
+
 def sheet_of(file: Row, place: Place) -> Row:
     """In a file from elsewhere only some columns have a name that can be said."""
     t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
-    return t | {"heard": [c for c, h in enumerate(t["headings"]) if sayable(h) and t["headings"].count(h) == 1]} if "source" in file else t
+    if "source" not in file:
+        return t
+    return t | {"heard": [c for c, said in enumerate(heard(t["headings"])) if said], "about": f"{file.get('title_of_source', '')} {t['name']} {t['title']}"}
+
+
+def speaks_of(t: Row, c: int, *what: re.Pattern[str]) -> bool:
+    return any(some.search(f"{t['headings'][c]} {t['about']}") for some in what)
+
+
+def adds_up(t: Row, some: list[int]) -> list[int]:
+    return some if "heard" not in t else [c for c in some if not speaks_of(t, c, SHARES, AT_ONE_TIME, MEASURES)]
+
+
+def alike(a: str, b: str) -> bool:
+    """Whether two columns hold the same of two years, places or things, as “水稻产量” and “玉米产量” do."""
+    a, b = UNIT.sub("", a), UNIT.sub("", b)
+    if in_time([a, b]) or re.sub(r"\d+", "#", a) == re.sub(r"\d+", "#", b) or PROVINCE.fullmatch(a) and PROVINCE.fullmatch(b):
+        return True
+    if chinese(a):
+        return len(a) == len(b) > 2 and a[-2:] == b[-2:]
+    return len(a.split()) == len(b.split()) > 1 and a.split()[-1] == b.split()[-1]
 
 
 def columns(t: Row) -> list[int]:
@@ -47,10 +79,11 @@ def number_columns(t: Row, gaps: bool = True) -> list[int]:
 
 def alike_columns(t: Row) -> list[int]:
     """Three or more columns next to each other with numbers of about the same size, such as those of several months."""
-    size = {c: sum(map(abs, filled(t, c))) / len(filled(t, c)) for c in number_columns(t)}
+    heads = [str(h) for h in t["headings"]]
+    size = {c: sum(map(abs, filled(t, c))) / len(filled(t, c)) for c in number_columns(t) if "heard" not in t or not WHOLE.search(heads[c])}
     out: list[int] = []
     for c in sorted(size):
-        if out and c == out[-1] + 1 and size[c] and 0.3 < size[out[-1]] / size[c] < 3:
+        if out and c == out[-1] + 1 and size[c] and 0.3 < size[out[-1]] / size[c] < 3 and ("heard" not in t or alike(heads[out[-1]], heads[c])):
             out.append(c)
         elif len(out) < 3:
             out = [c]
@@ -76,7 +109,7 @@ def over(name: str) -> Any:
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
         some = [c for c in number_columns(t) if place.get("column", c) == c]
-        if not some:
+        if not (some := adds_up(t, some) if name == "SUM" else some):
             return None
         c = rng.choice(some)
         which = "this column" if "column" in place else f"the column “{t['headings'][c]}”"
@@ -118,7 +151,7 @@ def with_number(name: str) -> Any:
             return None
         c, *more = rng.sample(numbers, len(numbers))
         least, above = limit(rng, t, c), rng.random() < 0.6
-        if least is None:
+        if least is None or name == "SUMIFS" and not (more := adds_up(t, more)):
             return None
         sign, said = (">", "more than") if above else ("<", "less than")
         if name == "COUNTIF":
@@ -139,6 +172,7 @@ def with_word(name: str) -> Any:
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
         words, numbers = word_columns(t), number_columns(t)
+        numbers = adds_up(t, numbers) if name == "SUMIF" else numbers
         if not words or not numbers and name not in ("COUNTIF", "part"):
             return None
         w = rng.choice(words)
@@ -177,7 +211,7 @@ def whose(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None
     t = sheet_of(file, place)
     most, said = rng.choice((("MAX", "largest"), ("MIN", "smallest")))
     some = [c for c in number_columns(t) if filled(t, c).count(max(filled(t, c)) if most == "MAX" else min(filled(t, c))) == 1]
-    if 0 not in t.get("heard", [0]) or not some:
+    if 0 not in t.get("heard", [0]) or not some or "heard" in t and (re.search(r"(?i)序号|行号|^no\.?$", str(t["headings"][0])) or 2 * len({row[0] for row in t["rows"]}) < len(t["rows"])):
         return None
     c = rng.choice(some)
     return {"formula": f"=INDEX({span(t, 0)},MATCH({most}({span(t, c)}),{span(t, c)},0))", "words": f"what stands under “{t['headings'][0]}” in the row with the {said} number under “{t['headings'][c]}”", "typed": []}
@@ -250,7 +284,7 @@ def across(name: str) -> Any:
     """What the numbers of a row come to in several columns, such as those of the months."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
-        if not (some := alike_columns(t)):
+        if not (some := alike_columns(t)) or name == "row sum" and len(adds_up(t, some)) < len(some):
             return None
         a, b = (some[0], some[-1]) if rng.random() < 0.7 or len(some) < 4 else (some[0], some[2])
         function, said = ACROSS[name]
@@ -259,10 +293,15 @@ def across(name: str) -> Any:
     return value
 
 
+SOLD_FOR = re.compile(r"price|^(unit )?cost$|\bfees?\b|\bfares?\b|\brent\b|价|费(?!量)|金额|租金", re.IGNORECASE)
+
+
 def with_percent(name: str) -> Any:
+    """What something costs after a rise or a discount."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
-        if not (some := number_columns(t, gaps=False)):
+        plain = {c: UNIT.sub("", str(t["headings"][c])) for c in number_columns(t, gaps=False)}
+        if not (some := [c for c, name in plain.items() if SOLD_FOR.search(name) and not NO_MONEY.search(name)]):
             return None
         c, n = rng.choice(some), rng.choice((5, 8, 10, 12, 15, 20))
         by = f"1.{n:02d}".rstrip("0") if name == "plus percent" else f"0.{100 - n}".rstrip("0")
@@ -305,8 +344,9 @@ def of_one(name: str) -> Any:
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
         t = sheet_of(file, place)
         first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) and re.search(r"[^\W\d_]", re.sub(r"(?i)\b[ap]m\b", "", row[0])) for row in t["rows"]) else []
+        spelled = "heard" not in t or not ONLY_NAMES.search(str(t["headings"][0])) and all(re.match(r"[^\W\d_]{3}|[\u4e00-\u9fff]{2}", str(row[0])) for row in t["rows"])
         some = {
-            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": first, "join": first and word_columns(t),
+            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": first if spelled else [], "join": first and word_columns(t),
             "MONTH": (dates := [c for c in columns(t) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
         }[name]
         if not some:
@@ -348,7 +388,13 @@ def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row |
     t = sheet_of(file, place)
     size = lambda c: sum(abs(row[c]) for row in t["rows"]) / len(t["rows"])
     like, whole = alike_columns(t), number_columns(t, gaps=False)
-    some = [(b, a) for a, b in zip(like, like[1:]) if {a, b} <= {*whole}] or [(a, b) for a in whole for b in whole if a != b and size(b) and 0.1 < size(a) / size(b) < 10]
+    unit = lambda c: (m := UNIT.search(str(t["headings"][c]))) and m[1]
+    if "heard" in t:
+        whole = [c for c in whole if not speaks_of(t, c, SHARES)]
+        fits = lambda a, b: size(a) > size(b) and (unit(a) and unit(a) == unit(b) or alike(str(t["headings"][a]), str(t["headings"][b])))
+    else:
+        fits = lambda a, b: a != b
+    some = [(b, a) for a, b in zip(like, like[1:]) if {a, b} <= {*whole}] or [(a, b) for a in whole for b in whole if fits(a, b) and size(b) and 0.1 < size(a) / size(b) < 10]
     if not some:
         return None
     a, b = rng.choice(some)
@@ -360,7 +406,9 @@ def growth(rng: random.Random, known: Row, file: Row, place: Place) -> Row | Non
     """From one month to the next one, which may be rows or columns. Nobody asks how much the others grow from row to row."""
     t, over = sheet_of(file, place), place["kind"] == "new column"
     above = [c for c in number_columns(t, gaps=False) if all(row[c] > 0 for row in t["rows"])]
-    if not (some := [c for c in alike_columns(t)[1:] if {c - 1, c} <= {*above}] if over else above):
+    if "heard" in t:
+        above = [c for c in above if not speaks_of(t, c, SHARES) and (speaks_of(t, c, AT_ONE_TIME) or not speaks_of(t, c, MEASURES))]
+    if not (some := [c for c in alike_columns(t)[1:] if {c - 1, c} <= {*above} and ("heard" not in t or in_time(t["headings"][c - 1 : c + 1]))] if over else above):
         return None
     c, first, heads = rng.choice(some), t["top"] + 1, t["headings"]
     now, before = (f"{letter(c)}{first}", f"{letter(c - 1)}{first}") if over else (f"{letter(c)}{first + 1}", f"{letter(c)}{first}")
@@ -371,7 +419,7 @@ def growth(rng: random.Random, known: Row, file: Row, place: Place) -> Row | Non
 
 def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     t = sheet_of(file, place)
-    if not (some := number_columns(t, gaps=False)):
+    if not (some := adds_up(t, number_columns(t, gaps=False))):
         return None
     c, first = rng.choice(some), t["top"] + 1
     return headed(rng, known, t, "running total", f"=SUM({letter(c)}${first}:{letter(c)}{first})", f"the sum of “{t['headings'][c]}” from the first row of the table down to this row")
