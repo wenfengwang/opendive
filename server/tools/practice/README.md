@@ -39,7 +39,7 @@ To see whether it has helped, let the model before and the model after do tasks 
 
 ## What a step does
 
-1. **It chooses 16 tasks.** Up to 12 of them are tasks that the model did sometimes and sometimes not in its last eight tries, those with the fewest turns first. Only such tasks show what makes the difference. The others are drawn from all that are left, so that the log also shows if something else gets worse.
+1. **It chooses 16 tasks.** Up to 12 of them are tasks that the model did sometimes and sometimes not in its last eight tries. Only such tasks show what makes the difference. The others can be any that are left, so that the log also shows if something else gets worse. Those with the fewest turns come first, in both. So with `--mixed 0`, no task comes twice before all have had a turn.
 2. **The model does each of them eight times,** in real time. It draws at random what it does, when, and the first two digits of each number of a point (`t1d2`). A try is right if the task is done, nothing else has changed, and the model has said that it is finished.
 3. **Every try gets a weight:** one if it was right and zero if not, minus the average of all tries of its task. If the model always gets a task wrong, that is zero, and nothing would tell it to stop saying that it is finished. So where it ends the try by saying so, the weight also has how much better the try was than all others that ended like this. A try that goes on until its last action teaches nothing. It is the longest of all and says the same again and again.
 4. **The model learns once from all of them,** as in any training with [weights](../../../docs/training.md#weights). Every try counts the same, however long it is, or a few long ones would decide nearly everything. Only the word that ends a try keeps its own weight, because it is one decision in a long try as in a short one. Only what was drawn is learned.
@@ -54,6 +54,8 @@ The practice ends by itself with a step in which
 ## What it writes
 
 `ROOT/log.jsonl` has a line for each step. `tasks` says how each try went, and `mixed` in how many tasks some tries were right and some wrong. `change` is by how many points the tasks went better than before the practice. `learned` has what the training says, such as how far it is from the service (`apart`).
+
+`ROOT/moved.jsonl` says how far each step has moved the model. The training measures that on half of the tries that it has just learned from, while the next ones are being made. `KL` is that of a learned second, from the weights before to the new ones. `wanted` and `unwanted` say by how much the logarithm of a token's chance has grown where it should, and where it shouldn't.
 
 `ROOT/step-NNN` has the sessions with their weights (`learn.jsonl`), the new model (`final`) and the state of the optimizer. Only every tenth step and the last one are kept.
 

@@ -37,7 +37,7 @@ from sd_server.native.realtime import Sampling
 from sd_server.native.session_file import Session, Source
 from sd_server.native.stream import Step
 
-from .convert import dock, made_by, read_clip, units
+from .convert import desk, made_by, read_clip, units
 from .record import later
 
 APART_SECONDS = 1.0
@@ -158,13 +158,13 @@ def work(socket: str, todo: Sequence[Try], taken: Any, desks: int, **options: An
 
 def run(todo: Sequence[Try], sockets: Sequence[str], desks: int, **options: Any) -> list[Row]:
     """All tries, each with its result. The same command goes on where it was stopped."""
-    taken = Value("i", 0)
-    workers = [Process(target=partial(work, socket, todo, taken, desks, **options)) for socket in sockets]
+    paths = [options["out"] / each.name / "result.json" for each in todo]
+    missing, taken = [each for each, path in zip(todo, paths) if not path.exists()], Value("i", 0)
+    workers = [Process(target=partial(work, socket, missing, taken, desks, **options)) for socket in sockets if missing]
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join()
-    paths = [options["out"] / each.name / "result.json" for each in todo]
     return [json.loads(path.read_text(encoding="utf-8")) for path in paths if path.exists()]
 
 
@@ -201,7 +201,7 @@ def session(folder: Path, name: str, clips: Path, out: Path, listed: Mapping[str
         sources=tuple(dict.fromkeys([*made_by(row["task"], made), *(Source(**each) for each in clip["sources"]), source])),
         info={
             "language": made["lang"], "request": row["request"], "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in log.all("user.word")],
-            "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "way": row["way"], "try": row["number"], "end": row["stop"], "done": row["success"], **dock(made),
+            "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "way": row["way"], "try": row["number"], "end": row["stop"], "done": row["success"], **desk(made.get("start")),
             **{key: row[key] for key in ("missing", "unasked", "taken back", "lost", "actions", "dock") if key in row}, **{key: made[key] for key in ("app", "program", "functions", "begins") if key in made}, "pointer": False, "slips": [],
         },
     )

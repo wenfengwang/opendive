@@ -29,15 +29,15 @@ def mixed(results: Sequence[bool]) -> bool:
 
 
 def choose(before: Results, past: Sequence[Row], count: int, most: int, dice: random.Random) -> list[str]:
-    """The tasks of the next step. At most this many are tasks that the model lately did sometimes and sometimes not, those with the fewest turns first. The others are drawn from all that are left."""
+    """The tasks of the next step. At most this many are tasks that the model lately did sometimes and sometimes not. The others can be any that are left. Those with the fewest turns come first, in both."""
     results, turns = {task: [*found] for task, found in before.items()}, Counter()
     for line in past:
         for task, found in line["tasks"].items():
             results[task] += found
             turns[task] += 1
-    order = sorted((task for task, found in results.items() if mixed(found[-LATEST:])), key=lambda task: (turns[task], dice.random()))
-    chosen = order[:min(most, count)]
-    return chosen + dice.sample(sorted(results.keys() - set(chosen)), count - len(chosen))
+    fewest = lambda tasks: sorted(tasks, key=lambda task: (turns[task], dice.random()))
+    chosen = fewest(task for task, found in results.items() if mixed(found[-LATEST:]))[:min(most, count)]
+    return chosen + fewest(task for task in results if task not in chosen)[:count - len(chosen)]
 
 
 def by_task(sessions: Sequence[Session]) -> dict[str, list[bool]]:

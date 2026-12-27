@@ -91,10 +91,12 @@ def test_a_try_becomes_a_session_with_all_that_the_model_wrote_and_nobody_learns
     assert [round(float(part.mean()), 2) for part in read_audio(out, tmp_path)] == [number / 100 for number in range(7)]
 
 
-def test_a_try_that_is_there_is_not_made_again(ran, tmp_path, monkeypatch):  # noqa: F811
+def test_a_try_that_is_there_is_not_made_again_and_waits_for_no_model(ran, tmp_path, monkeypatch):  # noqa: F811
     first = try_it(monkeypatch, *ran, tmp_path / "tries")[1]
     monkeypatch.setattr(tries, "trained", lambda *given, **more: pytest.fail("tried again"))
-    assert tries.attempt(Try({"id": "made-1", "request": "Click."}, Way("t1", 1), 0), Model(), None, tmp_path / "tries", Path(), ran[1], 1) == first
+    again, options = Try({"id": "made-1", "request": "Click."}, Way("t1", 1), 0), {"out": tmp_path / "tries", "worlds": Path(), "clips": ran[1], "seed": 1}
+    assert tries.attempt(again, Model(), None, **options) == first
+    assert tries.run([again], [str(tmp_path / "no-model.sock")], 1, **options) == [first]
 
 
 def test_a_try_that_breaks_off_leaves_no_result(ran, tmp_path, monkeypatch):  # noqa: F811

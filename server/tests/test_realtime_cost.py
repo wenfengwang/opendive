@@ -246,12 +246,27 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    first = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=None, made=None, pool=None, popups=False, nobody=False, task=None))
+    first = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=None, made=None, pool=None, popups=False, nobody=False, windows=None, task=None))
     assert len(first) == 305
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    more = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=None, made=None, pool=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
+    more = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=None, made=None, pool=None, popups=False, nobody=False, windows=None, task=["table_bulk_delete_en"]))
     assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
+
+
+def test_the_page_of_a_task_can_stand_somewhere_else(tmp_path):
+    listed = tmp_path / "windows.tsv"
+    listed.write_text("x_order_mail_en\t30,17,1160,520,0.9\nmail_star_en\t90,52,1160,520\n", encoding="utf-8")
+    options = dict(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=False, nobody=False)
+    usual, found = chosen(SimpleNamespace(**options, windows=None, task=None)), chosen(SimpleNamespace(**options, windows=listed, task=None))
+    assert [*found] == ["x_order_mail_en", "mail_star_en"]
+    for name, window in (("x_order_mail_en", "30,17,1160,520,0.9"), ("mail_star_en", "90,52,1160,520")):
+        (task, limits), (before, same) = found[name], usual[name]
+        assert (task.app.query, limits) == (f"{before.app.query}&window={window}", same) and replace(task, app=before.app) == before
+    other = tmp_path / "other.tsv"
+    other.write_text("table_bulk_delete_en\t90,52,1160,520\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="table_bulk_delete_en is not on the web desktop"):
+        chosen(SimpleNamespace(**options, windows=other, task=None))
 
 
 def test_the_tasks_in_which_the_user_goes_on_talking_can_run_too():

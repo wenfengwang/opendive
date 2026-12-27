@@ -18,6 +18,7 @@
   const bar = (q.get("bar") || "").split(",");
   APPS.sort((a, b) => bar.indexOf(a.id) - bar.indexOf(b.id));
   const only = q.get("apps") ? q.get("apps").split(",") : APPS.filter((a) => !a.asked).map((a) => a.id);
+  const [left, top, width, height, zoom = 1] = (q.get("window") || "").split(",").map(Number);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], pops: {}, log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
     prefs: { dark: q.get("dark") === "1", clock24: q.get("clock24") === "1", dnd: q.get("dnd") === "1", wifi: true, volume: 60 },
@@ -132,6 +133,10 @@
   if (!OS.frames[OS.active]) OS.active = Object.keys(OS.frames)[0];
   OS.frames[OS.active].classList.add("on");
   document.body.classList.toggle("dark", OS.prefs.dark);
+  if (width) {
+    $("#desk").classList.toggle("window", left + top > 0);
+    Object.assign($("#desk").style, { left: `${left}px`, top: `${top}px`, width: `${width / zoom}px`, height: `${height / zoom}px`, transform: zoom === 1 ? "" : `scale(${zoom})` });
+  }
   document.documentElement.classList.toggle("still", q.get("still") === "1");
 
   const clockText = () => {
@@ -189,7 +194,7 @@
   drawBar(); drawToasts();
 
   const inside = (el, hit) => hit && (el === hit || el.contains(hit));
-  const box = (el, fx, fy) => {
+  const box = (el, fx, fy, scale = 1) => {
     const b = el.getBoundingClientRect();
     if (b.width <= 0 || b.height <= 0) return null;
     let [l, t, r, bt] = [b.left, b.top, b.right, b.bottom];
@@ -197,7 +202,7 @@
     if (sc) { const c = sc.getBoundingClientRect(); l = Math.max(l, c.left); t = Math.max(t, c.top); r = Math.min(r, c.right); bt = Math.min(bt, c.bottom); }
     // Enough to see what it is.
     if (r - l < 2 || bt - t < Math.max(2, Math.min(24, b.height * 0.6))) return null;
-    return [l + fx, t + fy, r - l, bt - t, (l + r) / 2, (t + bt) / 2];
+    return [l * scale + fx, t * scale + fy, (r - l) * scale, (bt - t) * scale, (l + r) / 2, (t + bt) / 2];
   };
   let covered = [], unseen = [];
   const rects = () => {
@@ -212,10 +217,10 @@
     if (f && w) {
       const fb = f.getBoundingClientRect();
       w.document.querySelectorAll("[data-r]").forEach((el) => {
-        const b = box(el, fb.left, fb.top);
+        const b = box(el, fb.left, fb.top, zoom);
         if (!b) return;
         const name = `${OS.active}.${el.dataset.r}`;
-        const top = document.elementFromPoint(b[4] + fb.left, b[5] + fb.top);
+        const top = document.elementFromPoint(b[4] * zoom + fb.left, b[5] * zoom + fb.top);
         if (top !== f) { if (top && top.closest("#toasts")) covered.push(name); return; }
         const hit = w.document.elementFromPoint(b[4], b[5]);
         if (inside(el, hit)) {
