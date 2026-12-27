@@ -116,13 +116,20 @@ def record_all(args: argparse.Namespace) -> None:
     print(f"{right} of {len(rows)} are right")
 
 
-def try_all(args: argparse.Namespace) -> None:
+def tried(row: Row, catalog: Row, args: argparse.Namespace) -> Row:
     from .quick import do, mislead
-    from .record import read_catalog
+    from .record import wait_for_turn
+
+    wait_for_turn()
+    return (mislead if args.mistakes else do)(row, world(row, args.worlds), catalog, args.seed)
+
+
+def try_all(args: argparse.Namespace) -> None:
+    from .record import read_catalog, take_turns
 
     catalog, rows, right = read_catalog(), load(args.rows), 0
-    with ProcessPoolExecutor(args.at_once) as pool:
-        for ended in as_completed([pool.submit(mislead if args.mistakes else do, row, world(row, args.worlds), catalog, args.seed) for row in rows]):
+    with ProcessPoolExecutor(args.at_once, initializer=take_turns, initargs=(multiprocessing.Value("d", 0.0),)) as pool:
+        for ended in as_completed([pool.submit(tried, row, catalog, args) for row in rows]):
             result = ended.result()
             right += result["done"] and result.get("said", "finish") == "finish"
             print(json.dumps(result, ensure_ascii=False, default=str), flush=True)
