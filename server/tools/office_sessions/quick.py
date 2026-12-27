@@ -13,6 +13,7 @@ from ubuntu_tasks.desk import Started, calm
 from .eyes import Eyes, Row
 from .helper import Helper
 from .person import COLORS, SIZE, Moves, Person, Stuck, dialogs, hurry, label
+from .typist import somebody
 
 MOST = 120
 ASTRAY = {"another place": 3, "something else": 2, "another value": 3, "beside the button": 2, "window left open": 3, "typed elsewhere": 2, "only half": 3}
@@ -25,7 +26,7 @@ def do(row: Row, worlds: Path, catalog: Row, seed: int = 1, **options: Any) -> R
     with Desktop(Ubuntu(for_training=True)) as desktop:
         started = Started(desktop, row, worlds)
         with Eyes(desktop) as eyes:
-            person = Person(eyes, catalog, random.Random(f"{seed}/{row['id']}"), **options)
+            person = somebody(row, eyes, catalog, random.Random(f"{seed}/{row['id']}"), **options)
             try:
                 out["moves"] = hurry(desktop, person, (person.find if "effect" in row else person.task)(row), seen=lambda move, look, right: right or out["missed"].append(move.what))
             except Exception as problem:

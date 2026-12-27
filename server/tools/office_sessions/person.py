@@ -93,7 +93,7 @@ TRIED = {"Format": 4, "Insert": 3, "Tools": 3, "Edit": 2, "View": 2}
 WRONG_MENUS = {1: 6, 2: 3, 3: 1}
 SLOW_MENUS = ("File", "Help")
 TOGETHER = 0.6
-DOCK = {"files": 134, "scalc": 201, "simpress": 269, "swriter": 337}
+DOCK = {"files": 134, "scalc": 201, "simpress": 269, "swriter": 337, "terminal": 472}
 # Where the dock ends and how far the label beside it reaches, on the grid of the model.
 DOCK_WIDTH, LABEL_END, LABEL_HALF = 37, 110, 16
 OWN_MENU = {"scalc": "Sheet", "swriter": "Table", "simpress": "Slide"}

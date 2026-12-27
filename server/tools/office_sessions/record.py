@@ -1,4 +1,4 @@
-"""Records one task in LibreOffice: a voice says the request, and person.py does it at the pace of the model.
+"""Records one task in LibreOffice or in the terminal: a voice says the request, and person.py or typist.py does it at the pace of the model.
 
 A row is one of ubuntu_tasks with its `request`. The desktop starts anew for each, and ubuntu_tasks says at the end whether everything is right.
 """
@@ -25,7 +25,8 @@ from ubuntu_tasks.desk import Started, calm, inside
 from .commands import SIDE, Route, at_hand
 from .eyes import Eyes, Row
 from .pace import Pace, Series
-from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, Person, dialogs, grid, steps_in
+from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, dialogs, grid, steps_in
+from .typist import somebody
 
 BEFORE_SECONDS = (1.0, 3.0)
 AFTER, LONG_AFTER, LONG = (3, 6), (11, 13), 0.1
@@ -204,15 +205,15 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
-            clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app else {}
+            clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app and "commands" not in row else {}
             if clothes:
                 eyes.ask("dress", **clothes)
                 calm(desktop)
             if things := row["start"].get("things"):
                 eyes.ask("choose", things=things)
                 calm(desktop)
-            person = Person(eyes, catalog, rng, **options)
-            person.planned, person.ways = ([], person.ways) if points else plan(rng, row, person.routes, person.ways)
+            person = somebody(row, eyes, catalog, rng, **options)
+            person.planned, person.ways = ([], person.ways) if points or "commands" in row else plan(rng, row, person.routes, person.ways)
             person.habit = 0 if row.get("by") else HABIT
             planned = [*person.planned]
             begun = [w["title"] for w in dialogs(person.now)]
