@@ -1,5 +1,6 @@
 """The applications tasks run in: what each one shows, how it is opened, and how its state is read."""
 
+import json
 import os
 import threading
 import time
@@ -7,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .desktop import Desktop
-from .world import Snapshot, World
+from .world import SPECS, Snapshot, World
 
 SID = "dev"
 
@@ -25,6 +26,16 @@ class WebApp(App):
     page: str
     query: str = ""
     data: str | None = None
+
+
+@dataclass(frozen=True)
+class MadeApp(App):
+    """An application that a model wrote (tools/made_apps), alone on the screen. `page` is its file on this machine, and `start` the state in which it opens, as JSON."""
+
+    page: str
+    start: str
+    size: tuple[int, int] = App.size
+    scale: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -86,7 +97,22 @@ def names(folder: Path) -> list[str]:
     return sorted(folders + files)
 
 
+def open_made(d: Desktop, world: World, app: MadeApp) -> None:
+    """The page fills the screen, and its shortcuts are not taken by the browser because it opens as an application of its own."""
+    size = [round(side / app.scale) for side in app.size]
+    SPECS["made"] = {"size": size, "state": json.loads(app.start)}
+    d.launch_chrome("--kiosk", f"--force-device-scale-factor={app.scale:g}", f"--app=http://127.0.0.1:{world.port}/static/made.html")
+    end = time.time() + 25
+    while not world.latest(SID):
+        if time.time() > end:
+            raise RuntimeError("the application did not open")
+        time.sleep(0.1)
+
+
 def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver | None:
+    if isinstance(app, MadeApp):
+        open_made(d, world, app)
+        return None
     if isinstance(app, WebApp):
         d.launch_chrome(f"http://127.0.0.1:{world.port}/static/{app.page}?{app.query}")
         end = time.time() + 25
