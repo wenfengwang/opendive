@@ -781,6 +781,14 @@ def test_what_somebody_has_asked_for_is_done_while_they_still_speak(codec, monke
     assert marked(office, "Italic") == {"B2"} and marked(office, "Bold") == {"D4"} and not any(note.get("late") for n, note in hand.notes.items() if n < 20)
 
 
+@pytest.mark.parametrize("second, steps", [("Bold", [1, 2]), (".uno:DeleteRows", [1, 1]), ("SortAscending", [1, 1]), ("MergeCells", [1, 1])])
+def test_what_is_hard_to_take_back_waits_for_the_whole_request(second, steps):
+    row = task(step("Italic", {"sheet": "Two", "cells": "B2"}), step(second, {"sheet": "Two", "cells": "D4"}), first=[{"words": 3, "asks": ["Two"], "steps": 1}, {"words": 9, "asks": ["Two"], "steps": 2}])
+    assert [part["steps"] for part in pace.begun(row)] == steps and pace.begun(task(step(second, {}))) == []
+    alone = task(step("DeleteRows", {"sheet": "Two", "cells": "D4"}), first=[{"words": 3, "asks": ["Two"], "steps": 1}, {"words": 9, "asks": [], "steps": 1}])
+    assert pace.begun(alone) == [{"words": 3, "asks": ["Two"], "steps": 0}]
+
+
 def test_when_it_is_late_without_a_reason_nobody_learns_these_seconds(codec, monkeypatch):
     monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
     wrote, hand = perform(SmallOffice(), codec, italic, 9)

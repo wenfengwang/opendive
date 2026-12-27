@@ -7,6 +7,7 @@ Sometimes it is late without any reason, and those units are not to be learned.
 
 import math
 import random
+import re
 import time
 from collections.abc import Callable, Sequence
 from itertools import chain
@@ -20,7 +21,7 @@ from sd_server.native.format import Action, Click, Codec, Drag, Hover, Point, Pr
 from sd_server.native.stream import Step
 
 from .eyes import Row
-from .person import SIZE, Move, Moves, Person, Stuck
+from .person import SIZE, Move, Moves, Person, Stuck, steps_in
 
 # How long an action of a trained model left after the end of its unit (desktop_sessions/program.py).
 DELAY = (0.18, 0.44)
@@ -40,10 +41,20 @@ EMPTY_UNITS, AROUND = 8, (70, 14)
 STIR = (2, 5)
 # Keys after which the picture is the same, although they have done something.
 SILENT = {"f8", "shift+f8", "home", "end"}
+# What is hard to take back, so it waits until everything has been said.
+FOR_GOOD = re.compile("(?i)move|sort|paste|cut|merge|replace|protect|delete|clear|close|save")
 # How long somebody waits before asking for the next thing.
 NEXT_SECONDS = (1.0, 6.0)
 # How long after the last effect somebody goes on speaking, and at which part of a second that is over.
 AMID_SECONDS, INTO_SECONDS, PHASE = (0.0, 1.5), (0.0, 0.8), (0.1, 0.85)
+
+
+def begun(row: Row) -> list[Row]:
+    """The parts of a request after which the work can begin, see `Pace`. The first step that is hard to take back and all after it wait for the whole request."""
+    steps = [step for _, step in steps_in(row["goal"])]
+    most = next((n for n, step in enumerate(steps) if FOR_GOOD.search(f"{step.get('command')} {step.get('name')}")), len(steps))
+    parts = [part | {"steps": min(part["steps"], most)} for part in row.get("first", ())]
+    return [part for part in parts if part["asks"] or part["steps"]]
 
 
 def changes(before: np.ndarray, after: np.ndarray) -> np.ndarray:
