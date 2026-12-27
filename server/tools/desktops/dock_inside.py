@@ -12,7 +12,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi, Gio  # noqa: E402
+from gi.repository import Atspi, Gio, GLib  # noqa: E402
 
 DEEPEST = 12
 LIMIT_SECONDS, STILL_SECONDS = 10.0, 0.1
@@ -36,7 +36,18 @@ def box(node):
 
 
 def icons():
-    """All icons, also those that lie below the end of the dock, and where that is."""
+    """All icons, also those that lie below the end of the dock, and where that is. While an icon comes or goes, parts of the dock may be gone before they have been read."""
+    end = time.monotonic() + LIMIT_SECONDS
+    while True:
+        try:
+            return look()
+        except (GLib.Error, StopIteration):
+            if time.monotonic() > end:
+                raise
+            time.sleep(STILL_SECONDS)
+
+
+def look():
     desktop, installed = Atspi.get_desktop(0), {}
     shell = next(app for n in range(desktop.get_child_count()) if (app := desktop.get_child_at_index(n)) and app.get_name() == "gnome-shell")
     shell.clear_cache()
