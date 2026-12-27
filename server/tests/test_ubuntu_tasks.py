@@ -1608,6 +1608,11 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     mixed = ["地区", "株高（cm）", "穗长（cm）", "全氮（g/kg）", "样品数"]
     assert asked("difference", mixed, rows) == {*mixed[1:3]} and not asked("row average", mixed, rows) and not asked("SUM", ["地区", "全国", "经度", "站号", "pH值"], [[f"{n}县", n + 0.5, n + 100.5, 54135 + n, 6 + n / 10] for n in range(9)], title="鸡蛋批发价格", kind="beside the table")
     assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"))] == [True, True, True, False, False, False]
+    sold = lambda *kinds: [[f"{place} Hill", kinds[n % 2], 100.5 + n] for n, place in enumerate(("East", "West", "North", "South", "Upper", "Lower", "Old", "New"))]
+    average = lambda headings, rows: asked("AVERAGE", headings, rows, kind="beside the table", lang="en")
+    assert average(["suburb", "kind", "price"], sold("Flat", "House")) == {"price"} and not average(["suburb", "kind", "Value"], sold("Flat", "House"))
+    assert not average(["suburb", "measure", "price"], sold("Sales", "Median")) and not average(["project", "unit", "cost"], sold("EUR bn", "USD bn"))
+    assert asked("COUNTIF", ["suburb", "measure", "price"], sold("Sales", "Median"), kind="beside the table", lang="en") == {"measure", "Sales", "Median"}
 
 
 def test_something_grows_only_from_one_month_to_the_next():

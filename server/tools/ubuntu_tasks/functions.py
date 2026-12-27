@@ -438,10 +438,14 @@ def sayable(text: Any) -> bool:
 UNIT = re.compile(r"\s*[（(\[【]([^（()）\[\]【】]*)[)）\]】]\s*$")
 
 
+# These say that something stands in a column, but not what.
+SAYS_NOTHING = re.compile(r"(values?|data|figures?|numbers?|results?|数值|数据|值|指标值|结果)", re.IGNORECASE)
+
+
 def heard(headings: list[Any]) -> list[bool]:
-    """Which columns of a file from elsewhere have a name that can be said, without its unit, and means no other one."""
+    """Which columns of a file from elsewhere have a name that can be said, without its unit, tells what is in it, and means no other one."""
     plain = [UNIT.sub("", str(h)) for h in headings]
-    return [sayable(h) and plain.count(h) == 1 for h in plain]
+    return [sayable(h) and not SAYS_NOTHING.fullmatch(h) and plain.count(h) == 1 for h in plain]
 
 
 def without_number(heading: str) -> str:
