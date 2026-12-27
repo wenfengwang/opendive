@@ -22,7 +22,7 @@ from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
 from office_sessions.convert import after_failing, after_slips, closed_again, convert, idle, in_vain, prompt, said_midway, say, without_waiting
-from office_sessions.eyes import FRAME, Eyes
+from office_sessions.eyes import FRAME, WRITING, Eyes
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
@@ -728,6 +728,8 @@ def test_it_writes_over_what_stands_in_a_field():
         office.height = ""
         moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
+        moves = work(SmallOffice(), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed)
+        assert all(move.action.point[0] * 1.92 < 830 for move, _ in moves if "field" in move.what and isinstance(move.action, Click))
         ready = what(work(SmallOffice(ready=True), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert ready[ready.index("write the new value") - 1].endswith("Height...")
 
@@ -1043,10 +1045,13 @@ def test_selected_text_and_the_entry_under_the_pointer_can_be_seen():
     draw = ImageDraw.Draw(page)
     draw.rectangle([300, 200, 500, 224], outline=FRAME, width=2)
     draw.rectangle([310, 305, 360, 320], fill=FRAME)
+    draw.text((310, 410), "HILL 11", fill="black", font=ImageFont.load_default(14))
+    draw.rectangle([400, 405, 440, 422], fill=WRITING)
     draw.rectangle([600, 225, 900, 249], fill=(228, 228, 228))
     eyes = Eyes.__new__(Eyes)
     eyes.desktop = SimpleNamespace(screen=lambda: SimpleNamespace(pixels=np.asarray(page)))
-    assert eyes.marked([300, 300, 500, 324]) and not eyes.marked([300, 200, 500, 224])
+    assert eyes.marked([300, 300, 500, 324]) and not eyes.marked([300, 200, 500, 224]) and not eyes.marked([300, 300, 500, 324], WRITING)
+    assert eyes.marked([300, 402, 600, 424], WRITING) and not eyes.marked([300, 402, 390, 424], WRITING)
     assert eyes.raised([600, 225, 900, 250], [600, 200, 900, 225]) and not eyes.raised([600, 250, 900, 275], [600, 200, 900, 225])
 
 

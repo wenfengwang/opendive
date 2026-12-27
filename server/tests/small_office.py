@@ -72,7 +72,7 @@ class SmallOffice:
         tools += [{"bar": "Find", "index": 0, "name": "Find Values", "role": "text", "on": True, "box": [80, 1000, 300, 1020], "text": self.sought}] if self.sought is not None else []
         side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
         items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
-        items += [{"role": "text", "name": name, "box": [700, 500, 900, 524], "on": True, "text": text, "focused": self.ready, "all": self.ready} for window, name, text in (("Row Height", "Height", self.height), ("Rename Sheet", "Name", self.name)) if window == self.window]
+        items += [{"role": "spin button" if name == "Height" else "text", "name": name, "box": [700, 500, 900, 524], "on": True, "text": text, "focused": self.ready, "all": self.ready} for window, name, text in (("Row Height", "Height", self.height), ("Rename Sheet", "Name", self.name)) if window == self.window]
         windows = [{"role": "dialog", "title": self.window, "box": [600, 300, 1200, 760], "modal": True, "items": items}] if self.window else []
         return {
             "windows": windows + ([{"role": "window", "title": "", "box": [250, 160, 540, 360], "modal": False, "items": self.colors}] if self.colors else []), "menus": menus, "bar": bar, "tools": tools, "side": side, "edge": 1880,
@@ -102,7 +102,7 @@ class SmallOffice:
     def square(self, box):
         return [box[2] - 4, box[3] - 4, box[2] + 1, box[3] + 1]
 
-    def marked(self, _):
+    def marked(self, *_):
         return self.ready if self.window else self.adds
 
     def raised(self, box, _):

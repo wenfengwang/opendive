@@ -13,11 +13,14 @@ from typing import Any
 import numpy as np
 from desktops import dock
 from desktops.desktop import Desktop, podman
+from numpy.lib.stride_tricks import sliding_window_view
 
 CODE = (Path(__file__).parent / "inside.py").read_text(encoding="utf-8")
 ANSWER_SECONDS = 60.0
 # The color around selected cells, and the size of the small square at their corner.
 FRAME, SQUARE = (233, 84, 32), 5
+# Behind selected text in a field is the same color, and in a cell that is being written this one. How much of a patch it covers there.
+WRITING, PATCH, FILLED = (0, 0, 0), (9, 9), 0.7
 # How far the color of a letter is from what is behind it, and how much of the place the letters cover.
 INK, COVERED = 90, 0.04
 # The programs that somebody may start or go to at the side of the screen.
@@ -75,11 +78,11 @@ class Eyes:
         found = [(x, y) for y in range(part.shape[0] - SQUARE + 1) for x in range(part.shape[1] - SQUARE + 1) if part[y : y + SQUARE, x : x + SQUARE].all()]
         return [left + found[0][0], top + found[0][1], left + found[0][0] + SQUARE, top + found[0][1] + SQUARE] if found else None
 
-    def marked(self, box: Box) -> bool:
-        """Whether some of the text in a field or in a cell that is being written is selected: the ground behind it has the color of the frame then, and more than the lines of the frame."""
+    def marked(self, box: Box, ground: tuple[int, int, int] = FRAME) -> bool:
+        """Whether some of the text in a field is selected, or in a cell that is being written: a patch of the ground has another color. Letters and the lines of a frame never fill one."""
         left, top, right, bottom = (max(0, round(a)) for a in box)
-        part = (np.abs(self.desktop.screen().pixels[top:bottom, left:right].astype(int) - FRAME) < 40).all(2)
-        return bool((part.sum(axis=0) >= 8).sum() >= 6)
+        part = (np.abs(self.desktop.screen().pixels[top:bottom, left:right].astype(int) - ground) < 40).all(2)
+        return min(part.shape) >= max(PATCH) and bool(sliding_window_view(part, PATCH).mean((2, 3)).max() > FILLED)
 
     def raised(self, box: Box, other: Box) -> bool:
         """Whether the ground behind one entry of a menu differs from the ground behind another one, as it does under the pointer."""

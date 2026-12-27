@@ -22,7 +22,7 @@ from task_maker.spoken import says
 from ubuntu_tasks.colors import PALETTE
 
 from .commands import SIDE, SIDE_NAMES, Route, plain, routes
-from .eyes import Box, Eyes, Row, middle
+from .eyes import WRITING, Box, Eyes, Row, middle
 
 SIZE = (1920, 1080)
 ROWS_PER_TICK, COLUMNS_PER_TICK = 3, 3
@@ -111,6 +111,8 @@ UNFOCUSED, BEHIND = 0.8, 2.5
 SAME_PLACE = (8, 10)
 # How far to the right of a cell the rest of an entry can stand that LibreOffice adds while somebody types.
 BESIDE_CELL = 300
+# The two buttons at the right end of a field for a number, which make it smaller and larger.
+STEP_BUTTONS = 70
 Until = Callable[[Row], Any]
 Moves = Generator["Move", Row, Any]
 
@@ -1580,17 +1582,20 @@ class Person:
         held = lambda s: next((i["text"] for i in fields(s) if i["box"][:2] == box[:2]), None)
         # A field that has just been written into can keep the keyboard when the next one is clicked on.
         elsewhere = lambda: any(i.get("focused") for i in fields(self.now) if i["box"][:2] != box[:2])
+        here = [i for i in fields(self.now) if i["box"][:2] == box[:2]]
         left, top, right, bottom = box
+        if any(i["role"] == "spin button" for i in here):
+            right -= STEP_BUTTONS
         # The first field of a window that has just opened is often selected already, so that one can write at once.
-        ready = lambda: any(i.get("focused") and i.get("all") for i in fields(self.now) if i["box"][:2] == box[:2]) and self.eyes.marked(box)
+        ready = any(i.get("focused") and i.get("all") for i in here) and self.eyes.marked(box)
 
         def enter() -> Moves:
-            yield from self.click(box, "click into the field", near=0.15)
+            yield from self.click([left, top, right, bottom], "click into the field", near=0.15, whole=box)
             if elsewhere():
-                yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1)
+                yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1, whole=box)
 
         for attempt in range(3):
-            if not attempt and ready():
+            if not attempt and ready:
                 pass
             elif not attempt and held(self.now) == "":
                 yield from enter()
@@ -1602,9 +1607,9 @@ class Person:
                 yield from enter()
                 yield from self.press("ctrl+a", "select what stands in the field")
             else:
-                yield from self.click(box, "select what stands in the field", count=3, near=0.15)
+                yield from self.click([left, top, right, bottom], "select what stands in the field", count=3, near=0.15, whole=box)
                 if elsewhere():
-                    yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1)
+                    yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1, whole=box)
                     yield from self.press("ctrl+a", "select what stands in the field")
             if (yield from self.write(text, "write the new value", lambda s: held(s) == text)):
                 return
@@ -2196,7 +2201,7 @@ class Person:
     def added(self, at: Row) -> bool:
         """Whether the screen shows more in the cell than was typed: the rest of an entry above or below it, selected."""
         box = self.cell(*corners(at)[:2])
-        return not box or self.eyes.marked([box[0], box[1], box[2] + BESIDE_CELL, box[3]])
+        return not box or self.eyes.marked([box[0], box[1], box[2] + BESIDE_CELL, box[3]], WRITING)
 
     def look_over(self, formula: str, at: Row, given: bool) -> Moves:
         """Clicks on the first cell of every column that a formula is about, and turns to the last row. Before that nobody can know what they are called and where they end.
