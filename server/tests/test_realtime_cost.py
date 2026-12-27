@@ -590,7 +590,7 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
 
 
 def test_our_own_requests_come_with_all_that_the_user_says(monkeypatch, tmp_path, capsys):
-    options, rows = dict.fromkeys(("osworld", "office", "unseen", "apps", "stops", "made")), {row["id"]: row for row in exam.load("practice")}
+    options, rows = dict.fromkeys(("osworld", "office", "unseen", "apps", "pages", "stops", "made")), {row["id"]: row for row in exam.load("practice")}
     found = chosen(SimpleNamespace(**options, pool="practice", task=None))
     assert found.keys() == rows.keys() and all(len(task.cues()) == len(rows[name]["lines"]) - 1 for name, (task, _) in found.items())
     task, limits = chosen(SimpleNamespace(**options, pool="practice", task=["stop-mail_mark_unread-en"]))["stop-mail_mark_unread-en"]
