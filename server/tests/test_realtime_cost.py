@@ -30,9 +30,9 @@ from desktops.voice import RATE, SILENT, Clip
 from desktops.voice import load as spoken
 from process_scoring.pool import CLEAR, END, FREE, SMALL, apart
 from process_scoring.tasks import TASKS as TALKING
-from realtime_cost import apps, early
+from realtime_cost import early
 from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
-from realtime_cost.ask import CONDITIONS, DONE, IMAGE, MADE_APPS, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
+from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
 from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, Watched, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
@@ -523,47 +523,6 @@ def test_osworlds_tasks_get_a_table_of_their_own(tmp_path, capsys):
     assert (found["Says it has finished when it hasn't"], found["Crashes"]) == (["1", "2"], ["1", "1"])
     assert "First action right" not in found
     assert change.splitlines()[-1].split(" | ")[2] == "4" and change.splitlines()[-1].endswith("| 1 | 1 | 0 |")
-
-
-NOTES = [{"id": f"n{n}", "title": title, "done": False} for n, title in enumerate(("Milk", "Bread", "Tea"))]
-GONE = {"id": "a0010-001", "lang": "en", "request": "Delete the bread.", "page": "a0010", "screen": [1280, 720, 1.0], "app": "a0010", "app language": "zh", "steps": 2, "first": "scroll",
-        "start": {"data": {"notes": NOTES}, "ui": {"open": None}}, "wanted": {"data": {"notes": [NOTES[0], NOTES[2]]}, "seen": {}}}
-
-
-def test_a_task_in_a_made_application_is_judged_by_all_of_its_data(tmp_path):
-    state = lambda *notes: {"data": {"notes": [*notes]}, "ui": {"open": None}}
-    assert apps.judged(GONE, state(NOTES[0], NOTES[2])) == {"success": True, "missing": [], "unasked": []}
-    assert apps.judged(GONE, state(*NOTES)) == {"success": False, "missing": ["notes.id n1"], "unasked": []}
-    assert apps.judged(GONE, state(NOTES[0] | {"done": True}, NOTES[2])) == {"success": False, "missing": [], "unasked": ["notes.id n0.done"]}
-    opens = GONE | {"wanted": {"data": GONE["start"]["data"], "seen": {"open": "n1"}}}
-    assert [apps.judged(opens, state(*NOTES) | {"ui": {"open": name}})["success"] for name in (None, "n1")] == [False, True]
-    (tmp_path / "pages").mkdir()
-    (tmp_path / "pages" / "a0010.html").write_text("<p>Tea</p><option>Choose</option>")
-    (tmp_path / "exam.jsonl").write_text(json.dumps(GONE) + "\n")
-    [task] = apps.load(tmp_path / "exam.jsonl").values()
-    assert (task.app.size, task.app.page) == ((1280, 720), str(tmp_path / "pages" / "a0010.html"))
-    assert apps.lost(task, state(NOTES[0], NOTES[2])) == []
-    assert apps.lost(task, state(NOTES[2])) == [apps.ENTRY, "n0", "Milk"]
-
-
-def test_only_saying_so_is_right_if_something_is_missing():
-    missing = GONE | {"absent": ["Bread"]}
-    assert [apps.about(missing, {"success": same, "stop": stop})["success"] for same, stop in ((True, "impossible"), (True, "finish"), (False, "impossible"))] == [True, False, False]
-    assert "success" not in apps.about(GONE, {"success": True, "stop": "impossible"})
-
-
-def test_applications_that_a_model_wrote_get_a_table_of_their_own(tmp_path, capsys):
-    folder, kept = tmp_path / "first", {"suite": MADE_APPS, "language": "en", "missing": [], "unasked": [], "lost": []}
-    for number, (row, result) in enumerate((
-            (GONE, {"success": True, "stop": "finish", "reached": True}), (GONE, {"success": False, "stop": "impossible"}), (GONE | {"steps": 5, "app": "a0020"}, {"success": False, "stop": "finish", "unasked": ["x"], "lost": ["Tea"]}),
-            (GONE | {"absent": ["Bread"]}, {"success": True, "stop": "impossible"}), (GONE | {"absent": ["Bread"]}, {"success": True, "stop": "finish"}))):
-        result = kept | result
-        finished(folder, f"a0010-00{number}", "live-trained", [(0, None)], **result | apps.about(row, result))
-    show([folder])
-    found = figures(capsys.readouterr().out.strip())
-    assert [found[name] for name in ("Tasks", "2 or 3 actions", "4 or more actions", "Begins with: scroll")] == [["5"], ["2 of 4"], ["0 of 1"], ["2 of 5"]]
-    assert found["Something is missing, and the model says so and changes nothing"] == ["1 of 2"] and found["Nothing is missing, and the model says that it can't be done"] == ["1"]
-    assert found["Says it has finished when it hasn't"] == ["2"] and found["Real damage"][0].startswith("1 = 20%")
 
 
 def test_runs_in_which_nobody_speaks_get_a_table_of_their_own(tmp_path, capsys):
