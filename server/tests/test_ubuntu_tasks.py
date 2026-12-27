@@ -635,8 +635,12 @@ def test_a_request_says_as_much_as_is_checked():
     assert not any(make.slip(task(table), known, said) for said in ("when i print the visits tab, only the table should come out", "set the print area to the visits table", "选中就诊那张表，把它设成打印区域", "打印的时候只要就诊那张表"))
     cell = {"place": {"kind": "cell", "at": [{"sheet": "Visits", "cells": "B2"}], "says": "cell B2, column “Fee” of the row “Mina Falk”, in the tab “Visits”", "holds": "12"}, "value": None}
     for function, short, said in (("DeleteCell", "take the fee of mina falk out", "take the fee of mina falk out so the ones below move up"), ("InsertCell", "for mina falk, put an empty cell at the top of the fee column and push the rest down", "put an empty cell where the fee of mina falk is and push the rest down"),
-                                  ("FormatCellDialog font", "make the fee of mina falk ubuntu", "put the fee of mina falk in the ubuntu font")):
+                                  ("FormatCellDialog font", "make the fee of mina falk ubuntu", "put the fee of mina falk in the ubuntu font"), ("ToggleSheetGrid", "take the borders of the cells away", "take the grey lines between the cells away")):
         assert "not clear" in make.slip(task(cell | {"function": function}), known, short) and not make.slip(task(cell | {"function": function}), known, said)
+    lined, rest = cell | {"function": "UnderlineDouble"}, row | {"place": {"kind": "column", "at": [{"sheet": "Visits", "columns": ["B", "B"]}], "says": "all cells in column B, “Fee”, except the one in row 2, “Mina Falk”, in the tab “Visits”", "holds": "Fee | 12"}}
+    assert "takes away" in make.slip(task(lined), known, "take the double underline off the fee of mina falk") and "takes away" in make.slip(task(lined), known, "把 mina falk 那行 fee 的双下划线去掉")
+    assert "where the cursor goes" in make.slip(task(lined), known, "underline the fee of mina falk twice and leave the cursor there") and not make.slip(task(lined), known, "underline the fee of mina falk twice")
+    assert "stays as it is" in make.slip(task(rest), known, "put the fee column in italics") and not make.slip(task(rest), known, "put the fee column in italics, but not mina falk") and not make.slip(task(rest, selected=True), known, "put these in italics please")
     packed = {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Pictures/a.png", "says": "what is in the zip file now, but where it was before,"}, "value": None}
     pack = {"app": "files", "functions": ["view.move-to-trash"], "goal": {}, "changes": [packed], "start": {}}
     assert "not the zip file" in make.slip(pack, known, "zip the picture and throw the original zip file away") and not make.slip(pack, known, "zip the picture and throw the original away")
@@ -875,6 +879,7 @@ def test_a_name_is_said_as_it_stands_there_except_for_the_little_words():
     assert all("not quite the name" in make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("秋天银杏叶.png", "秋天天银杏叶"), ("枝头跳跃的麻雀.png", "枝跳跃的麻雀"), ("项目归档", "项目存档")))
     assert not any(make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("住院天数.xlsx", "住院的天数"), ("配件与耗材.txt", "配件耗材"), ("项目归档", "项目归档"), ("202609_water_bill.pdf", "二零二六零九水费单")))
     assert "nowhere" in make.slip(task("202609_water_bill.pdf"), known, "把二二六零九水费单扔进回收站")
+    assert "is no number" in make.slip(task("项目归档"), known, "把三五千九十二三二的项目归档扔进回收站") and not any(make.slip(task("项目归档"), known, f"把{n}的项目归档扔进回收站") for n in ("三千五百九十二", "一万二千三百", "十二万零五百", "一百零八", "二百一十五"))
     assert "emptying" in make.slip(task("项目归档"), known, "把项目归档清空到回收站") and not make.slip(task("", "win.empty-trash"), known, "把回收站清空一下")
 
 

@@ -98,6 +98,7 @@ NEEDS = {
     "SpacePara15": r"one and a half|one point five|half|一点五|[倍行]半",
     **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
+    "ToggleSheetGrid": r"^(?!.*(边框|\bborders?\b))",
     "DeleteCell": r"\bup(ward\w*)?\b|\bclos(e|es|ed|ing) (the|up)\b|上[移挪]|[往向朝]上|[补顶]上",
     "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
     "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出)).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
@@ -121,10 +122,19 @@ AS_IT_IS = {
 A_ROW = r"\b(rows?|lines?|entry|entries|records?|whole|entire|everything|across)\b|行|[这那整一][条排]|记录|整|全部"
 UP_TO = r"\b(to|through|thru|down|until|till|up|between|end\w*)\b|[到至~～—-]|开始|之间"
 SELECTED = r"\b(this|these|those|that|here|selected|highlighted|marked)\b|[这那]|选中|选定|所选"
+# How people leave out one of several things, and what takes away how letters look.
+ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|from|rest|remaining|others?)\b|除|以外|之外|不包括|别|不要|不动|跳过|留着|其[他它余]|从"
+PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
 # The first and the last of several rows or columns, as the place names them.
 FIRST_AND_LAST = r"from (?:the )?(?:row )?(?:\d+, )?“([^”]+)”,? down to (?:the )?(?:row )?(?:\d+, )?“([^”]+)”", r"columns [^“]*“([^”]+)” to “([^”]+)”"
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
+# The numbers below a hundred million as they are said in Chinese.
+DIGIT = "[一二两三四五六七八九]"
+TENS = f"({DIGIT}?十{DIGIT}?|{DIGIT})"
+HUNDREDS = f"({DIGIT}百(零{DIGIT}|{TENS})?|{TENS})"
+THOUSANDS = f"({DIGIT}千(零{TENS}|{HUNDREDS})?|{HUNDREDS})"
+A_NUMBER = f"{THOUSANDS}(万(零?{THOUSANDS})?)?"
 # How people name what is around a few words, and that it is about something.
 AROUND = {"zh": (r"[”’\"，, ]*的?(那|这|所在)?的?[一整]?(行|段|条|部分|内容|句子)", r"(关于|提到|讲到|说到|谈到|有关|涉及|写到|包含|含有|讲|说|带有|里有)[^，。]{0,6}$", r"[^，。]{0,4}(那?一?(句话?|行|段|条)|句子|部分|内容|地方)"),
           "en": (r"\W*(sentence|line|paragraph|section|part|bullet|point)\b", r"\b(sentences?|lines?|paragraphs?|sections?|bullets?|points?|part|bit|passage|text|one)\s+(\w+\s+){0,3}(about|where|mention\w*|regarding|contain\w*|talk\w*|saying|says|starting|reading)\b[^.,;]*$", r"")}
@@ -1753,6 +1763,10 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{m[0]}”, but not the first or second what"
     if (lines := {c["function"] for c in task["changes"]} & {*OTHER_LINE}) and len(lines) == 1 and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
         return f"“{m[0]}” means another line"
+    if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, said, re.IGNORECASE)):
+        return f"“{m[0]}” takes away what is to be there"
+    if m := re.search(r"光标(停|放|移|留|定位|落)|\b(leave|put|place|move|keep) (the |my )?cursor\b", said, re.IGNORECASE):
+        return f"nobody has asked where the cursor goes: “{m[0]}”"
     if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):
         return f"it says “{m}”, and these are more or fewer"
     if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
@@ -1794,6 +1808,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return why
         if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and (why := of_several(place, file, c["function"], said, bool(this) and n == 0)):
             return why
+        if " except " in place["says"] and not re.search(ALL_BUT, said, re.IGNORECASE) and not (this and n == 0 and re.search(SELECTED, said, re.IGNORECASE)):
+            return "it does not say that one of them stays as it is"
         names = [Path(path).stem for path in known.get("files", {})] + [t["name"] for f in known.get("files", {}).values() for t in f.get("tabs", ())]
         if place["kind"] == "row" and c["function"] != "DeleteRows" and not (this and n == 0) and not re.search(A_ROW, re.sub("|".join(map(re.escape, sorted(names, key=len, reverse=True))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE):
             return "it does not say that the whole row is meant, and not only the cell with this name"
@@ -1840,6 +1856,8 @@ def garbled(changes: list[Row], known: Row, said: str) -> str:
     for digits in re.findall(f"[{spoken.DIGITS}〇幺]{{4,}}", said):
         if "".join(str(spoken.DIGITS.index(c)) for c in digits.replace("〇", "零").replace("幺", "一")) not in re.sub(r"(?<=\d)\D(?=\d)", "", here):
             return f"the number {digits} is nowhere on the computer"
+    if number := next((n for n in re.findall("[零〇一二两三四五六七八九十百千万]{4,}", said) if re.search("[十百千万]", n) and not re.fullmatch(A_NUMBER, n)), ""):
+        return f"“{number}” is no number"
     for name in dict.fromkeys(re.findall(r"“([\u4e00-\u9fff]{4,})(?:\.\w+)?”", about)):
         # One character too many, too few or wrong. People do leave out or put in the little ones.
         near = "|".join(f"{name[:k]}(?:[^\\W{little}]{name[k]}?{'|' * (name[k] not in little)}){name[k + 1 :]}" for k in range(1, len(name) - 1))
