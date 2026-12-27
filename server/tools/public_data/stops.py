@@ -270,6 +270,7 @@ def build_parted(session: Session, first: str, second: str, seconds: int, folder
         return None
     at, *parts = cut
     units, words = parted(session, at, seconds)
+    units = [replace(unit, learn=False) if unit.reply.action and int(parts[0]["starts"]) <= n < int(parts[0]["clear"]) else unit for n, unit in enumerate(units)]
     old, here = read_sound(folder / session.audio), round(at * SAMPLE_RATE)
     sound = np.concatenate([old[:here], hiss(old, seconds * SAMPLE_RATE, random.Random(f"{seed}/{name}").getrandbits(32)), old[here:]])
 

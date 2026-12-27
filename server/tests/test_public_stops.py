@@ -151,11 +151,11 @@ def test_the_sound_stays_and_the_user_speaks_as_loud_as_before(tmp_path):
     assert made.info["requests"][0]["text"] == session.info["request"] and [row["text"] for row in made.info["requests"][1:]] == ["Now go on."] and made.info["cut from"] == "a"
 
 
-def with_a_line(line="Stop it. Make the sky red instead."):
+def with_a_line(line="Stop it. Make the sky red instead.", later=1.3):
     """The user says something else after the fifth action, and two more actions follow."""
     session, words = recorded(), heard(line, 0)
     at, stop = acts(session.units)[4][0], len(line.split(".")[0].split())
-    words = [word | {"t": round(word["t"] + at + 1.3 + 0.4 * (number >= stop), 3), "end": round(word["end"] + at + 1.3 + 0.4 * (number >= stop), 3)} for number, word in enumerate(words)]
+    words = [word | {"t": round(word["t"] + at + later + 0.4 * (number >= stop), 3), "end": round(word["end"] + at + later + 0.4 * (number >= stop), 3)} for number, word in enumerate(words)]
     following = int(words[-1]["end"]) + 1
     units = [*session.units[: at + 3], *[StoredUnit()] * (following - at - 3), *session.units[acts(session.units)[7][0] :]]
     said = {"kind": "switch", "text": line, "starts": words[0]["t"], "ends": words[-1]["end"], "clear": words[stop - 1]["end"]}
@@ -180,6 +180,16 @@ def test_what_the_user_wants_instead_comes_later(tmp_path, seconds):
     here = round((stop["ends"] + 0.1) * SAMPLE_RATE)
     assert np.array_equal(np.round(sound[here + 4800 :]), np.round(new[here + 4800 + seconds * SAMPLE_RATE :])) or np.abs(np.round(sound[here + 4800 :]) - new[here + 4800 + seconds * SAMPLE_RATE :]).max() <= 1
     assert [row["text"] for row in made.info["requests"]] == [session.info["request"], "Make the sky red instead."]
+
+
+def test_a_step_while_the_user_is_saying_stop_is_not_learned(tmp_path):
+    session = with_a_line(later=0.6)
+    (tmp_path / "audio").mkdir()
+    stops.write_sound(tmp_path / session.audio, tone(session.info["words"], len(session.units), 3000))
+    made, _ = stops.build_parted(session, "Stop it", "Make the sky red instead.", 3, tmp_path, "b-then", session.audio, 1)
+    stop, steps = made.info["midway"]["said"][0], acts(made.units)
+    assert int(stop["starts"]) == steps[4][0] < int(stop["clear"]) and session.units[steps[4][0]].learn
+    assert [number for number, _ in steps if not made.units[number].learn] == [steps[4][0]]
 
 
 def test_a_line_without_a_pause_is_not_cut():
