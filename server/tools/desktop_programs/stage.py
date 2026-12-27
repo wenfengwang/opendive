@@ -113,7 +113,9 @@ class Stage:
         """What the steps click on keeps a place in the dock. A program that is open without one gets none, and one that is still closed is only to be found in the list of all programs. So then nothing comes into the dock that is not usually there, as `meant` has asked about no other."""
         running = [program for program, icon in dock.icons(self.desktop).items() if not icon.own]
         among = ast.literal_eval(self.usual[DOCK]) if row.get("view") == "closed" else {*dock.programs(self.desktop)} - {*running}
-        self.order = dock.shuffle(self.desktop, rng, docked(row) - {OPEN}, among, max(1, len(running)))
+        # The row's own `dock` is what the order is drawn from, and no program.
+        needed = docked([*row.values()]) - {OPEN}
+        self.order = dock.shuffle(self.desktop, rng, needed, among, max(1, len(running)))
 
     def save(self) -> None:
         """What is open is written down by the one who checks, with the keys of the program."""
