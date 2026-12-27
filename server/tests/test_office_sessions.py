@@ -1254,6 +1254,22 @@ def test_what_somebody_asks_for_first_comes_before_a_number_from_another_file(co
     assert [*did.values()][:3] == ["close the dialog", "go to the tab", "go to the news"] and [*did][:2] == [3, 7] and [*did][2] >= 20 and office.words["Two", 1, 1] == "7"
 
 
+def test_every_number_from_another_file_is_looked_up_only_once(monkeypatch):
+    office, went = SmallOffice(), []
+    monkeypatch.setattr(Person, "front", lambda person, file: iter(()))
+    monkeypatch.setattr(Person, "readable", lambda person, wanted: True)
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(went.append(value["line"]) or ()))
+    row = task(*({"at": {"sheet": "One", "cells": cell}, "name": "value", "args": {"value": "7"}} for cell in ("B2", "B4")), step("Bold", {"cells": "B4"}))
+    for change, cell, line in zip(row["changes"], ("B2", "B4", "B4"), (3, 5, 5)):
+        change["value"], change["place"] = {"value": "7", "line": line, "path": "News.docx"}, {"at": [{"sheet": "One", "cells": cell}], "says": f"cell {cell}, column “B1” of the row “A{cell[1]}”", "holds": ""}
+    for change in row["changes"][:2]:
+        change["function"] = "look up"
+    row["changes"][2]["place"]["corrected"] = row["changes"][1]["value"]
+    person = Person(office, KNOWN, random.Random(1))
+    hurry(office, person, person.task(row))
+    assert went == [3, 5] and office.words["One", 1, 1] == office.words["One", 1, 3] == "7" and marked(office, "Bold") == {"B4"}
+
+
 def test_a_number_that_another_file_needs_is_selected_where_it_stands():
     office = SmallOffice(used=(3, 80))
     ask = office.ask

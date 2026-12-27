@@ -2642,8 +2642,9 @@ class Person:
                     yield from self.front(first["value"]["path"])
                     yield from self.look_up(first["value"], first["place"]["says"])
                     known = [step for step in todo if (one := wanted.get(str(step["at"]))) and self.readable(one)]
-                    for other in (one for step in known if (one := wanted[str(step["at"])]) is not first):
-                        yield from self.look_up(other["value"], other["place"]["says"])
+                    for at in dict.fromkeys(str(step["at"]) for step in known):
+                        if (other := wanted[at]) is not first:
+                            yield from self.look_up(other["value"], other["place"]["says"])
                 yield from self.front(part["file"])
                 todo = [step for step in todo if step not in known]
                 while known:
