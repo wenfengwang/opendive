@@ -377,9 +377,12 @@ def test_nobody_reads_out_the_unit_behind_a_heading():
 def test_a_unit_without_brackets_is_no_part_of_a_name_either():
     split = lambda name: (functions.UNIT.sub("", name), (m := functions.UNIT.search(name)) and m["unit"])
     assert [split(n) for n in ("称重g", "面积m2", "土壤深度cm", "Rain mm", "干重(g)")] == [("称重", "g"), ("面积", "m2"), ("土壤深度", "cm"), ("Rain", "mm"), ("干重", "g")]
-    assert [split(n) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")] == [(n, None) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")]
+    assert [split(n) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g", "2010 - Farmers")] == [(n, None) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g", "2010 - Farmers")]
+    assert [split(n) for n in ("Coal use - TWh", "Surface area km2")] == [("Coal use", "TWh"), ("Surface area", "km2")]
     file = elsewhere(["样品", "称重g", "滴定ml"], [[f"样品{n}", 5 + n, 100 + n] for n in range(12)])[0]
     known, task = {"lang": "zh", "files": {"a.xlsx": file}}, {"app": "scalc", "goal": {"file": "a.xlsx"}, "start": {}, "changes": [{"function": "formula AVERAGE", "place": {"kind": "beside the table", "says": "cell E2", "at": [{"sheet": "2020", "cells": "E2"}]}}]}
+    energy = {"lang": "en", "files": {"a.xlsx": elsewhere(["Year", "Coal use - TWh"], [[2001 + n, 5 + n] for n in range(12)])[0]}}
+    assert all("“Coal use”" in make.cut_short(task, energy, f"average the coal use {read} column") for read in ("- TWh", "terawatt hours")) and not make.cut_short(task, energy, "what's the average coal use in terawatt hours")
     assert make.SAY["no_units"] in make.made_clear(task, known)
     assert all("“称重”" in make.cut_short(task, known, said) for said in ("称重g那一列取平均", "称重克那一列取平均")) and not make.cut_short(task, known, "称重那一列取平均")
 
@@ -488,6 +491,10 @@ def test_empty_cells_are_filled_and_the_others_stay_as_they_are():
     assert value == {"value": 0, "cells": ["B4", "B7"], "named": "the number 0", "typed": []}
     assert [(x["at"]["cells"], x["args"]["value"]) for x in f.steps(place["at"][0], value)] == [("B4", 0), ("B7", 0)]
     assert make.same_value(f, value, "0") and make.same_value(f, value, "zero") and not make.same_value(f, value, "None")
+    # The reading model may also name each of them.
+    known, task = {"lang": "en", "files": {"a.xlsx": file}}, {"app": "scalc", "functions": [f.id], "goal": {"file": "a.xlsx"}, "changes": [{"function": f.id, "place": place, "value": value}]}
+    heard = lambda *cells, said="0": make.misread(known, task, {"sounds": "clear", "changes": [{"change": make.called("type as it is"), "file": "a.xlsx", "tab": "Orders", "where": cell, "value": said} for cell in cells]}, None)
+    assert not heard("B4", "B7") and not heard("B4, B7") and heard("B4") and heard("B4", "B7", "B9") and heard("B4", "B7", said="None")
 
 
 def test_what_is_wanted_from_a_table_is_not_what_is_looked_for():
@@ -536,8 +543,12 @@ def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_writte
     files = {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Day", "Who", "Boxes"], "rows": [["2026-05-24", "Farm", 3]] * 8}]}}
     english, chinese = (lambda said: make.slip(task("Due Date"), {"lang": "en", "files": files}, said)), (lambda said: make.slip(task("到期日"), {"lang": "zh", "files": files}, said))
     assert not any(english(f"{said} the day a week later in every row") for said in ("add a due date column and put", "in the first empty column write due date at the top, and then", "put a new column with the heading due date there with"))
-    assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
+    assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一列到期日", "加上到期日这一列", "新加一列，标题是到期日"))
+    assert not any(english(f"add a due date column and {said} the day a week later") for said in ("fill it with", "fill the column with", "fill that new column with")) and "every row" in english("add a due date column with the day a week later")
+    assert not chinese("新加一列叫到期日，把这一列填上七天以后的日子") and "every row" in chinese("新加一列叫到期日，写七天以后的日子")
     assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
+    # It is not to sound as if the heading were there already, and where it ends can only be heard if no other word for the column follows.
+    assert all("written above" in chinese(f"{said}，每一行填上七天以后的日子") for said in ("添一个到期日列", "表格右边第一列输入到期日列标题", "右边第一个空列的标题是到期日", "在到期日这个标题下面写公式", "公式写在最后面的到期日这一列", "最右边空的那一列，也就是到期日列，填上Day那一列对应的到期日"))
     assert "to the right of the table" in english("add a due date column right next to the who column with the day a week later in every row") and not english("add a due date column next to the boxes with the day a week later in every row")
     assert "to the right of the table" in chinese("Who那一列右边写上标题到期日，每一行填上七天以后的日子") and not chinese("在Who表最右边的空列写上标题到期日，每一行填上七天以后的日子")
     assert "first empty one" in chinese("第一列标题写到期日，每一行填上七天以后的日子") and "first empty one" in english("call the first column due date and put the day a week later in every row")
@@ -1108,7 +1119,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
-    assert make.slip(text, known, "make it bold, in a casual tone") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
+    assert make.slip(text, known, "make it bold, in a casual tone") and make.slip(text, known, "make it bold, and write numbers as digits, not words") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
     assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗") and "out loud" in make.slip(text, known, "把 YS202704248892 这几个字加粗")
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
@@ -2024,6 +2035,36 @@ def test_nobody_says_the_at_sign_as_it_is_written(written, said):
     assert make.at_said(written) == said
 
 
+@pytest.mark.parametrize(("written", "said"), [
+    ("make this heading 3.", "make this heading three."), ("add 1.15 line spacing on slide 12", "add one point one five line spacing on slide twelve"), ("fill in 10% more", "fill in ten percent more"),
+    ("from 2007 to 2015", "from two thousand seven to twenty fifteen"), ("put 1,200 into B7", "put one thousand two hundred into B7"), ("open the Plan 2027 tab", "open the Plan 2027 tab"), ("write Room 12 there", "write Room 12 there"),
+    ("把这段改成标题 3", "把这段改成标题三"), ("把2个空行删掉，第2行加粗", "把两个空行删掉，第二行加粗"), ("2027年4月14日那行改成30%", "二零二七年四月十四日那行改成百分之三十"), ("填上2.5", "填上二点五"),
+    ("at 10:30", "at 10:30"), ("把第3,4行删掉", "把第3,4行删掉"), ("改成-5", "改成-5"), ("打开1月10日那张表", "打开1月10日那张表"),
+])
+def test_numbers_are_said_as_people_say_them(written, said):
+    assert make.numbers_said("the tab Plan 2027, 1月10日", ["Room 12"], written) == said
+
+
+def test_a_layout_that_comes_out_differently_by_hand_is_not_asked_for():
+    layout = make.FUNCTIONS["simpress", "AssignLayout"]
+    assert {layout.value(random.Random(n), {}, {}, {}) for n in range(60)} == {*functions.LAYOUTS} - {functions.NOT_ALIKE}
+
+
+def test_a_number_in_a_name_may_be_said_in_words():
+    place = {"kind": "table column", "at": [{"table": 0, "cells": "C1"}], "says": "column 3 of the table in the document, “10月”"}
+    task = {"app": "swriter", "functions": ["DeleteColumns"], "goal": {"file": "汇总.docx"}, "changes": [{"function": "DeleteColumns", "place": place, "value": None}], "start": {}}
+    known = {"lang": "zh", "files": {"汇总.docx": {"kind": "docx", "blocks": [{"table": [["项目", "9月", "10月"], ["水费", "31", "28"]]}]}}}
+    assert "which row or column" in make.slip(task, known, "打开汇总，把九月那一列删掉") and not make.slip(task, known, "打开汇总，把十月那一列删掉")
+    assert make.mentions("make the fee for room twelve bold", "Room 12") and not make.mentions("make the fee for room two bold", "Room 12")
+    assert make.mentions("把二零二一年那一行加粗", "2021") and make.mentions("make the row for twenty twenty one bold", "2021") and not make.mentions("把二零二二年那一行加粗", "2021")
+
+
+def test_a_heading_of_the_third_level_is_no_size_of_letters():
+    known = {"lang": "zh", "files": {"a.docx": {"kind": "docx", "blocks": [{"words": "聚餐安排", "style": "Heading 2"}]}}}
+    task = {"app": "swriter", "functions": ["Heading3ParaStyle"], "goal": {"file": "a.docx"}, "changes": [{"function": "Heading3ParaStyle", "value": None, "place": {"kind": "heading", "at": [{"paragraphs": [0, 0]}], "says": "the heading “聚餐安排”"}}]}
+    assert "size" in make.slip(task, known, "把聚餐安排那个标题改成三号标题") and not make.slip(task, known, "把聚餐安排那个标题改成标题三")
+
+
 def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
@@ -2068,8 +2109,10 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert not average(["suburb", "measure", "price"], sold("Sales", "Median")) and not average(["project", "unit", "cost"], sold("EUR bn", "USD bn"))
     assert asked("COUNTIF", ["suburb", "measure", "price"], sold("Sales", "Median"), kind="beside the table", lang="en") == {"measure", "Sales", "Median"}
     assert asked("COUNTA", ["suburb", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en") and not asked("COUNTA", ["Number of schools", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en")
-    # Rounding leaves nothing of small numbers, and a running total and a date some days later need rows that follow each other, or that don't.
+    assert not asked("SUM", ["地区", "年降雨量（mm）"], [r[:2] for r in rows], kind="beside the table")
+    # Rounding leaves nothing of small numbers and of nearly equal ones, and a running total and a date some days later need rows that follow each other, or that don't.
     assert asked("ROUND", ["地区", "玉米产量（吨）"], [[r[0], r[1] / 3] for r in rows]) and not asked("ROUND", ["样品", "称重g"], [[r[0], r[1] / 100] for r in rows])
+    assert not asked("ROUND", ["样品", "称重g"], [[r[0], 33 + n % 2 / 3] for n, r in enumerate(rows)])
     on = lambda labels: [[label, 100.5 + n] for n, label in enumerate(labels)]
     total = lambda labels: asked("running total", ["时间", "玉米产量（吨）"], on(labels))
     assert total(range(2001, 2009)) and total(["1997年", "2000年", "2003年"]) and total(["2024-01-05", "2024-01-09", "2024-02-01"]) and total([f"2014年{n:02d}月" for n in range(1, 9)])
@@ -2111,6 +2154,7 @@ def test_a_formula_is_only_asked_for_where_the_table_has_something_for_it():
     number = lambda name, heading, some: asked(name, ["Thing", heading], [[f"Thing {n}" for n in range(len(some))], some])
     prices, stock = [12.4, 30.75, 8.2, 41.9, 27.35], [120, 75, 48, 210, 33]
     assert number("rounded up", "Price", prices) == {"=ROUNDUP(B2,0)"} and number("rounded down", "Price", prices) == {"=ROUNDDOWN(B2,0)"} and not number("rounded up", "Stock", stock)
+    assert not number("rounded up", "Price", [12.4, 12.6, 12.1, 13.3, 12.9])
     assert number("next multiple", "Stock", stock) == {"=CEILING(B2,10)"} and number("next multiple", "Stock", [n * 10 for n in stock]) == {"=CEILING(B2,100)"}
     assert number("boxes", "Stock", stock) == {f"=ROUNDUP(B2/{n},0)" for n in (6, 8, 10, 12, 20)} and number("left over", "Stock", stock) == {f"=MOD(B2,{n})" for n in (6, 8, 10, 12, 20)} and not number("boxes", "Guests", stock)
     assert number("COUNT", "Price", [12.4, "", 8.2, 41.9, 27.35]) == {"=COUNT(B2:B6)"} and not number("COUNT", "Price", prices) and number("missing", "Price", [12.4, "", 8.2, 41.9, 27.35]) <= {f'=IF(ISBLANK(B2),"{no}","{yes}")' for no, yes in formulas.FILLED_IN["en"]}

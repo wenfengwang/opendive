@@ -50,6 +50,9 @@ def test_a_step_takes_what_the_model_does_only_sometimes_and_first_what_had_the_
     assert {choose(before, [{"tasks": {"a": [True, False]}}], 3, 1, random.Random(seed))[0] for seed in range(20)} == {"c"}
     assert {choose(before, [{"tasks": {"c": [True] * 8}}], 3, 2, random.Random(seed))[0] for seed in range(20)} == {"a"}
     assert len(choose(before, [], 1, 12, random.Random(0))) == 1
+    past = [{"tasks": {"a": [True, False], "b": [True, True]}}]
+    assert {task for seed in range(20) for task in choose(before, past, 3, 0, random.Random(seed))} == {"c", "d", "e"}
+    assert {*choose(before, past, 4, 0, random.Random(0))} > {"c", "d", "e"}
 
 
 def test_a_try_counts_by_how_much_better_it_was_than_the_others_of_its_task():
@@ -177,6 +180,21 @@ def test_every_try_counts_the_same_and_the_service_is_compared_token_by_token(co
     assert everything[0] / everything[1] == pytest.approx(0.03) == points[0] / points[1]
     drawn[0].pop()
     assert learner.differences(parts, drawn)[0, 1] == count[1]
+
+
+def test_a_step_is_compared_with_the_weights_before_it():
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(0)
+    before, now = torch.randn(4, 9), torch.randn(4, 9)
+    weight = torch.nn.Parameter(now.clone())
+    parts = [{"inputs": torch.randn(n, 4), "targets": torch.arange(n) % 9, "weights": torch.tensor([0.5, -1.0, 2.0]).repeat(n)[:n]} for n in (5, 12)]
+    found = learner.moved(SimpleNamespace(weights={"lora": weight}, scores=lambda part: part["inputs"] @ weight), parts, {"lora": before}, 3)
+    assert torch.equal(weight, now)
+    inputs, targets, up = (torch.cat([part[name] for part in parts]) for name in ("inputs", "targets", "weights"))
+    old, new = ((inputs @ weights).log_softmax(-1) for weights in (before, now))
+    grown = (new - old)[torch.arange(17), targets]
+    assert found["KL"] == pytest.approx(torch.nn.functional.kl_div(new, old, reduction="sum", log_target=True).item() / 3, abs=1e-4) and found["KL"] > 0
+    assert found["wanted"] == pytest.approx(grown[up > 0].mean().item(), abs=1e-4) and found["unwanted"] == pytest.approx(grown[up < 0].mean().item(), abs=1e-4)
 
 
 def test_the_lock_is_free_however_the_loop_ends(tmp_path):

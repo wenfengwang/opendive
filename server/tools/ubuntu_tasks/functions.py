@@ -33,6 +33,8 @@ Value = Callable[[random.Random, Row, Row, Place], Any]
 FONTS = {"en": ("Liberation Serif", "Liberation Mono", "DejaVu Sans", "Ubuntu"), "zh": ("Noto Serif CJK SC", "Noto Sans Mono CJK SC")}
 PAGES = {"landscape": {"landscape": True}, "all four margins 1 cm": {"margins": 1000}, "all four margins 3 cm": {"margins": 3000}, "paper size A5": {"width": 14800, "height": 21000}, "paper size A4": {"width": 21000, "height": 29700}}
 LAYOUTS = {"only a title": 19, "one text in the middle of the slide": 32, "a title and two columns": 3, "a title and two boxes, one above the other": 14, "a title and four boxes": 18, "a title and six boxes": 34}
+# Chosen in the window, this one leaves another kind of box in the file than the same command without a window does.
+NOT_ALIKE = "one text in the middle of the slide"
 TABLE_STYLES = ("Box List Green", "Box List Yellow", "Elegant", "Financial", "Simple List Shaded")
 UNITS = {"en": (("inch", "inches"), 2540, (0.3, 0.5, 0.75, 1), (1, 1.5, 2, 3)), "zh": (("cm", "cm"), 1000, (0.8, 1, 1.5, 2), (3, 4, 5, 8))}
 
@@ -386,7 +388,7 @@ IMPRESS = [
     Function("simpress", "HeaderAndFooter footer", ("all slides",), step("slide footer", "words"), "every slide has a footer at the bottom that says: {value}", written("headings"), "the words of the footer", 5, 1.2, typed=True),
     Function("simpress", "InsertTable", ("slide",), lambda at, v: [{"at": at, "name": "table", "args": {"rows": int(v["rows"]), "columns": int(v["columns"])}}], "there is a new empty table with {columns} columns and {rows} rows on it",
              lambda rng, known, file, place: {"columns": rng.randint(2, 6), "rows": rng.randint(2, 6)}, "such as “3 columns, 5 rows”", 5),
-    Function("simpress", "AssignLayout", ("slide",), lambda at, v: [{"at": at, "command": "AssignLayout", "args": {"WhatLayout": LAYOUTS[v]}}], "it has the layout with {value}", among(*LAYOUTS), f"one of {', '.join(LAYOUTS)}", 1),
+    Function("simpress", "AssignLayout", ("slide",), lambda at, v: [{"at": at, "command": "AssignLayout", "args": {"WhatLayout": LAYOUTS[v]}}], "it has the layout with {value}", among(*(x for x in LAYOUTS if x != NOT_ALIKE)), f"one of {', '.join(LAYOUTS)}", 1),
     Function("simpress", "SearchDialog", ("all slides",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere on the slides “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 1.5),
 ]
 
@@ -453,8 +455,8 @@ def sayable(text: Any) -> bool:
     return len(text) < 50 and bool(re.fullmatch(r"(19|20)\d\d|[A-Za-z][A-Za-z'’&-]+( ([A-Za-z'’&-]+|\d{1,2})){0,6}", text)) and not re.search(r"[a-z][A-Z]", text)
 
 
-# What stands in brackets behind the name of a column, such as （元/千克）, or a unit without them, such as the g in 称重g. Nobody reads it out.
-UNIT = re.compile(r"(?:(?P<open>\s*[（(\[【])|(?<=[\u4e00-\u9fff])(?=(?:[mkμ]?g|m[lL]|[ckm]?m[23²³]?|ha)$)|(?<=[a-z])\s(?=(?:[ckm]m|kg|ml)$))(?P<unit>[^（()）\[\]【】]*)(?(open)[)）\]】]\s*)$")
+# What stands in brackets behind the name of a column, such as （元/千克）, or a unit without them, such as the g in 称重g and the TWh in Coal - TWh. Nobody reads it out.
+UNIT = re.compile(r"(?:(?P<open>\s*[（(\[【])|(?<=[\u4e00-\u9fff])(?=(?:[mkμ]?g|m[lL]|[ckm]?m[23²³]?|ha)$)|(?<=[a-z])\s(?:[-–]\s)?(?=(?:[ckm]m|[ckm]?m[23²³]|kg|ml|[kMGT]Wh?)$))(?P<unit>[^（()）\[\]【】]*)(?(open)[)）\]】]\s*)$")
 
 
 # These say that something stands in a column, but not what.

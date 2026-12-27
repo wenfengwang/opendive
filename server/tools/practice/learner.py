@@ -1,6 +1,6 @@
 """The training of a practice. The model stays on the GPUs and learns once in every step, as soon as the loop has written what the tries count.
 
-The new weights go into the folder of the step, for the service, and learned.json beside them is for the log.
+The new weights go into the folder of the step, for the service, and learned.json beside them is for the log. How far the step has moved the model goes into moved.jsonl, while the next tries are already being made.
 """
 
 import argparse
@@ -23,6 +23,7 @@ from sd_server.native.train import ADAPTER, Model, Updates, Views, batches, expo
 from .shared import folder, follow, newest
 
 AT_ONCE, WORKERS = 4, 12
+LOOK_AT = 2
 BETAS, CLIP = (0.9, 0.99), 1.0
 
 Drawn = Sequence[tuple[float, bool]]
@@ -97,6 +98,30 @@ def differences(parts: Sequence[Mapping[str, Any]], drawn: Sequence[Drawn]) -> n
     return sums
 
 
+def moved(model: Model, parts: Sequence[Mapping[str, Any]], before: Mapping[str, Any], units: int) -> dict[str, float]:
+    """What a step has done to the model, in these batches of the tries that it learned from: the KL of a learned unit, from the weights before to those of now, and by how much the logarithm of a token's chance has grown where it should have become more likely, and where less.
+
+    The gradient stays on, though nobody needs it, because without it every layer would be compiled once more.
+    """
+    import torch
+
+    now = {name: weight.detach().clone() for name, weight in model.weights.items()}
+    sums = torch.zeros(2, 3, dtype=torch.double, device=next(iter(now.values())).device)
+
+    def odds(weights: Mapping[str, Any], part: Mapping[str, Any]) -> Any:
+        with torch.no_grad():
+            for name, weight in model.weights.items():
+                weight.copy_(weights[name])
+        return model.scores(part).detach().log_softmax(-1)
+
+    for part in parts:
+        old, new = odds(before, part), odds(now, part)
+        grown = (new - old).gather(1, part["targets"][:, None])[:, 0]
+        sums.index_add_(0, (part["weights"] > 0).long(), torch.stack([torch.ones_like(grown), (old.exp() * (old - new)).sum(-1), grown], 1).double())
+    (less, less_far, fallen), (more, more_far, risen) = over_cards(sums).tolist()
+    return {"KL": round((less_far + more_far) / max(1, units), 5), "wanted": round(risen / max(1, more), 5), "unwanted": round(fallen / max(1, less), 5)}
+
+
 def practice(args: argparse.Namespace) -> None:
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -129,7 +154,7 @@ def practice(args: argparse.Namespace) -> None:
         updates = Updates(alike(sessions, lengths), here, plan, args.positions, model.codec, model.processor, write, card, cards)
         for some, more in zip(plan, batches(updates, 0, WORKERS)):
             parts += [part | {"sessions": some[part["sessions"]].tolist()} for part in more if len(part["targets"])]
-        read = time.monotonic()
+        read, old = time.monotonic(), {name: weight.detach().clone() for name, weight in model.weights.items()}
         counts, (norm,) = learn(model, optimizer, parts, [args.learning_rate], CLIP)
         found = [{"sessions": part["sessions"], **{name: part[name].cpu().numpy() for name in ("rows", "columns", "loss")}} for part in parts]
         counts, ((off, count), (points_off, points)) = table(over_cards(counts)), over_cards(torch.tensor(differences(found, drawn), device="cuda")).tolist()
@@ -144,4 +169,9 @@ def practice(args: argparse.Namespace) -> None:
             torch.save(optimizer.state_dict(), here / "optimizer.pt")
             export(here, model, before)
             print(json.dumps({"step": done + 1, **told}), flush=True)
-        done, before = done + 1, here / "final" / "adapter"
+        done, before, exported = done + 1, here / "final" / "adapter", time.monotonic()
+        units = sum(bool(unit.learn) for some in plan[::LOOK_AT] for number in some for unit in sessions[number].units)
+        far = moved(model, [part for part in parts if part["sessions"][0] // (AT_ONCE * cards) % LOOK_AT == 0], old, units)
+        if card == 0:
+            with open(args.root / "moved.jsonl", "a", encoding="utf-8") as file:
+                print(json.dumps({"step": done, **far, "units": units, "seconds": round(time.monotonic() - exported, 1)}), file=file)
