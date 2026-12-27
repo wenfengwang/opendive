@@ -1,0 +1,8 @@
+# The Ubuntu desktop with VS Code, GIMP, VLC and Thunderbird. tools/desktop_programs records sessions in these four, and here they all say through the accessibility service what they show.
+FROM localhost/opendive-ubuntu:f50ff86d7e41
+USER root
+RUN export DEBIAN_FRONTEND=noninteractive HOME=/root; \
+    apt-get update && apt-get install -y libgail-common \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+USER user
+ENV QT_ACCESSIBILITY=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 GTK_MODULES=gail:atk-bridge

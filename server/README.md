@@ -397,6 +397,8 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
+[`tools/desktop_programs/`](tools/desktop_programs/README.md) records sessions in VS Code, GIMP, VLC, Thunderbird and a hundred other programs.
+
 ### Small applications written by an open model
 
 `tools/made_apps/` makes many different applications to train in, with tasks and sessions. A program draws what each one is for, how it looks, its language, its screen size and what it must have, such as menus, a tree, a list longer than the screen or dragging. An open-weight model writes it as one page. Programs look for what is broken, carry the tasks out in a browser and turn them into [sessions](../docs/design/session-file.md).
@@ -435,6 +437,7 @@ python -m made_apps exam ROOT MORE --icons ICONS --out EXAM --count 150
 - **Some requests can't be met.** `absent` takes the one entry that a task is about out of the application, if it can't be seen at first and nothing else has its name or nearly the same one. It goes to the place where the task has found the entry and looks through the whole list. The session then ends with `impossible` in the unit that shows the last part of the list, and nothing has changed. Its twin is the task as it was done, with the same recording, and both have the same `pair` in `info`. `exam --absent ABSENT` makes an exam of such pairs. A name can still fit something else that is left in the list, so have every request read together with that list first, and pass those that are clear to `--only`.
 - [`icons.py`](tools/made_apps/icons.py) names the versions and licenses of ten open icon sets and brings them under one list of names. The set of an application is in the `sources` of its sessions.
 - `exam` draws tasks with as much of every kind of first step, length and language as there is, and no goal of an application twice. Every request in it should be read before. `--only` takes the names of those that are good, and leaves out the rest.
+
 ### Starting while the user is still talking
 
 `tools/clear_moments/` finds the word from which each step of a spoken request is [clear](../docs/design/clear-moments.md), and moves the actions of a session there. An open-weight model marks the steps, because no training data may come from a closed model.
