@@ -366,7 +366,7 @@ def test_an_exam_can_have_pairs(tmp_path):
     row = {"id": "a0010b-003v2", "page": "a0010b", "request": "Tick off the milk.", "start": {"data": {"notes": [{"id": 1}]}, "ui": {}}, "wanted": {"data": {}, "seen": {}}, "steps": 4, "way": []}
     [there, missing] = pairs([row, row | {"id": "a0010b-004"}], [tmp_path], 30, 1)
     assert there == row | {"pair": "pair-01"}
-    assert missing == there | {"id": "a0010b-003v2x", "absent": ["Milk"], "start": gone["start"], "wanted": gone["wanted"], "steps": 2, "way": [{"HOVER": (5, 5)}, {"SCROLL": {"axis": "y", "delta": -3}}]}
+    assert missing == there | {"id": "a0010b-003v2x", "clip": "a0010b-003v2", "absent": ["Milk"], "start": gone["start"], "wanted": gone["wanted"], "steps": 2, "way": [{"HOVER": (5, 5)}, {"SCROLL": {"axis": "y", "delta": -3}}]}
 
 
 class Fake:
@@ -520,7 +520,7 @@ def test_what_a_task_is_about_is_looked_for_where_it_is_missing(tmp_path):
         [name] = task["absent"]
         assert name in tasks[task["id"]]["asked"][0] and name in json.dumps(tasks[task["id"]]["start"]["data"]) and name not in json.dumps(task["start"])
         assert task["wanted"]["data"] == task["start"]["data"] and "scroll" in {line["kind"] for line in task["log"]}
-        assert len(task["shots"]) == len(task["log"]) + 1 and task["looked_at"] == "9 of 9"
+        assert len(task["shots"]) == len(task["log"]) + 1 and task["others"] == 9
 
 
 LETTERS = [

@@ -36,6 +36,9 @@ TOUCHED = """(start, wanted) => {
 # Which of these steps are on the page now, and which of them can be seen.
 PLACES = """steps => steps.map(step => { const c = Probe.controls(RT.root).find(c => c.op === step.op && c.call === step.call); return [!!c, !!c && Hand.visible(step)]; })"""
 
+# Whether the screen offers other pages of a list, even if they don't exist. Somebody would look there first.
+PAGES = """() => [...RT.root.querySelectorAll('*')].some(e => /pagina|pager/i.test(e.getAttribute('class') ?? '') || !e.children.length && /^[<>‹›«»←→\\s]*(next|prev|previous|next page|previous page|下一页|上一页)[<>‹›«»←→\\s]*$/i.test(e.textContent))"""
+
 # Whether these steps only lead somewhere else.
 LEADS = """(state, steps) => { let now = state; for (const step of steps) { now = Plan.take(app, now, step); if (JSON.stringify(now.data) !== JSON.stringify(state.data)) return false; } return true; }"""
 
@@ -112,6 +115,8 @@ class Seeker(Player):
             if not what or what["kind"] != "scroll" or len(self.log) >= MOST_INPUTS:
                 return {"problem": "the list does not come to an end"}
             self.move(what)
+        if len(seen) < len(others) or self.call(PAGES):
+            return {"problem": "there may be more on another page"}
         final = self.js("RT.get()")
         if not self.log or final["data"] != data or self.js("RT.errors.length"):
             return {"problem": "it is clear at once" if not self.log else "something has changed"}
@@ -119,7 +124,7 @@ class Seeker(Player):
         kept = {key: task[key] for key in ("id", "goals", "asked", "look", "first", "version") if key in task}
         return kept | {
             "absent": called, "before": [], "after": after[1:], "start": {"data": data, "ui": task["start"]["ui"]}, "wanted": {"data": data, "seen": {}}, "end": final["ui"],
-            "inputs": len(self.log), "log": self.log, "shots": self.shots, "looked_at": f"{len(seen)} of {len(others)}",
+            "inputs": len(self.log), "log": self.log, "shots": self.shots, "others": len(others),
         }
 
     def move(self, what: dict) -> bool:

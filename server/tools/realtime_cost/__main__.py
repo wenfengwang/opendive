@@ -232,7 +232,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {task.utterance: name} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
                 clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})

@@ -68,13 +68,13 @@ def draw(rows: list[Row], count: int, seed: int) -> list[Row]:
 
 
 def pairs(rows: list[Row], absent: list[Path], count: int, seed: int) -> list[Row]:
-    """Tasks that can be done, each followed by the same request where the thing that it is about is missing (absent.py)."""
+    """Tasks that can be done, each followed by the same request, in the same recording, where the thing that it is about is missing (absent.py)."""
     known = {(row["page"], row["id"]): row for row in rows}
     found = [(known[key], gone) for root in absent for path in sorted(root.glob("*/play/absent.jsonl")) for gone in listed(path) if (key := (path.parts[-3], named(gone))) in known]
     chosen = []
     for number, (row, gone) in enumerate(sorted(random.Random(seed).sample(found, min(count, len(found))), key=lambda each: each[0]["id"]), 1):
         pair = {"pair": f"pair-{number:02d}"}
-        missing = {"id": f"{row['id']}x", "absent": gone["absent"], "start": gone["start"], "wanted": gone["wanted"], "steps": gone["inputs"], "way": way(gone)}
+        missing = {"id": f"{row['id']}x", "clip": row["id"], "absent": gone["absent"], "start": gone["start"], "wanted": gone["wanted"], "steps": gone["inputs"], "way": way(gone)}
         chosen += [row | pair, row | pair | missing]
     return chosen
 
@@ -88,7 +88,7 @@ def write(roots: list[Path], icons: Path, out: Path, count: int, seed: int, only
         row = last(next(root / name for root in roots if (root / name).exists()))
         known = json.loads((icons / f"{row['design']['icons']}.json").read_text(encoding="utf-8"))["icons"]
         (out / "pages" / f"{name}.html").write_text(page(row["css"], row["js"], row["design"], known).replace("</body>", REPORT), encoding="utf-8")
-    lines = [{"id": task["id"], "lang": task["lang"], "split": "test", "seed": random.Random(f"{seed}/{task['id']}").randrange(2**31), "text": task["request"]} for task in chosen]
+    lines = [{"id": task["id"], "lang": task["lang"], "split": "test", "seed": random.Random(f"{seed}/{task['id']}").randrange(2**31), "text": task["request"]} for task in chosen if "clip" not in task]
     for name, rows in (("exam", chosen), ("speech", lines)):
         (out / f"{name}.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     return Counter(f"{name}: {task[name]}" for task in chosen for name in SHARES) + Counter({"applications": len({task["app"] for task in chosen})})
