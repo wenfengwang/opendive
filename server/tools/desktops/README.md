@@ -117,7 +117,7 @@ Coordinates are pixels.
 | Command | What happens |
 | --- | --- |
 | `{"type": "computer.click", "at": [x, y], "button": "left", "count": 2}` | `button` is `left`, `right` or `middle`. `count` can be left out. |
-| `{"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}` | Moves the pointer. |
+| `{"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}` | Moves the pointer. It arrives in two inputs: 2 pixels beside the place, and 20 ms later on it. When the pointer goes from one thing with a label to the next, GTK shows the new label only after a second input. |
 | `{"type": "computer.drag", "button": "left", "x": {"absolute": x}, "y": {"absolute": y}}` | Presses the button there and holds it. |
 | `{"type": "computer.release"}` | Lets go. |
 | `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
