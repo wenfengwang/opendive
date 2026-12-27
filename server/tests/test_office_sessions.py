@@ -370,7 +370,57 @@ def test_a_cell_is_clicked_on_if_the_one_beside_it_is_to_be_taken_first():
     for seed in range(10):
         office = SmallOffice()
         moves = [move for move, _ in work(office, task(typed("value", 42, "E6"), request="Put 42 into E6"), seed, planned=["beside"])]
-        assert [(move.what, move.slip) for move in moves[:2]] == [("click on the cell", "beside"), ("click on the cell", "")] and office.words["One", 4, 5] == "42"
+        assert [(move.what, move.slip) for move in moves[:2]] in ([("click on the cell", "beside"), (f"go one row {key}", "")] for key in ("up", "down")) and office.words["One", 4, 5] == "42"
+
+
+def keys(moves):
+    return [move.action.keys for move in moves if isinstance(move.action, Press)]
+
+
+@pytest.mark.parametrize("at, pressed", [({"cells": "C3:C6"}, ["shift+down"] * 3), ({"rows": [3, 6]}, ["shift+down"] * 3 + ["shift+space"]), ({"cells": "C3:C12"}, ["f8", "f8"]), ({"rows": [3, 12]}, ["f8", "f8", "shift+space"])])
+def test_cells_of_one_column_and_rows_are_selected_with_keys_from_the_first_one_down(at, pressed):
+    clicks = set()
+    for seed in range(12):
+        office = SmallOffice(used=(3, 30))
+        moves = [move for move, right in work(office, task(step("Italic", at)), seed) if right]
+        some = [n for n, move in enumerate(moves) if move.what in ("click on the first cell", "click on the last cell")]
+        first, last = 3, int(str(at).rpartition("6")[1] and 6 or 12)
+        assert len(some) == 1 + ("f8" in pressed) and keys(moves[some[0] :])[: len(pressed)] == pressed and not any(isinstance(move.action, Drag) for move in moves)
+        assert marked(office, "Italic") == {f"{letter(c)}{r}" for c in (range(21) if "rows" in at else [2]) for r in range(first, last + 1)}
+        clicks.add(moves[some[0]].action.point)
+    assert len(clicks) > 6
+
+
+@pytest.mark.parametrize("at", [{"cells": "C3:C6"}, {"rows": [3, 6]}, {"cells": "C3:C12"}, {"rows": [3, 12]}])
+def test_one_row_too_many_or_too_few_is_seen_and_put_right_with_a_key(at):
+    wrong, right = set(), set()
+    for seed in range(30):
+        office = SmallOffice(used=(3, 30))
+        moves = [move for move, _ in work(office, task(step("Italic", at)), seed, planned=["beside"])]
+        slips = [n for n, move in enumerate(moves) if move.slip]
+        assert len(slips) == 1 and len(office.undo) == 1 and {r for r in range(1, 31) if f"C{r}" in marked(office, "Italic")} == {*range(3, 7 if "6" in str(at) else 13)}
+        n = slips[0] + (moves[slips[0] + 1].what == "end the selection")
+        wrong.add(moves[slips[0]].what)
+        right.add(moves[n + 1].what)
+    assert wrong == {"click on the cell above or below", "take one row too many" if "6" in str(at) else "click on the cell above or below the last one"} and right >= {"go one row up", "go one row down", "leave out the last row"}
+
+
+def test_the_menu_of_the_right_button_opens_on_the_right_cell_after_a_correction():
+    for seed in range(20):
+        office, moves = SmallOffice(), []
+        person = Person(office, KNOWN, random.Random(seed), ways=dict.fromkeys(("menu", "tool", "side", "keys"), 1e-9) | {"popup": 1.0})
+        person.habit, person.planned = 0, ["beside"]
+        hurry(office, person, person.task(task(step("Bold", {"cells": "C7"}))), seen=lambda move, look, right: moves.append(move))
+        assert moves[1].what in ("go one row up", "go one row down") and moves[2].action.button == "right" and marked(office, "Bold") == {"C7"}
+
+
+def test_after_a_search_keys_go_along_the_row_to_the_right_cell():
+    for seed in range(12):
+        office = SmallOffice(used=(3, 400))
+        office.words["One", 0, 299] = "maple"
+        moves = [move for move, right in work(office, task(step("Italic", {"cells": "D300"}), request="Put the price of the maple in italics") | {"changes": [{"function": "Italic", "place": {"at": [{"sheet": "One", "cells": "D300"}], "says": "the column “price” of the row “maple”"}}]}, seed) if right]
+        after = moves[next(n for n, move in enumerate(moves) if move.what == "close the search") + 1 :]
+        assert keys(after)[:3] == ["right"] * 3 and marked(office, "Italic") == {"D300"} and not any(move.what == "click on the cell" for move in moves)
 
 
 def test_a_row_is_selected_at_its_head_to_freeze_those_above_it():
@@ -515,15 +565,15 @@ def test_a_single_word_is_clicked_on_twice_about_half_of_the_time():
     assert not any(isinstance(move.action, Scroll | Click) for seed in range(12) for move, _ in in_writer({"paragraphs": [42, 42], "words": "gloves"}, request="make gloves bold", seed=seed, text=far)[1][:4])
 
 
-@pytest.mark.parametrize("at, keys", [([3, 3], ["home", "shift+end"]), ([2, 2], ["home", "ctrl+shift+down"]), ([1, 3], ["home"] + ["ctrl+shift+down"] * 3)])
-def test_whole_paragraphs_are_selected_with_keys_after_a_click_anywhere_in_the_first_line(at, keys):
+@pytest.mark.parametrize("at, keys, high", [([3, 3], ["home", "shift+end"], 8), ([2, 2], ["ctrl+up", "ctrl+shift+down"], 60), ([1, 3], ["ctrl+up"] + ["ctrl+shift+down"] * 3, 14)])
+def test_whole_paragraphs_are_selected_with_keys_after_a_click_anywhere_into_them(at, keys, high):
     clicks = set()
     for seed in range(12):
         writer, moves = in_writer({"paragraphs": at}, seed=seed)
         assert isinstance(moves[0][0].action, Click) and [move.action.keys for move, _ in moves[1 : len(keys) + 1]] == keys and all(right for _, right in moves)
         assert writer.bold() == {n: TEXT[n] for n in range(at[0], at[1] + 1)}
         clicks.add(moves[0][0].action.point)
-    assert len(clicks) > 8 and max(y for _, y in clicks) - min(y for _, y in clicks) < 8
+    assert len(clicks) > 8 and high / 3 < max(y for _, y in clicks) - min(y for _, y in clicks) < high
 
 
 NARROW = [300, 200, 720, 920]
@@ -536,11 +586,11 @@ def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, requ
         assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
 
 
-@pytest.mark.parametrize("reach", ["reach_first_line", "reach_last_line"])
-def test_if_no_letter_of_a_line_can_be_seen_it_says_so(monkeypatch, reach):
+@pytest.mark.parametrize("reach", ["reach_first_line", "reach_beginning"])
+def test_if_no_letter_can_be_seen_it_says_so(monkeypatch, reach):
     monkeypatch.setattr(person_module, "visible", lambda box, page: False)
     person = Person(office := SmallWriter(*TEXT), KNOWN, random.Random(1))
-    with pytest.raises(Stuck, match="no letter of the line can be seen"):
+    with pytest.raises(Stuck, match="no letter of the (line|paragraph) can be seen"):
         hurry(office, person, getattr(person, reach)(2))
 
 
@@ -568,17 +618,24 @@ def test_the_text_is_above_a_note_below_which_nothing_can_be_seen():
     assert min(ticks) > 0 and person.in_view({"paragraphs": [3, 3]})
 
 
-def test_what_is_done_to_paragraphs_does_not_need_every_letter_of_them():
-    starts, targets = set(), []
+def test_the_cursor_only_stands_in_a_paragraph_whose_lines_are_aligned_but_several_are_selected():
     for seed in range(12):
         writer = SmallWriter(*TEXT)
         person = Person(writer, KNOWN, random.Random(seed))
+        hurry(writer, person, person.reach({"paragraphs": [2, 2]}, "CommonAlignRight"))
+        assert writer.ends[0] == writer.ends[1] and writer.ends[0][0] == 2
         hurry(writer, person, person.reach({"paragraphs": [1, 4]}, "CommonAlignRight"))
-        begin, end = writer.ends
-        assert [begin[0], end[0]] == [1, 4]
-        starts.add(begin[1])
-        targets.append(begin[1] <= writer.nearest((person.target[0] + person.target[2]) // 2, person.target[1] + 9)[1])
-    assert len(starts) > 5 and max(starts) < 20 and all(targets)
+        assert writer.ends == [[1, 0], [4, len(TEXT[4])]]
+
+
+def test_a_click_into_a_paragraph_stays_away_from_its_beginning():
+    writer = SmallWriter(*TEXT)
+    writer.click({"at": [writer.box(2, 0)[0], writer.box(2, 0)[1] + 5], "button": "left"})
+    writer.press("ctrl+up")
+    assert writer.ends == [[1, 0], [1, 0]]
+    for seed in range(40):
+        writer, moves = in_writer({"paragraphs": [2, 3]}, seed=seed)
+        assert all(right for _, right in moves) and writer.bold() == {2: LONG, 3: TEXT[3]}
 
 
 def test_the_cursor_gets_in_front_of_a_paragraph_by_a_key():
@@ -587,8 +644,20 @@ def test_the_cursor_gets_in_front_of_a_paragraph_by_a_key():
         person = Person(writer, KNOWN, random.Random(seed))
         hurry(writer, person, person.reach({"paragraphs": [3, 3], "cursor": "start"}, "InsertPagebreak"))
         assert writer.ends == [[3, 0], [3, 0]] and isinstance(person.last, Press)
-        hurry(writer, person, person.reach({"paragraphs": [2, 2], "cursor": "end"}, "InsertPagebreak"))
-        assert writer.ends[0] == writer.ends[1] == [2, len(LONG)]
+
+
+@pytest.mark.parametrize("n, keys", [(1, [["home", "shift+end", "end"]]), (2, [["ctrl+up", "ctrl+shift+down", "end"]]), (len(TEXT) - 1, [["ctrl+end"], ["home", "shift+end", "end"]])])
+@pytest.mark.parametrize("planned", [[], ["beside"]])
+def test_a_paragraph_is_selected_before_the_cursor_goes_to_its_end(n, keys, planned):
+    lines = set()
+    for seed in range(20):
+        writer = SmallWriter(*TEXT)
+        person, moves = Person(writer, KNOWN, random.Random(seed)), []
+        person.planned = [*planned]
+        hurry(writer, person, person.reach({"paragraphs": [n, n], "cursor": "end"}, "InsertPagebreak"), seen=lambda move, look, right: moves.append(move))
+        assert writer.ends == [[n, len(TEXT[n])]] * 2 and (planned or [m.action.keys for m in moves if isinstance(m.action, Press)] in keys)
+        lines |= {m.action.point[1] for m in moves if isinstance(m.action, Click)}
+    assert len(lines) > 2 or n != 2
 
 
 @pytest.mark.parametrize("n, words, slips", [
@@ -607,10 +676,26 @@ def test_a_wrong_selection_is_seen_and_made_again_before_the_command(n, words, s
     assert seen == slips
 
 
-def test_the_wrong_paragraph_is_selected_as_a_whole_before_the_right_one():
+@pytest.mark.parametrize("at, ways", [([3, 3], {("go one paragraph down",), ("go to the beginning of the paragraph", "go one paragraph up")}), ([1, 2], {("go one paragraph down",), ("go to the beginning of the paragraph", "go one paragraph up"), ("go back over the last paragraph", "leave out the last paragraph")})])
+def test_a_wrong_paragraph_is_seen_and_put_right_with_keys(at, ways):
+    seen = set()
+    for seed in range(30):
+        writer, moves = in_writer({"paragraphs": at}, seed=seed, planned=["beside"])
+        after = what(moves)[max(k for k, (move, _) in enumerate(moves) if move.slip) + 1 :]
+        assert writer.bold() == {n: TEXT[n] for n in range(at[0], at[1] + 1)} and writer.given == ["Bold"] and all(right for move, right in moves)
+        seen.add(tuple(after[: next((k for k, name in enumerate(after) if name.startswith("select down")), 2)]))
+    assert seen == ways
+
+
+def test_a_paragraph_that_goes_on_on_the_next_page_is_clicked_on_within_one_of_its_parts(monkeypatch):
+    here, there = [[100, 700 + 18 * k, 110, 716 + 18 * k] for k in range(2)], [[100, 960 + 18 * k, 110, 976 + 18 * k] for k in range(3)]
     for seed in range(12):
-        writer, moves = in_writer({"paragraphs": [3, 3]}, seed=seed, planned=["beside"])
-        assert [move.slip for move, _ in moves][:3] == ["beside"] * 3 and not any(move.slip for move, _ in moves[4:]) and writer.bold() == {3: TEXT[3]} and writer.given == ["Bold"]
+        writer = SmallWriter(*TEXT)
+        person = Person(writer, KNOWN, random.Random(seed))
+        monkeypatch.setattr(person, "some_letters", lambda *_: dict(enumerate([*here, *there], 5)))
+        move = next(person.reach_beginning(2))
+        x, y = move.action.point
+        assert 100 <= x * 1.92 <= 111 and 960 <= y * 1.08 <= 1012
 
 
 def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
@@ -880,6 +965,29 @@ def test_in_an_empty_line_it_goes_on_when_the_cursor_can_be_seen_and_nobody_lear
     wrote, hand = perform(Writing(), codec, write, 9)
     first, second = [n for n, action in enumerate(wrote) if action][:2]
     assert second == first + 4 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(first + 1, second)) and not hand.missed
+
+
+class Thin(SmallWriter):
+    """All that can be seen of the text is its cursor, a thin line."""
+
+    def screen(self):
+        pixels = np.full((1080, 1920, 3), 255, np.uint8)
+        left, top, _, bottom = self.box(*self.ends[1])
+        pixels[top:bottom, left] = 0
+        return SimpleNamespace(pixels=pixels)
+
+
+def test_when_only_the_cursor_has_moved_it_goes_on_at_once(codec, monkeypatch):
+    monkeypatch.setattr(pace, "WAITS", {3: 1})
+    monkeypatch.setattr(pace, "LATE_LATER", 0)
+
+    def down(person):
+        for n in (1, 2, 3):
+            yield from person.press("ctrl+down", "go to the next paragraph", lambda s, n=n: s["chosen"]["from"] == [n, 0])
+
+    wrote, _ = perform(Thin(*TEXT), codec, down, 9)
+    first, second, third = [n for n, action in enumerate(wrote) if isinstance(action, Press)]
+    assert (second, third) == (first + 1, first + 2)
 
 
 def test_a_name_is_read_when_a_black_label_with_white_letters_has_come_up_below_the_pointer():

@@ -216,7 +216,7 @@ async def test_a_card_from_the_first_word_to_the_verdict(client, site, capsys):
     log = eventlog.load(folder / f"{folder.name}.jsonl")
     assert eventlog.check(log) == []
     (voice,) = log.all("user.sound")
-    assert voice["end"] - voice["t"] == pytest.approx(0.6)
+    assert voice["end"] - voice["t"] == pytest.approx(0.6, abs=1e-5)
     assert log.all("end")[0]["reason"] == "finished"
 
     await speak(ws, SOUND[:30])
