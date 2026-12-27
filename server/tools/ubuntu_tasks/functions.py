@@ -186,11 +186,11 @@ def a_code(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
     return code | {"kept": KEPT[code["kind"]], "said": spoken.signs(code["value"], known["lang"])}
 
 
-# The results are what a formula that was asked for just before gives. They are not there at the start.
 # The names of what is counted in money.
 MONEY = re.compile(r"price|cost|fee|amount|budget|total|salar|wage|rent|revenue|sales|spen[dt]|expense|paid|payment|balance|income|profit|usd|dollar|euro|[$€¥]|价|费|金额|额|成本|预算|工资|薪|租金|收入|支出|营收|利润|元|钱|款", re.IGNORECASE)
 # What is counted or compared, although its name speaks of money as well, such as the number of sales.
 NO_MONEY = re.compile(r"\b(number|count|units?|qty|quantity|ratio|percent\w*|rate|discount|margin)\b|%|率|折扣|占比|比例|数量|人数|次数|个数|起订", re.IGNORECASE)
+# The results are what a formula that was asked for just before gives. They are not there at the start.
 CELLS = ("header", "row", "column", "cell", "some rows", "rest of a column", "some columns", "block", "results")
 NUMBERS = ("numbers", "rest of the numbers", "some columns with numbers", "block of numbers", "results that are numbers")
 # From how many rows on a table is long, and how many of them may be without a value for the column still to be one with numbers.

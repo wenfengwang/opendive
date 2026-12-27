@@ -125,9 +125,9 @@ ALIKE_WORDS = 0.5
 SPREAD = ((1, 1), (2, 1), (1, 2), (2, 2))
 # In tasks about ranges, formulas and two files, no file comes up more often.
 EACH_FILE = 5
-# What somebody could take for a place of which a file may have only one.
 # LibreOffice changes these only for the kind of page that the cursor is on.
 PAGED = {"InsertPageHeader", "InsertPageFooter", "InsertPageNumberField", "FormatColumns", "PageDialog"}
+# What somebody could take for a place of which a file may have only one.
 ALIKE = {"numbers": "column", "large numbers": "column", "fractions": "column", "headings and above": "cell", "results": "column", "results that are numbers": "column", "results that are shares": "column", "rest of a column": "column", "rest of the numbers": "column"}
 RESULTS = ("results", "results that are numbers", "results that are shares")
 # The formulas for a column that give something to add up, and those that give a part of one.
