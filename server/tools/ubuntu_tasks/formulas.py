@@ -6,6 +6,9 @@ somebody has to say. A new column also has a "heading".
 
 import random
 import re
+from datetime import date
+from itertools import pairwise
+from statistics import median
 from typing import Any
 
 from .functions import NO_MONEY, ONLY_NAMES, UNIT, Function, Place, Row, chinese, counts, heard, in_time, letter, numeric, sayable, typed_formula
@@ -31,7 +34,7 @@ SHARES = re.compile(r"%|率|比|系数|指数|标准差|ph值|\b(rate|ratio|shar
 AT_ONE_TIME = re.compile(r"\b(prices?|tariff|population)\b|单价|均价|价格|人口|存栏", re.IGNORECASE)
 MEASURES = re.compile(
     r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil)\b"
-    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|盖度|病级|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
+    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|盖度|病级|粒重|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
     re.IGNORECASE,
 )
 WHOLE = re.compile(r"\b(total|overall|all|world|average|mean|min|max|minimum|maximum)\b|全国|合计|平均|总|最[高低大小]|极[大小]", re.IGNORECASE)
@@ -325,9 +328,29 @@ def with_percent(name: str) -> Any:
     return value
 
 
+def date_columns(t: Row) -> list[int]:
+    return [c for c in t.get("heard", range(len(t["headings"]))) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]
+
+
+def steps(t: Row, c: int) -> list[int]:
+    """How many days there are from each date to the next one."""
+    return [(b - a).days for a, b in pairwise(date.fromisoformat(row[c]) for row in t["rows"])]
+
+
+def goes_on(t: Row) -> bool:
+    """Whether every row is about a later time than the one before it. Otherwise it says nothing how much there is down to a row."""
+    def later(c: int) -> bool:
+        labels = [str(row[c]).strip() for row in t["rows"]]
+        years = [int(m[1]) if (m := re.fullmatch(r"((?:19|20)\d\d)年?", x)) else 0 for x in labels]
+        return in_time(labels) or all(years) and all(a < b for a, b in pairwise(years))
+
+    return any(map(later, range(len(t["headings"])))) or any(min(steps(t, c), default=0) > 0 for c in date_columns(t))
+
+
 def days_later(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     t = sheet_of(file, place)
-    some = [c for c in range(len(t["headings"])) if c in t.get("heard", range(len(t["headings"]))) and all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]
+    # The days of a table with one row for each of them are no days on which something is to be done.
+    some = [c for c in date_columns(t) if "heard" not in t or len({*steps(t, c)}) > 1]
     if not some:
         return None
     c, n = rng.choice(some), rng.choice((7, 10, 14, 30, 60, 90))
@@ -361,7 +384,7 @@ def of_one(name: str) -> Any:
         first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) and re.search(r"[^\W\d_]", re.sub(r"(?i)\b[ap]m\b", "", row[0])) for row in t["rows"]) else []
         spelled = "heard" not in t or not ONLY_NAMES.search(str(t["headings"][0])) and all(re.match(r"[^\W\d_]{3}|[\u4e00-\u9fff]{2}", str(row[0])) for row in t["rows"])
         some = {
-            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2], "LEFT": first if spelled else [], "join": first and word_columns(t),
+            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and ("heard" not in t or median(abs(row[c]) for row in t["rows"]) >= 10)], "LEFT": first if spelled else [], "join": first and word_columns(t),
             "MONTH": (dates := [c for c in columns(t) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
         }[name]
         if not some:
@@ -434,7 +457,7 @@ def growth(rng: random.Random, known: Row, file: Row, place: Place) -> Row | Non
 
 def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     t = sheet_of(file, place)
-    if not (some := adds_up(t, number_columns(t, gaps=False))):
+    if not (some := adds_up(t, number_columns(t, gaps=False))) or "heard" in t and not goes_on(t):
         return None
     c, first = rng.choice(some), t["top"] + 1
     return headed(rng, known, t, "running total", f"=SUM({letter(c)}${first}:{letter(c)}{first})", f"the sum of “{t['headings'][c]}” from the first row of the table down to this row")

@@ -1635,6 +1635,14 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert not average(["suburb", "measure", "price"], sold("Sales", "Median")) and not average(["project", "unit", "cost"], sold("EUR bn", "USD bn"))
     assert asked("COUNTIF", ["suburb", "measure", "price"], sold("Sales", "Median"), kind="beside the table", lang="en") == {"measure", "Sales", "Median"}
     assert asked("COUNTA", ["suburb", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en") and not asked("COUNTA", ["Number of schools", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en")
+    # Rounding leaves nothing of small numbers, and a running total and a date some days later need rows that follow each other, or that don't.
+    assert asked("ROUND", ["地区", "玉米产量（吨）"], [[r[0], r[1] / 3] for r in rows]) and not asked("ROUND", ["样品", "称重g"], [[r[0], r[1] / 100] for r in rows])
+    on = lambda labels: [[label, 100.5 + n] for n, label in enumerate(labels)]
+    total = lambda labels: asked("running total", ["时间", "玉米产量（吨）"], on(labels))
+    assert total(range(2001, 2009)) and total(["1997年", "2000年", "2003年"]) and total(["2024-01-05", "2024-01-09", "2024-02-01"]) and total([f"2014年{n:02d}月" for n in range(1, 9)])
+    assert not total(["东县", "西县", "南县"]) and not total([2001, 2001, 2002, 2002]) and not total(["2024-01-05", "2024-01-05", "2024-02-01"])
+    later = lambda labels: asked("days later", ["测定日期", "产量（吨）"], on(labels))
+    assert later(["2024-01-05", "2024-01-09", "2024-02-01"]) and not later(["2024-01-05", "2024-01-06", "2024-01-07"])
 
 
 def test_something_grows_only_from_one_month_to_the_next():
