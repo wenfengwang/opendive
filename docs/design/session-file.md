@@ -175,6 +175,7 @@ This prints the same tables for both lists, with the numbers next to each other:
 - what the first step of a request needs, and how many wrong places the model goes to first
 - what the model does in the second in which the first step is clear
 - how often it acts or waits after the user has been quiet for some time
+- how many steps come before the model says that it's done or that it can't be done, and how often a list has that without teaching it
 - how long the user has been quiet before a step that can't be taken back
 
 It needs the extra fields `requests`, `kind`, `app`, `first`, `wrong_places`, `target` and `mark`.
