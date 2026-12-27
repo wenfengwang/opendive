@@ -146,9 +146,9 @@ def test_the_word_that_ends_a_try_is_one_decision_however_long_the_try_is(codec)
     # One of three is right in the first task, none in the second and all in the third, and of the five that said that they were finished, two were.
     assert last == pytest.approx([2 / 3 + 0.6, -1 / 3 - 0.4, -0.4, -0.4, 0.6])
     assert sum(last) == pytest.approx(2 / 3 - 1 / 3)
-    others = [sum(abs(unit.learn) * sum(learner.decided(codec, codec.encode_reply(unit.reply), 2)) for unit in session.units) for session in (found[0], found[2])]
     first, _, stuck, *always = found
-    assert others[1] == pytest.approx(sum(lengths) / 6 / 3) and first.units[1].learn / stuck.units[1].learn == pytest.approx(-2 * lengths[2] / lengths[0])
+    size = sum(abs(unit.learn) * sum(learner.decided(codec, codec.encode_reply(unit.reply), 2)) for unit in stuck.units)
+    assert size == pytest.approx(sum(lengths) / 6 / 3) and first.units[1].learn / stuck.units[1].learn == pytest.approx(-2 * lengths[2] / lengths[0])
     assert all(weight == 0 for session in always for weight in weights(session)[:-1])
 
 
