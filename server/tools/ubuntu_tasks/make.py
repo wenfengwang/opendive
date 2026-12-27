@@ -1753,9 +1753,9 @@ def on_the_screen(contents: str, said: str, m: re.Match[str]) -> bool:
     return any(len(near) >= len(m[0]) + more and near in here for near in (said[max(0, m.start() - more) : m.end()], said[m.start() : m.end() + more]))
 
 
-def numbers_said(contents: str, typed: list[str], request: str) -> str:
+def numbers_said(contents: str, typed: list[str], request: str, zh: bool | None = None) -> str:
     """A request with all numbers as people say them, except in the names on the screen and in what is to be typed."""
-    zh = chinese(request)
+    zh = chinese(request) if zh is None else zh
 
     def words(m: re.Match[str]) -> str:
         there = on_the_screen(contents, m.string, m) or any(x.start() <= m.start() < x.end() for w in typed for x in re.finditer(re.escape(w), m.string))
@@ -1768,7 +1768,7 @@ def numbers_said(contents: str, typed: list[str], request: str) -> str:
 
 def mentions(said: str, name: str) -> bool:
     """Whether a name on the screen is in a request, as it stands there or with its numbers as people say them."""
-    return any(norm(x) in norm(said) for x in (name, numbers_said("", [], name)))
+    return any(norm(x) in norm(said) for x in (name, numbers_said("", [], name, chinese(said))))
 
 
 def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:

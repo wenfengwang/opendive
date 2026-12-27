@@ -91,7 +91,7 @@ def aloud(digits: str, before: str, after: str, lang: str) -> str:
         return digits
     n, is_year = int(whole), not part and len(digits) == 4 and 1900 <= int(whole) < 2100
     if lang == "zh":
-        if is_year and re.match(r"\s*年", after):
+        if is_year and re.match(r"\s*(年|$)", after):
             return "".join(DIGITS[int(c)] for c in whole)
         two = n == 2 and not part and not re.search(r"[第题片页表]\s*$", before) and re.match(r"\s*[个张行列段条页处格份项种次倍天周年位块本组点厘毫公英万千亿]", after)
         return ("两" if two else number(n, lang)) + (f"点{''.join(DIGITS[int(c)] for c in part)}" if part else "")

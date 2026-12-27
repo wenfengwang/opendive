@@ -2051,6 +2051,7 @@ def test_a_number_in_a_name_may_be_said_in_words():
     known = {"lang": "zh", "files": {"汇总.docx": {"kind": "docx", "blocks": [{"table": [["项目", "9月", "10月"], ["水费", "31", "28"]]}]}}}
     assert "which row or column" in make.slip(task, known, "打开汇总，把九月那一列删掉") and not make.slip(task, known, "打开汇总，把十月那一列删掉")
     assert make.mentions("make the fee for room twelve bold", "Room 12") and not make.mentions("make the fee for room two bold", "Room 12")
+    assert make.mentions("把二零二一年那一行加粗", "2021") and make.mentions("make the row for twenty twenty one bold", "2021") and not make.mentions("把二零二二年那一行加粗", "2021")
 
 
 def test_a_heading_of_the_third_level_is_no_size_of_letters():
