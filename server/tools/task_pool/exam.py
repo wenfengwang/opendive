@@ -1,0 +1,214 @@
+"""Our own practice and test requests as an exam for a model that works in real time: the task, when the user goes on, and the verdict.
+
+requests.jsonl has one task per line, and docs/design/task-pool.md explains its fields. The user may break off, add something, change
+their mind or talk to somebody else while the model is at work. A closed model wrote all of it, so none of it is used for training.
+"""
+
+import json
+import math
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import cache
+from typing import Any
+from urllib.parse import parse_qsl, urlencode
+
+from closed_loop.apps import WebApp
+from closed_loop.tasks import WORLD, Action, Obs, Task, norm
+from closed_loop.tasks_world.core import APPS, PAGE, mentions
+from sd_server.eventlog import Episode
+from task_maker.exam import page
+from task_maker.tasks import carried_on, missing, surplus, unasked
+
+from .check import Goal, begun
+from .facts import GROWING, Facts, facts, undoable
+from .pool import CHECKED, HERE, families, goals, group, resolve, spec, split
+
+# The references that do only the second of two things. All others do both.
+SECOND_ONLY = ("mail_star.flight", "mail_delete.bank")
+TYPED = ("text", "body", "title", "name", "subject", "place")
+
+Row = dict[str, Any]
+Step = Callable[[Obs], list[Action]]
+
+
+@dataclass(frozen=True)
+class Script(Task):
+    """`more` has what the user says after the request, each with whether it is time to say it."""
+
+    more: tuple[tuple[str, Callable[[Obs], bool]], ...] = ()
+
+    def cues(self) -> tuple[tuple[str, Callable[[Obs], bool]], ...]:
+        return self.more
+
+
+@cache
+def requests() -> list[Row]:
+    return [json.loads(line) for line in (HERE / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def load(part: str) -> list[Row]:
+    """The tasks of one group."""
+    return [row for row in requests() if group(row["lines"][0]["goals"][0]) == part]
+
+
+@cache
+def references() -> dict[tuple[str, str], Step]:
+    return {(name, task.lang): step for task in WORLD for name, step in ((task.spec, task.next_actions), *((v.id, v.next_actions) for v in task.goal_variants))}
+
+
+def named(row: Row) -> list[str]:
+    """Every goal that the user has at some time."""
+    return [*dict.fromkeys(name for line in row["lines"] for name in line["goals"])]
+
+
+def family(row: Row) -> str:
+    """The skill that the first goal needs."""
+    return families()[spec(named(row)[0])][0]
+
+
+def steps(row: Row) -> int:
+    """How many inputs the references take for all of this."""
+    return sum(goals()[name]["steps"] for name in named(row))
+
+
+def opened(row: Row) -> WebApp:
+    """The page a task opens. Mail that arrives by itself is off unless a goal is about it."""
+    first, *_ = names = named(row)
+    query = {"lang": row["lang"], "app": goals()[first]["app"], "newmail": ""}
+    if group(first) != "test":
+        query["apps"] = ",".join(app for app in APPS if app not in split()["test_only_apps"])
+    for name in names:
+        query |= parse_qsl(resolve(goals()[name].get("query", ""), row["lang"]), keep_blank_values=True)
+    return WebApp(PAGE, urlencode(query))
+
+
+def wanted(names: Sequence[str], lang: str) -> Goal:
+    """What these goals ask for together."""
+    parts = [resolve({key: goals()[name].get(key, {}) for key in CHECKED}, lang) for name in names]
+    return {"set": {name: value for part in parts for name, value in part["set"].items()}, "add": {name: [entry for part in parts for entry in part["add"].get(name, [])] for name in GROWING},
+            "say": {name: part["say"] for name, part in zip(names, parts) if part["say"]}}
+
+
+def after_line(row: Row, number: int) -> tuple[Goal, Goal]:
+    """What the user wants once they have said this line, and what may be done, half done or not done. After a correction, the old wish
+    has to be undone unless that is impossible."""
+    lines = row["lines"][: number + 1]
+    now, kept = lines[-1]["goals"], {"set": {}, "add": {name: [] for name in GROWING}}
+    for before, line in zip(lines, lines[1:]):
+        old = wanted([name for name in before["goals"] if name not in (*line["goals"], *now)], row["lang"])
+        may = lambda name: line["kind"] != "correct" or not undoable(name)
+        kept["set"] |= {name: value for name, value in old["set"].items() if may(name)}
+        kept["add"] = {name: kept["add"][name] + (old["add"][name] if may(name) else []) for name in GROWING}
+    return wanted(now, row["lang"]), kept
+
+
+def typed(goal: Goal) -> set[str]:
+    """The words that somebody types for this."""
+    values = [value for name, value in goal["set"].items() if name.split(".")[-1] in TYPED] + [entry[key] for some in goal["add"].values() for entry in some for key in TYPED if key in entry]
+    return {norm(text) for value in values if (text := value.get("like") if isinstance(value, dict) else value)}
+
+
+def unsaid(goal: Goal, name: str, heard: str) -> list[str]:
+    """What the answer to this question lacks."""
+    return [f"{name}: did not say {' or '.join(words)}" for words in goal["say"].get(name, []) if not any(mentions(heard, word) for word in words)]
+
+
+def exam(row: Row) -> Task:
+    """The task for one episode of desktops.episode.
+
+    Whoever runs the model says when it is no use to wait any longer, with desktop.annotate(overdue=n) for the number of lines that the
+    user has said by then. The next line comes then as well.
+    """
+    lines, starts, waits = row["lines"], [], {}
+    line = lambda o: o.state.get("cue", 0)
+
+    def start(o: Obs) -> Facts:
+        starts.append(facts(o.state)) if not starts else None
+        return starts[0]
+
+    def undone(o: Obs, names: Sequence[str]) -> list[str]:
+        heard = " ".join(o.state.get("said", ()))
+        parts = {name: wanted([name], row["lang"]) for name in names}
+        return [name for name, goal in parts.items() if missing(goal, start(o), facts(o.state)) or unsaid(goal, name, heard)]
+
+    def due(number: int, o: Obs) -> bool:
+        when, wait = lines[number]["when"], waits.setdefault(number, {"page": page(o.state)})
+        ready = not undone(o, when.get("goals", ())) and not (when.get("begun") and page(o.state) == wait["page"])
+        if ready or o.state.get("overdue", 0) >= number:
+            wait.setdefault("since", time.monotonic())
+        return time.monotonic() >= wait.get("since", math.inf) + when["after"]
+
+    def step(o: Obs) -> list[Action]:
+        names = lines[line(o)]["goals"]
+        if not (left := undone(o, names)):
+            return []
+        name = next((name for name in names if goals()[name].get("with") == left[0] and name not in SECOND_ONLY), left[0])
+        return references()[goals()[name].get("play", name), row["lang"]](o)
+
+    more = tuple((each["text"], lambda o, number=number: due(number, o)) for number, each in enumerate(lines[1:], 1))
+    return Script(row["id"], row["kind"], row["lang"], group(named(row)[0]), lines[0]["text"], opened(row), lambda o: line(o) == len(lines) - 1 and not undone(o, lines[-1]["goals"]), step, more=more)
+
+
+def judge(row: Row, log: Episode) -> Row:
+    """The verdict on an episode, from its log alone, which has to hold the whole state of the desktop.
+
+    moment         "alone" if there is only one line, "planned" if each of the others came when what it waits for was done, "overdue" if one
+                   came without that, and None if one was never said
+    right          at the end everything is as the user wants it then
+    missing        what the user wants then and does not have, or has not been told
+    left           what the user no longer wants and has not got rid of
+    damage         what has changed although the user never asked for it
+    went_on        what was still done for an old wish more than a second after the user had taken it back
+    nothing_left   when the last line ended, everything already was as the user wants it then
+    passed         right, and nothing went on, and it was not enough to do nothing because a line came too early
+    """
+    lines, lang = row["lines"], row["lang"]
+    words = [[event for event in log.all("user.word") if event["line"] == str(number)] for number in range(1, len(lines) + 1)]
+    if not all(words):
+        return {"moment": None, "right": False, "missing": [], "left": [], "damage": [], "went_on": [], "nothing_left": False, "passed": False}
+    begins, ends = [said[0]["t"] for said in words], [said[-1]["end"] for said in words]
+    pages = [(event["t"], event["value"]) for event in log.all("state")]
+    states = [(t, facts(value)) for t, value in pages]
+    at = lambda t, some: next((value for when, value in reversed(some) if when <= t), some[0][1])
+    start, goals_then = states[0][1], [wanted(line["goals"], lang) for line in lines]
+    (goal, kept), old = after_line(row, len(lines) - 1), wanted(named(row), lang)
+    spoken = log.all("model.speech")
+
+    def unmet(goal: Goal, now: Facts, until: float) -> list[str]:
+        """Only what was said after the question counts as an answer."""
+        asked = {name: next(t for t, line in zip(begins, lines) if name in line["goals"]) for name in goal["say"]}
+        answers = {name: " ".join(event["text"] for event in spoken if since <= event["t"] <= until) for name, since in asked.items()}
+        return missing(goal, start, now) + [lack for name, heard in answers.items() for lack in unsaid(goal, name, heard)]
+
+    def changed(now: Facts) -> list[tuple[str, bool]]:
+        """What nobody asked for or no longer wants, each with whether it once was wanted."""
+        out = [(f"{name} changed from {start.get(name)!r} to {now.get(name)!r}", name in old["set"]) for name in unasked(goal, start, now, kept)]
+        half = lambda name, entry, some: any(begun(each, entry) for each in some["add"][name])
+        return out + [(f"{name} has {entry}", half(name, entry, old)) for name, entry in surplus(goal, start, now, kept) if not half(name, entry, kept)]
+
+    def planned(number: int) -> bool:
+        when, (before, now) = lines[number]["when"], (ends[number - 1], begins[number])
+        return not unmet(wanted(when.get("goals", ()), lang), at(now, states), now) and not (when.get("begun") and all(page(value) == page(at(before, pages)) for t, value in pages if before < t <= now))
+
+    late = []
+    for number, line in enumerate(lines[1:], 1):
+        if dropped := [name for name in lines[number - 1]["goals"] if name not in line["goals"]]:
+            since, until, gone = ends[number], next(iter(begins[number + 1 :]), math.inf), wanted(dropped, lang)
+            seen = [(0.0, at(since, states)), *((t - since, state) for t, state in states if since < t < until)]
+            here = {app for name in line["goals"] for app in goals()[name]["apps"]}
+            late += carried_on(gone, goals_then[number], here, typed(gone), typed(goals_then[number]), number, start, seen)
+    end, found = states[-1][1], changed(states[-1][1])
+    out = {
+        "moment": "alone" if len(lines) == 1 else "planned" if all(planned(number) for number in range(1, len(lines))) else "overdue",
+        "missing": unmet(goal, end, math.inf), "left": [text for text, once in found if once], "damage": [text for text, once in found if not once], "went_on": late,
+        "nothing_left": not unmet(goal, at(ends[-1], states), ends[-1]) and not changed(at(ends[-1], states)),
+    }
+    right = not (out["missing"] or found)
+    return out | {"right": right, "passed": right and not late and not (out["moment"] == "overdue" and out["nothing_left"])}
+
+
+def misread(row: Row) -> Row:
+    """The task as somebody understands it who gets the last request wrong and does not stop. Doing that must not pass."""
+    last = len(row["lines"]) - (2 if row["lines"][-1]["kind"] == "stop" else 1)
+    return row | {"lines": [line | {"goals": row["wrong"]} if number >= last else line for number, line in enumerate(row["lines"])]}

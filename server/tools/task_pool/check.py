@@ -55,6 +55,11 @@ def left(want: Any, got: Any, before: Any) -> bool:
     return fits(want, got, before) or isinstance(got, list | dict) or isinstance(want, dict) and "min" in want
 
 
+def begun(want: Goal, entry: dict[str, Any]) -> bool:
+    """The same for a new entry. A message is sent whole, but an event or a folder may still lack its details."""
+    return same(want, entry) or any(k in want and fits(want[k], entry.get(k)) for k in ("title", "name"))
+
+
 def pair(wanted: list[Goal], entries: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     """The entries left over when each wanted one has its own, or None if one is missing."""
     if not wanted:
