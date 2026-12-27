@@ -269,9 +269,15 @@ def moves_others(step: Row) -> bool:
     return bool(re.match("(?i)insert|delete|remove|hide|move|sort|merge|split|duplicate|add|picture|table$|header|footer", step.get("command") or step["name"])) or not {"sheet", "paragraphs", "slide"} & {*step["at"]}
 
 
+def way_of(part: Row) -> list[Row]:
+    """The steps that a person takes. A picture in a text gets a line of its own, so whatever comes after it is counted from there."""
+    own_line = lambda step: step.get("name") != "picture" or "paragraphs" not in step["at"] or step["args"].get("below")
+    return next((way for way in part["ways"] if all(map(own_line, way))), part["ways"][0])
+
+
 def steps_in(goal: Row) -> list[tuple[str, Row]]:
     """All steps to a goal, each with its file."""
-    return [(part["file"], step) for part in goal.get("parts", [goal]) for step in part["ways"][0]]
+    return [(part["file"], step) for part in goal.get("parts", [goal]) for step in way_of(part)]
 
 
 def colors_in(look: Row) -> list[Row]:
@@ -2690,14 +2696,14 @@ class Person:
         parts = row["goal"].get("parts", [row["goal"]])
         self.know(row["changes"])
         wanted = self.elsewhere
-        left = sum(len(part["ways"][0]) for part in parts)
-        every = [step for part in parts for step in part["ways"][0]]
+        every = [step for part in parts for step in way_of(part)]
+        left = len(every)
         sought, hard = every[row["looks_at"]] if row.get("looks") else None, every[row["dead_at"]] if row.get("dead") else None
         early = {name for part in row.get("first", ()) for name in part["asks"]}
         if "close" in early:
             yield from self.clear()
         for part in parts:
-            todo = [*part["ways"][0]]
+            todo = [*way_of(part)]
             while todo:
                 known = todo
                 if first := wanted.get(str(todo[0]["at"])):

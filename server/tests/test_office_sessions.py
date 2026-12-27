@@ -27,7 +27,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way, steps_in
 from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
 from office_sessions.shown import missing
 from office_sessions.survey import effect
@@ -1098,6 +1098,15 @@ class Naming(SmallOffice):
             pixels[y + 20 : y + 64, x - 30 : x + 30] = 20
             pixels[y + 35 : y + 50, x - 20 : x + 20 : 4] = 255
         return SimpleNamespace(pixels=pixels)
+
+
+def test_a_picture_in_a_text_gets_a_line_of_its_own_and_what_comes_after_it_is_counted_from_there():
+    picture = lambda at, **more: {"at": at, "name": "picture", "args": {"path": "a.png"} | more}
+    bold = lambda n: {"at": {"paragraphs": [n, n]}, "command": "Bold", "args": {}}
+    text, slide = {"paragraphs": [2, 2]}, {"slide": 2}
+    assert steps_in({"file": "a.docx", "ways": [[picture(text), bold(5)], [picture(text, below=True), bold(6)]]}) == [("a.docx", picture(text, below=True)), ("a.docx", bold(6))]
+    assert steps_in({"file": "a.docx", "ways": [[bold(5)], [bold(6)]]}) == [("a.docx", bold(5))]
+    assert steps_in({"file": "a.pptx", "ways": [[picture(slide)], [picture(slide, below=True)]]}) == [("a.pptx", picture(slide))]
 
 
 def test_letters_are_only_where_the_picture_shows_them():
