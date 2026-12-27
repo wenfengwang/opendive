@@ -1607,7 +1607,7 @@ def test_no_key_takes_back_what_was_put_back_by_hand(person, monkeypatch):
     p, seen = picker(person, office=Document()), Counter()
     for task in of_several(p, 400):
         t = turns.turner(p, task)
-        for kind in ("drop", "switch", "correct") * 3:
+        for kind in ("drop", "switch", "correct") * 20:
             with contextlib.suppress(make.Bad):
                 line = t.turn("drop", "back")
                 second = t.again(line, kind, "back")
