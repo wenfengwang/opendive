@@ -96,6 +96,8 @@ NEEDS = {
     "InsertGraphic": r"(?=.*(\b(picture|photo|image|pic)|图|照片|相片|[这那一]张(?!幻灯片|PPT)))(?=.*(\b(insert|add|put|place|drop|include|paste|attach|set|show|want|need|have)|[插加放贴添摆配]))",
     "SpacePara115": r"one point one five|一点一五",
     "SpacePara15": r"one and a half|one point five|half|一点五|[倍行]半",
+    **dict.fromkeys(("FontDialog color", "FormatCellDialog color"), r"\b(text|font|letters?|lettering|words?|writing|characters?|ink|type(face)?|print)\b|字"),
+    **dict.fromkeys(("FormatArea", "FormatCellDialog background"), r"\b(back ?ground|fill(ed|ing)?|shad(e|ed|ing)|cells?|behind|highlight\w*|box(es)?|area)\b|[底格框填涂铺]|背景|高亮|标[成为记]"),
     **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
     "ToggleSheetGrid": r"^(?!.*(边框|\bborders?\b))",
