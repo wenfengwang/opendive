@@ -80,6 +80,9 @@ python -m task_maker tasks worlds made.jsonl --each 25 --writer WRITER.sock --re
 python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
 # One list of the tasks that worked. The sets after --exam are kept out of training.
 python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
+# Sets of contents in which things are easily taken for each other, and tasks that join two to four changes.
+python -m task_maker doubles worlds DOUBLES --writer WRITER.sock --reader READER.sock
+python -m task_maker pairs DOUBLES pairs.jsonl --count 5000 --apart apart.json --writer WRITER.sock --reader READER.sock
 # Tasks in which the user changes their mind half-way. They are played and kept like the others.
 python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
 # Copies of the sets in which two people share a name, and requests that leave something open.
@@ -94,16 +97,22 @@ python -m task_maker recheck asks.jsonl NAMED kept.jsonl --writer WRITER.sock --
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
 - `--app photos` makes tasks that all change something in the photos, which are only for training: a photo opens with a double click, and it goes into an album by dragging.
 - A request is kept only if the second model names exactly the same changes when it sees nothing but the contents and the request. Otherwise the request is written again, and dropped after four tries.
-- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them.
+- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them. Only the batch `late` may send, answer and invite, because it teaches to wait before what cannot be taken back. The 18 of our own tasks that resemble it are named there and reported on their own.
 - `task_maker.tasks.build(row, Path("worlds"))` turns a row of the list into a task like any other. It fails if anything else has changed as well.
 - The reference can take over at any point, also after stray clicks or when a field has lost the focus. It closes what was opened by accident and makes undone changes again.
 - A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.
 - Nothing arrives by itself unless whoever runs the task adds it to the query: `newmail=a01@12` lets the mail `a01` come in 12 seconds after the request. The contents hold such mails and messages.
 
-With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off.
+With `pairs` a request joins two to four changes, so that changes of every two sorts come together often enough.
+
+- In the contents that `doubles` derives, people share a surname, a meeting stands on two days, and rows next to each other differ in one word. [`clues.py`](tools/task_maker/clues.py) works out which words tell a thing from all others of its kind, and refuses a request that fits more than one of them.
+- `--apart` names the pairs of sorts that are only for an exam. No training task joins them, and with `--exam` every task joins at least one of them.
+- The second model is also asked about each change whether the request asks for it, and both models have to find that the words hold together.
+
+With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off. Tasks that have such a line and have been played can be given to `turns` again, and then the user changes their mind twice.
 
 - The line comes after a random number of actions that had an effect, from none at all to the last one. A program works out what is still wanted then.
-- `then(row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the line on, for `build` like any other. What nobody wants any more has to be put back, unless the user has said that it can stay.
+- `then(w, row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the first line on, for `build` like any other, and `then(w, row, 2)` the one after the second line. What nobody wants any more has to be put back, unless the user has said that it can stay.
 - `exam(row, worlds)` in [`exam.py`](tools/task_maker/exam.py) is such a task for a model that works in real time, and `judge` says from the log of its episode whether it followed. The second line comes once the model has done as much as the reference had by then, or when whoever runs it gives up waiting. In an exam a line has the field `clear`, its beginning up to the word that tells that the old wish changes. Going on with the old wish counts from one second after that word.
 - `went_on` finds everything that was still done for the old wish later than one second after that. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.

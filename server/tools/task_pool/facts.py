@@ -103,7 +103,7 @@ def chat(s: dict[str, Any]) -> Facts:
     out |= draft("chat", message=(s["draft"], ""), reply=(s["thdraft"], ""), edit=(s["editText"], s["editFrom"]), search=(s["qtext"], (s["search"] or {}).get("query")))
     if s["picker"]:
         out |= draft("chat", file=(s["picker"]["sel"], None), caption=(s["pickText"], ""))
-    return out | named("chat.view", some(open=s["active"], thread=s["thread"], at=s["jump"], search=s["qtext"]))
+    return out | named("chat.view", some(open=s["active"], thread=s["thread"], at=s["jump"], search=s["qtext"], details=s["details"]))
 
 
 def shop(s: dict[str, Any]) -> Facts:
