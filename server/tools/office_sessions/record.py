@@ -5,6 +5,7 @@ A row is one of ubuntu_tasks with its `request`. The desktop starts anew for eac
 
 import json
 import random
+import re
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -13,7 +14,7 @@ from typing import Any
 import numpy as np
 from closed_loop.apps import Ubuntu
 from desktop_sessions.made import Line, Talk
-from desktops import episode
+from desktops import dock, episode
 from desktops.desktop import Desktop
 from desktops.voice import HISS_DBFS, RATE, Clip
 from native_eval.play import play
@@ -23,7 +24,7 @@ from sd_server.native.format import Codec
 from ubuntu_tasks.desk import Started, calm, inside
 
 from .commands import SIDE, Route, at_hand
-from .eyes import Eyes, Row
+from .eyes import BUTTONS, Eyes, Row
 from .pace import Pace, Series, at_once
 from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, dialogs, grid, steps_in
 from .typist import somebody
@@ -182,16 +183,22 @@ def read_catalog() -> Row:
             return eyes.ask("catalog")
 
 
-def luck(row: Row, seed: int) -> random.Random:
+def luck(row: Row, seed: int, part: str = "") -> random.Random:
     """What a recording leaves to chance. It is the same for both halves of a pair, so they begin with the same picture, except for what the request depends on."""
-    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('pair') else row['id']}")
+    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('pair') else row['id']}{part}")
+
+
+def beside(row: Row) -> list[str]:
+    """The programs that need a place at the side of the screen, the same ones for both halves of a pair."""
+    used = {*PROGRAMS.values()} if row.get("pair") else {PROGRAMS[kind] for kind in re.findall(r"\.(xlsx|pptx|docx)\b", json.dumps(row))}
+    return [BUTTONS[program] for program in ("files", *sorted(used), *(["terminal"] if "commands" in row else []))]
 
 
 def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: Codec, catalog: Row, seed: int, **options: Any) -> Row:
     """The folder gets the log and the pictures the model would have been given. `clips` has the request, and then whatever the user says after it.
 
     With `points` in the row, the request and each line only ask for a place in the table, one after the other.
-    With `as_before`, the window is dressed as it was in another recording of this task, and the user begins to speak at the same moment.
+    With `as_before`, the window is dressed and the dock is filled as in another recording of this task, and the user begins to speak at the same moment.
     With `first`, somebody begins before the request is over, see `at_once`.
     """
     folder.mkdir(parents=True)
@@ -205,6 +212,10 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
     # What happens by chance from unit to unit does not change what the person does next.
     pace = random.Random(rng.random())
     with Desktop(Ubuntu(for_training=True)) as desktop:
+        # What the desktop is set to is compared with this at the end, so the dock is filled first.
+        order = before.get("dock") if before else dock.shuffle(desktop, luck(row, seed, "/dock"), beside(row))
+        if before and order:
+            dock.put(desktop, order)
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
@@ -243,7 +254,7 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
     log = eventlog.load(folder / "log.jsonl")
     out = {
         "task": row["id"], "request": row["request"], "ended": "finish" if hands[0].leaves <= hands[0].unit else ended[0] if ended else "limit", "done": verdict["done"], "missing": verdict["missing"], "unasked": verdict["unasked"], "problem": hands[0].problem,
-        "right": as_expected(row, opened, verdict["changed"]) if "effect" in row else verdict["done"], "opened": opened, "changed": [*verdict["changed"]][:20], "missed": hands[0].missed, "clothes": clothes, "seconds": log.all("end")[0]["t"], "pointer": log.header["pointer"], "log": eventlog.check(log), "notes": hands[0].notes, "slips": [n["slip"] for n in hands[0].notes.values() if n.get("slip")], "planned": planned, "seed": seed,
+        "right": as_expected(row, opened, verdict["changed"]) if "effect" in row else verdict["done"], "opened": opened, "changed": [*verdict["changed"]][:20], "missed": hands[0].missed, "clothes": clothes, "dock": order, "seconds": log.all("end")[0]["t"], "pointer": log.header["pointer"], "log": eventlog.check(log), "notes": hands[0].notes, "slips": [n["slip"] for n in hands[0].notes.values() if n.get("slip")], "planned": planned, "seed": seed,
     }
     (folder / "result.json").write_text(json.dumps(out, ensure_ascii=False) + "\n", encoding="utf-8")
     return out

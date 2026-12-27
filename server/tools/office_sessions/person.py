@@ -93,7 +93,6 @@ TRIED = {"Format": 4, "Insert": 3, "Tools": 3, "Edit": 2, "View": 2}
 WRONG_MENUS = {1: 6, 2: 3, 3: 1}
 SLOW_MENUS = ("File", "Help")
 TOGETHER = 0.6
-DOCK = {"files": 134, "scalc": 201, "simpress": 269, "swriter": 337, "terminal": 472}
 # Where the dock ends and how far the label beside it reaches, on the grid of the model.
 DOCK_WIDTH, LABEL_END, LABEL_HALF = 37, 110, 16
 OWN_MENU = {"scalc": "Sheet", "swriter": "Table", "simpress": "Slide"}
@@ -260,11 +259,6 @@ def steps_in(goal: Row) -> list[tuple[str, Row]]:
     return [(part["file"], step) for part in goal.get("parts", [goal]) for step in part["ways"][0]]
 
 
-def button_of(program: str) -> Box:
-    """The button of a program at the side of the screen."""
-    return [12, DOCK[program] - 22, 58, DOCK[program] + 22]
-
-
 def dialogs(look: Row) -> list[Row]:
     return [w for w in look["windows"] if w["role"] not in ("frame", "window")]
 
@@ -416,7 +410,7 @@ class Person:
         """Leaves whatever somebody else has begun: another program, menus, dialogs, a cell or a box that is being written in, a tool for drawing."""
         away = not self.now["front"] and not (self.now["manager"] and self.now["manager"]["front"] and not dialogs(self.now))
         if away and self.now["open"]:
-            yield from self.click(button_of(self.now["app"] or PROGRAMS[self.now["open"][-1].rpartition(".")[2]]), "go back to LibreOffice", lambda s: s["front"], patience=OPENING)
+            yield from self.click(self.eyes.button(self.now["app"] or PROGRAMS[self.now["open"][-1].rpartition(".")[2]]), "go back to LibreOffice", lambda s: s["front"], patience=OPENING)
         lists = lambda s: [w for w in s["windows"] if w["role"] == "window" and w["items"]]
         if lists(self.now):
             yield from self.press("escape", "close the list", lambda s: not lists(s))
@@ -1331,7 +1325,7 @@ class Person:
         if how == "dock":
             if sum(PROGRAMS.get(name.rpartition(".")[2]) == self.now["app"] for name in self.now["open"]) != 1:
                 raise Stuck("the program has several windows")
-            yield from self.in_vain(button_of(self.now["app"]), "go to the program, which is open already", times)
+            yield from self.in_vain(self.eyes.button(self.now["app"]), "go to the program, which is open already", times)
         elif how == "tab":
             yield from self.in_vain(self.eyes.place()["tabs"][chosen["sheet"]], "go to the tab, which is open already", times)
         else:
@@ -2291,7 +2285,7 @@ class Person:
         yield from self.clear()
         kind = title.rpartition(".")[2]
         if behind or [t for t in self.now["open"] if t.endswith(kind)] == [title] and self.rng.random() < 0.35:
-            yield from self.click(button_of(PROGRAMS[kind]), "go to the window of the program", lambda s: s["front"], patience=OPENING)
+            yield from self.click(self.eyes.button(PROGRAMS[kind]), "go to the window of the program", lambda s: s["front"], patience=OPENING)
             self.raised = self.last
             if self.now["title"].startswith(title):
                 return
@@ -2329,7 +2323,7 @@ class Person:
                 yield from self.in_list(title, there, OPENING)
                 yield from self.awake(title)
                 return
-            yield from self.click(button_of("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
+            yield from self.click(self.eyes.button("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
         if not self.listed(title):
             if self.now["manager"]["title"] != "Home":
                 home = next(i for i in self.eyes.ask("files")["items"] if i["role"] == "label" and i["name"] == "Home")

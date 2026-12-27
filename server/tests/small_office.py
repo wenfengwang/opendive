@@ -96,6 +96,9 @@ class SmallOffice:
     def holding(self, name):
         return [[c, r] for r, c, text in sorted((r, c, text) for (sheet, c, r), text in self.words.items() if sheet == self.sheet) if name.casefold() in text.casefold()]
 
+    def button(self, program):
+        return [12, 112, 58, 156] if program == "files" else [12, 180, 58, 224]
+
     def square(self, box):
         return [box[2] - 4, box[3] - 4, box[2] + 1, box[3] + 1]
 
@@ -362,6 +365,9 @@ class SmallTerminal:
         pixels = np.zeros((270, 480, 3), np.uint8)
         pixels[75:175, 75:225] = [*crc32(str([self.front, self.shown, self.typed, self.lines, self.reader]).encode()).to_bytes(4, "big")[:3]]
         return SimpleNamespace(pixels=pixels)
+
+    def button(self, program):
+        return [12, 450, 58, 494]
 
     def look(self, **_):
         self.busy = max(0, self.busy - 1)

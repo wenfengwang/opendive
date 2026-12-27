@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from desktops import dock
 from desktops.desktop import Desktop, podman
 
 CODE = (Path(__file__).parent / "inside.py").read_text(encoding="utf-8")
@@ -19,6 +20,8 @@ ANSWER_SECONDS = 60.0
 FRAME, SQUARE = (233, 84, 32), 5
 # How far the color of a letter is from what is behind it, and how much of the place the letters cover.
 INK, COVERED = 90, 0.04
+# The programs that somebody may start or go to at the side of the screen.
+BUTTONS = {"files": "org.gnome.Nautilus.desktop", "scalc": "libreoffice-calc.desktop", "simpress": "libreoffice-impress.desktop", "swriter": "libreoffice-writer.desktop", "terminal": "org.gnome.Terminal.desktop"}
 Row = dict[str, Any]
 Box = list[int]
 
@@ -57,6 +60,11 @@ class Eyes:
 
     def place(self, **at: Any) -> Row:
         return self.ask("place", at=at)
+
+    def button(self, program: str) -> Box:
+        """The picture of a program at the side of the screen. It has another place in every recording."""
+        left, top, right, bottom = dock.icons(self.desktop)[BUTTONS[program]].box
+        return [left + 15, top + 10, right - 15, bottom - 10]
 
     def square(self, box: Box) -> Box | None:
         """The small square at the lower right corner of a selected cell. Only the picture shows it, as a column can be drawn narrower than LibreOffice says."""
