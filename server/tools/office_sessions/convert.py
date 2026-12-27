@@ -162,7 +162,7 @@ def convert(name: str, folder: Path, row: Row, clips: Sequence[tuple[Path, str]]
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
-    sources = [LIBREOFFICE, UBUNTU, *made_by(row), *(Source(**source) for clip, _ in spoken for source in clip["sources"])]
+    sources = [*([LIBREOFFICE] if row["app"] != "terminal" or row["start"].get("open") else []), UBUNTU, *made_by(row), *(Source(**source) for clip, _ in spoken for source in clip["sources"])]
     return Session(
         id=name, split="train", audio=f"audio/{name}.wav", units=tuple(stored), sources=tuple(dict.fromkeys(sources)),
         info={

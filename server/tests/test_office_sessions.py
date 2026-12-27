@@ -13,7 +13,7 @@ from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Res
 from desktops.episode import User
 from desktops.voice import Clip, clip_id
 from sd_server.native.session_file import StoredUnit, check, write
-from small_office import SmallOffice, SmallWriter, catalog
+from small_office import SmallOffice, SmallTerminal, SmallWriter, catalog
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 from ubuntu_tasks.compare import differences
@@ -29,6 +29,7 @@ from office_sessions.mix import do_in_vain, look_elsewhere, top
 from office_sessions.person import Person, Stuck, can_fail, corners, hurry, letter
 from office_sessions.record import as_expected, later, luck, plan, said_later
 from office_sessions.survey import effect
+from office_sessions.typist import somebody
 
 KNOWN = catalog()
 
@@ -694,10 +695,11 @@ def on_time(monkeypatch):
         monkeypatch.setattr(pace, name, value)
 
 
-def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0):
+def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None):
     """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later."""
     session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since))
-    hand = pace.Pace(session, codec, random.Random(seed), Person(office, KNOWN, random.Random(seed)), moves, (0, 0))
+    person = somebody(row or {}, office, KNOWN, random.Random(seed))
+    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0))
     hand.start()
     wrote, shown, waiting = [], None, []
 
@@ -1074,6 +1076,7 @@ def test_what_a_task_needs_can_be_compared_with_that_list():
     assert asks_for(row) == {".uno:Italic", ".uno:value"} == asks_for(row | {"goal": {"parts": [{"file": "Table.xlsx", "ways": row["goal"]["ways"]}]}})
     lines = [{"kind": "add", "goal": {"file": "Table.xlsx", "ways": [[step("WrapText", {"cells": "C6"})]]}}, {"kind": "nothing"}]
     assert asks_for(row | {"lines": lines}) == {".uno:Italic", ".uno:value", ".uno:WrapText"}
+    assert not asks_for(lines_of("ls") | {"functions": ["ls"], "goal": {"ways": [{"files Notes": "folder"}]}})
 
 
 def find(n, command="Italic", kind="cell", at=None, **more):
@@ -1163,3 +1166,34 @@ def test_letters_are_half_done_when_each_looks_as_before_or_as_in_the_end():
     bold = [("two words", ["bold"])]
     assert way([("two ", ["bold"]), ("words", ["plain"])], bold) and not way([("two ", ["red"]), ("words", ["plain"])], bold)
     assert not way(bold, [("two words and more", ["bold"])]) and not way([("two words more", ["plain"])], bold)
+
+
+def lines_of(*typed):
+    return {"id": "t", "app": "terminal", "request": "", "begins": "shown", "commands": [{"keys": one} if isinstance(one, list) else {"type": one} for one in typed]}
+
+
+def type_all(office, row, seed=1):
+    person, moves = somebody(row, office, KNOWN, random.Random(seed)), []
+    hurry(office, person, person.task(row), seen=lambda move, look, right: moves.append((move, right)))
+    return moves
+
+
+def test_in_the_terminal_it_types_one_command_after_the_other_and_works_in_the_editor():
+    office = SmallTerminal()
+    moves = type_all(office, lines_of("ls", "nano list.txt", "eggs", ["ctrl", "o"], ["enter"], ["ctrl", "x"], "cat list.txt"))
+    assert office.commands == ["ls", "nano list.txt", "cat list.txt"] and office.lines == ["eggs", "milk"] and all(right for _, right in moves)
+    assert what(moves) == [*["type the command", "run the command"] * 2, "write the new line", "end the line", "save the file", "keep its name", "leave the editor", "type the command", "run the command"]
+
+
+def test_it_brings_the_terminal_to_the_front_and_opens_one_if_there_is_none():
+    firsts = {type_all(SmallTerminal(hidden=True), lines_of("ls"), seed)[0][0].what for seed in range(6)}
+    opened = {(move.what, type(move.action)) for seed in range(12) for move, right in type_all(SmallTerminal(there=False), lines_of("ls"), seed)[:1] if right}
+    assert firsts == {"go to the terminal"} and opened == {("open the terminal", Click), ("open the terminal", Press)}
+
+
+def test_nobody_types_while_a_command_is_still_running(codec):
+    row = lines_of("unzip photos.zip", "ls")
+    wrote, hand = perform(office := SmallTerminal(slow=5), codec, None, 16, row=row)
+    acts = [(n, action) for n, action in enumerate(wrote) if action]
+    assert [action for _, action in acts] == [TypeText("unzip photos.zip"), Press("enter"), TypeText("ls"), Press("enter"), Status("finish")] and not hand.missed
+    assert acts[2][0] - acts[1][0] > 4 and office.commands == ["unzip photos.zip", "ls"]
