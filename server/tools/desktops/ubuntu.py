@@ -85,7 +85,7 @@ class Session(Desktop):
         listed = self._property(self.x.screen().root, "_NET_CLIENT_LIST")
         for window in listed or ():
             try:
-                found.append((self._property(self.x.create_resource_object("window", window), "_NET_WM_NAME") or b"").decode())
+                found.append((self._property(self.x.create_resource_object("window", window), "_NET_WM_NAME") or b"").decode(errors="ignore"))
             except BadWindow:
                 pass
         return found

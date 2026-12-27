@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -7,10 +8,12 @@ from hashlib import sha256
 from itertools import pairwise
 from subprocess import PIPE
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 from closed_loop.apps import EditorApp, FilesApp, Ubuntu, WebApp
+from closed_loop.desktop import Desktop as Screen
 from closed_loop.tasks import TASKS
 from osworld.exam import Exam
 from sd_server import eventlog
@@ -397,6 +400,19 @@ def test_an_ubuntu_desktop_says_at_once_that_its_shell_has_ended(tmp_path):
     shell.chmod(0o755)
     with pytest.raises(RuntimeError, match="GNOME Shell ended with status 3"):
         desktops.Desktop(Ubuntu(((str(shell), "/usr/bin/gnome-shell"),)))
+
+
+def test_a_title_that_is_cut_off_inside_a_character_gives_what_comes_before(monkeypatch, tmp_path):
+    cut = "预算".encode()[:-1]
+    for name in ("Xlib", "Xlib.error", "Xlib.ext"):
+        monkeypatch.setitem(sys.modules, name, MagicMock(BadWindow=LookupError))
+    session = SimpleNamespace(x=MagicMock(), _property=lambda window, name: {"_NET_CLIENT_LIST": [1], "_NET_WM_NAME": cut}[name])
+    assert runpy.run_path(str(desktops.TOOLS / "desktops/ubuntu.py"))["Session"]._titles(session) == ["预"]
+
+    (tmp_path / "wmctrl").write_bytes(b"#!/bin/sh\necho '0x1  0 desktop " + cut + b"'\n")
+    (tmp_path / "wmctrl").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    assert Screen(1, tmp=tmp_path).windows() == ["预"]
 
 
 def wait_for_window(desktop, title):
