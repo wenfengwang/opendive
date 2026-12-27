@@ -53,7 +53,7 @@ class Model:
 
 def try_it(monkeypatch, run, clips, out, way=Way("t1", 1)):
     """The run of the other tests, as if this model had made it."""
-    row = {"id": "made-1", "request": "Click.", "lang": "en", "app": "scalc", "functions": ["Bold"], "begins": "shown", "sources": {}}
+    row = {"id": "made-1", "request": "Click.", "lang": "en", "app": "scalc", "functions": ["Bold"], "begins": "shown", "sources": {}, "start": {"dock": ["a.desktop"]}}
 
     def trained(task, limits, engine, said, folder, agent, turn):
         engine.start()
@@ -85,7 +85,7 @@ def test_a_try_becomes_a_session_with_all_that_the_model_wrote_and_nobody_learns
     # What went out counts, whatever the model wrote.
     assert [unit.reply for unit in out.units] == [step.reply for step in Model.steps]
     assert [(unit.info["wrote"], unit.info.get("problem"), unit.info.get("odds")) for unit in out.units[1:4]] == [("click", None, [-0.5, -0.25]), ("clic", "no action", None), ("click", "too much", [-1.12346])]
-    assert out.info | {"way": "t1", "try": 0, "done": False, "end": "finish", "missing": ["bold"], "taken back": None, "pointer": False} == out.info and MODEL in out.sources
+    assert out.info | {"way": "t1", "try": 0, "done": False, "end": "finish", "missing": ["bold"], "taken back": None, "pointer": False, "dock": ["a.desktop"]} == out.info and MODEL in out.sources
     write(tmp_path / "alone.jsonl", [out])
     assert check([tmp_path / "alone.jsonl"], codec) == []
     assert [round(float(part.mean()), 2) for part in read_audio(out, tmp_path)] == [number / 100 for number in range(7)]

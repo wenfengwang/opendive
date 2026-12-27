@@ -168,6 +168,8 @@ python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRIT
 python -m ubuntu_tasks pairs homes PAIRS --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
+# The same tasks with other programs in the dock, in another order. Tasks that a model is tested with keep the usual one.
+python -m ubuntu_tasks docks tasks.jsonl for-recording.jsonl
 ```
 
 - [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
@@ -408,7 +410,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
   ```
 
-  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`. [`practice`](tools/practice/README.md) makes a list of those that a training can learn from, or lets the model do tasks and learn from them in turn.
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. If the list comes from `python -m ubuntu_tasks docks`, every task has a dock of its own, which is also the same in all its tries. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`. [`practice`](tools/practice/README.md) makes a list of those that a training can learn from, or lets the model do tasks and learn from them in turn.
 
   `python -m realtime_cost score TRIES-1 TRIES-2` compares the first choices of two models in these tasks, with a 95% interval.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
