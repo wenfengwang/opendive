@@ -93,6 +93,7 @@ class State(MiniCPMOThinkerSessionState):
     random: torch.Generator
     second: SessionIdentity | None
     feed: Feed | None = None
+    given: list[int] = field(default_factory=list)
     actions: list[Action] = field(default_factory=list)
     read: int = 0
     read_ahead: int = 0
@@ -178,7 +179,7 @@ class Adapter(ThinkerAdapter):
 
     def build(self, identity: SessionIdentity, chunk: Any, payload: Any) -> DuplexUnitRequestData:
         state = self.states[identity]
-        state.feed = Feed(Writer(state.history, lambda action: state.actions.append(action) or True, chunk.payload["only_listen"]))
+        state.feed, state.given = Feed(Writer(state.history, lambda action: state.actions.append(action) or True, chunk.payload["only_listen"])), chunk.payload["given"]
         spans = [*unread(state.history.spans, state.read)]
         ids = [token for span in spans for token in span.ids]
         return DuplexUnitRequestData(
@@ -284,13 +285,16 @@ class Adapter(ThinkerAdapter):
 def pick(scores: torch.Tensor, requests: list[Any]) -> list[int]:
     tokens = scores.argmax(-1)
     for row, request in enumerate(requests):
-        state = request.data.thinker_state
-        how = state.sampling
         if isinstance(request.data, Part):
             tokens[row] = request.data.last
-        elif how:
+            continue
+        state, count = request.data.thinker_state, len(request.data.thinker_state.feed.picked)
+        how, is_given = state.sampling, count < len(state.given)
+        if is_given:
+            tokens[row] = state.given[count]
+        if how:
             odds = (scores[row] / how["temperature"]).log_softmax(-1)
-            if is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
+            if not is_given and is_drawn(state.history.codec.text(state.feed.fed), how["digits"]):
                 tokens[row] = torch.multinomial(odds.exp(), 1, generator=state.random)
             state.feed.odds.append(odds[tokens[row]])
     return tokens.tolist()
