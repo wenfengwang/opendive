@@ -16,6 +16,8 @@ COLORED = (5, 6)
 LETTERS = re.compile(r"^(?:text|slide|page|shape|Footnotes|Endnotes)\b.*\.(?:Char|Hyper|Rub|Dropcap)\w*$")
 # What LibreOffice notes about a font besides its name.
 FONT = re.compile(r"\.CharFont(?!Name)\w*$")
+# What office.py says about every part of the words in a cell, after the words themselves.
+OF_PARTS = ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName", "CharStrikeout", "CharShadowed", "CharContoured")
 TABLE_CELL = re.compile(r"^(text\.\d+|slide \d+\.shape \d+)\.([A-Z]+\d+)\.")
 # Hundredths of a millimetre, or of a percent for the columns of a table. The dialogs know inches with two decimals, so 0.8 cm come out as 0.787.
 LENGTH = re.compile(r"(?:^size|\.(?:Width|Height|\w*Margin|\w*Distance|box|separators))$")
@@ -168,6 +170,16 @@ def differences(before: Facts, now: Facts) -> dict[str, tuple[Any, Any]]:
         return bool(m) and m[2] not in SHOWN and f"{m[1]}.kind" not in before and (f"{m[1]}.series" in now or f"{m[1]}.picture" in now)
 
     return {k: (before.get(k), now.get(k)) for k in sorted({*before, *now}) if not same(k, before.get(k), now.get(k)) and not (LINE.match(k) and (k not in before or k not in now)) and not passing(k)}
+
+
+def left_behind(before: Facts, now: Facts, cells: list[str]) -> list[str]:
+    """Which of these cells have words that did not get the new look of the others. LibreOffice notes a look of their own for words in some cells, for example for each part of a text with both Chinese and other letters, and these keep it when the cells get another one."""
+    among, looks = {*cells}, dict[str, list[Any]]()
+    for name, (_, look) in differences(before, now).items():
+        if (cell := CELL.match(name)) and cell[3] in OF_PARTS and f"{cell[1]}.{cell[2]}" in among:
+            looks.setdefault(cell[3], []).append(look)
+    shown = lambda part, name: tone(part[1 + OF_PARTS.index(name)]) if name.endswith("Color") else part[1 + OF_PARTS.index(name)]
+    return [cell for cell in cells if any(part[0].strip() and not any(same(name, shown(part, name), look) for look in new) for part in now.get(f"{cell}.portions", ()) for name, new in looks.items())]
 
 
 def reached(now: dict[str, tuple[Any, Any]], goal: dict[str, tuple[Any, Any]]) -> bool:

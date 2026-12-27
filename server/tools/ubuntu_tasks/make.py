@@ -21,7 +21,7 @@ from task_maker.model import Model, Unfinished, listed, record, text
 
 from . import browsing, colors, switches, terminal
 from . import home as files
-from .compare import differences, norm, reached, same, settled
+from .compare import differences, left_behind, norm, reached, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
@@ -139,7 +139,7 @@ ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(
 PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
 OTHER_END = {"largest": r"\b(lowest|smallest|least|fewest|minimum|cheapest|shortest)\b|最[小少低短]", "smallest": r"\b(largest|highest|biggest|greatest|most|top|best|maximum|longest)\b|最[大多高长]"}
 TRASH = r"\b(trash|bin|rubbish|recycl\w*)\b|回收站|垃圾[桶箱]|废纸篓"
-NEXT_TO = r"{0}[^，。；：、]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
+NEXT_TO = r"{0}[^，。；：、表页最]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
 # How people say that something is to go as far as it can, and which of the sizes they want, not only a larger one.
 MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
 A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
@@ -954,6 +954,10 @@ class Picker:
         if any("alters" not in c for c in changes):
             self.measure(path, changes)
         ways = self.ways(path, changes)
+        for c in changes if app == "scalc" else ():
+            cells = [f"sheet {at['sheet']}.{letter(k)}{r}" for at in c["place"]["at"][:1] for r, k in sorted(cells_of(self.known["files"][path], at) or ())]
+            if any(f"{cell}.portions" in self.before[path] for cell in cells) and any(left_behind(self.before[path], self.office.after(self.folder / "home" / path, steps), cells) for steps in ways):
+                raise Bad("a part of the words would keep its old look")
         tested = self.wrong(path, changes, ways)
         typed = [str(t) for c in changes if FUNCTIONS[app, c["function"]].typed for t in (c["value"]["typed"] if isinstance(c["value"], dict) else [c["value"]])]
         return {"file": path, "ways": ways} | ({"typed": typed} if typed else {}), tested
@@ -1546,6 +1550,9 @@ def understood(file: Row, place: Row, where: str) -> str:
         return f"row {m[1]}, cells 1-2"
     if file["kind"] == "xlsx":
         cells = where.upper().replace("$", "").replace("-", ":")
+        if kind in NEW_COLUMN and (m := re.fullmatch(r"([A-Z]+)\d*(?::\1\d*)?", cells)) and column(m[1]) > column(first := re.match("[A-Z]+", place["at"][0]["cells"])[0]):
+            # All of these columns are empty. The reading model often counts one too many.
+            return first
         if kind in ("cells below each other", "chart columns") or kind.startswith(("block", "some columns")):
             return re.sub(r"\s*(,|&|AND)\s*", ",", cells)
         if (m := re.fullmatch(r"([A-Z]+)(\d+):\1(\d*)", cells)) and (kind.startswith("rest of") or int(m[2]) > next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])["top"] + 1 and kind not in NEW_COLUMN):
@@ -1612,6 +1619,13 @@ def formula_in(got: str) -> str:
     """The formula in an answer. In JSON models write texts in single quotes, or in the ones of their language."""
     formula = re.search("=.+", re.sub("[“”„‘’]", "'", got))[0]
     return re.sub(r"'([^'!]*)'(?!!)", r'"\1"', formula)
+
+
+def at_said(request: str) -> str:
+    """A request with @ the way people say it. In an address it stays."""
+    if chinese(request):
+        return re.sub(r"(?<![A-Za-z0-9._])@\s*(?:符号|号)?(?![A-Za-z0-9._])", "艾特符号", request)
+    return re.sub(r"(?<![\w.])(?:the )?@(?: symbol| sign)?(?!\w)", "the at sign", request)
 
 
 def joined(answers: list[Row]) -> list[Row]:
@@ -2304,7 +2318,8 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     but = any(c["place"].get("but") for c in task["changes"])
     if but:
         more["except"] = text(60)
-    one = record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), **more, value=text(200))
+    # A text with a longest length cannot hold quotation marks, and formulas need them.
+    one = record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), **more, value=text())
     return listing, one, " ".join(SAY["where"][x] for x in (*apps, *(["all_but"] if but else [])))
 
 
@@ -2390,7 +2405,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         told = "".join(f"{r}\n" for r in rules + worded(task, known["lang"]) + ([SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []))
         prompt = SAY["request"].format(job=known["me"]["job"] or "an office worker", screen=where, notes=notes(task), rules=told, style=style)
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
-        request = re.sub("[“”\"]", "", request).strip()
+        request = at_said(re.sub("[“”\"]", "", request).strip())
         missing = [w for w in typed if norm(w) not in norm(request)]
         problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or (f"it does not say which row is meant: {row}" if (row := rowless(task, known, request)) else "") or like and unlike(like, request)
         why = [problem] if problem else listen(task, known, request, reader, check)

@@ -200,6 +200,8 @@ def facts(doc):
 
 
 OF_COLUMNS = ("IsStartOfNewPage", "IsVisible", "Width")
+# Of every part of the words in a cell. compare.py has the same list.
+OF_PARTS = ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName", "CharStrikeout", "CharShadowed", "CharContoured")
 
 
 def sheet_facts(doc, out, add):
@@ -258,7 +260,7 @@ def sheet_facts(doc, out, add):
                 continue
             if links := [f.URL for f in (cell.TextFields.getByIndex(i) for i in range(cell.TextFields.Count)) if hasattr(f, "URL")]:
                 out[f"{at}.{column(k)}{r + 1}.links"] = links
-            portions = [[p.String, *(plain(getattr(p, n)) for n in ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName"))] for q in cell for p in q]
+            portions = [[p.String, *(plain(getattr(p, n)) for n in OF_PARTS)] for q in cell for p in q]
             if len(portions) > 1:
                 out[f"{at}.{column(k)}{r + 1}.portions"] = portions
         out[f"{at}.comments"] = {cell_name(n.Position): n.String for n in (sheet.Annotations.getByIndex(i) for i in range(sheet.Annotations.Count))}
