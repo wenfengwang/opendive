@@ -60,7 +60,7 @@ A list can say how much each unit counts, with a number as its [`learn`](design/
 
 With a weight of 1 everywhere, training does exactly the same as without weights.
 
-A program that runs sessions and learns from them in turn can keep the model on the GPUs and call `learn()` in [`train.py`](../server/src/sd_server/native/train.py) for each update.
+A program that runs sessions and learns from them in turn can keep the model on the GPUs and call `learn()` in [`train.py`](../server/src/sd_server/native/train.py) for each update. [`practice`](../server/tools/practice/README.md) does that on live desktops.
 
 ## Learning from pairs
 
