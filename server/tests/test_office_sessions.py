@@ -736,7 +736,7 @@ def on_time(monkeypatch):
 
 
 def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None):
-    """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later. The user says one word in each unit."""
+    """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later. The user says one word in each unit, up to its end."""
     session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since, words=int))
     person = somebody(row or {}, office, KNOWN, random.Random(seed))
     hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()))
@@ -771,7 +771,7 @@ def test_the_first_action_goes_out_when_the_request_is_over_and_the_last_word_ri
     assert wrote[:first] == [None] * first and wrote[first : first + len(done)] == done and done[-1] == Status("finish") and len(done) == 3 and not hand.missed
 
 
-@pytest.mark.parametrize("first, early", [([(3, ["Two"], 0)], {2: "go to the tab"}), ([(3, [], 1)], {2: "go to the tab", 3: "click on the cell", 4: "Italic"}), ([(3, ["Two"], 0), (9, ["Two"], 1)], {2: "go to the tab", 8: "click on the cell", 9: "Italic"}), ([(3, [], 0)], {})])
+@pytest.mark.parametrize("first, early", [([(3, ["Two"], 0)], {3: "go to the tab"}), ([(3, [], 1)], {3: "go to the tab", 4: "click on the cell", 5: "Italic"}), ([(3, ["Two"], 0), (9, ["Two"], 1)], {3: "go to the tab", 9: "click on the cell", 10: "Italic"}), ([(3, [], 0)], {})])
 def test_what_somebody_has_asked_for_is_done_while_they_still_speak(codec, monkeypatch, first, early):
     monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
     office, two = SmallOffice(), [step("Italic", {"sheet": "Two", "cells": "B2"}), step("Bold", {"sheet": "Two", "cells": "D4"})]

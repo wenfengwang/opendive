@@ -192,7 +192,7 @@ class Pace:
 
     def told(self) -> Row | None:
         """What can be done by the end of this unit although the request goes on."""
-        until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
+        until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds - QUIET_SECONDS
         return next((part for part in reversed(self.first) if self.session.user.words(until) >= part["words"]), None)
 
     def still(self) -> bool:
