@@ -736,10 +736,10 @@ def on_time(monkeypatch):
 
 
 def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None):
-    """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later."""
-    session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since))
+    """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later. The user says one word in each unit, up to its end."""
+    session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since, words=int))
     person = somebody(row or {}, office, KNOWN, random.Random(seed))
-    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0))
+    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()))
     hand.start()
     wrote, shown, waiting = [], None, []
 
@@ -769,6 +769,24 @@ def test_the_first_action_goes_out_when_the_request_is_over_and_the_last_word_ri
     wrote, hand = perform(office, codec, italic, 9, quiet_since)
     done = [action for action in wrote if action]
     assert wrote[:first] == [None] * first and wrote[first : first + len(done)] == done and done[-1] == Status("finish") and len(done) == 3 and not hand.missed
+
+
+@pytest.mark.parametrize("first, early", [([(3, ["Two"], 0)], {3: "go to the tab"}), ([(3, [], 1)], {3: "go to the tab", 4: "click on the cell", 5: "Italic"}), ([(3, ["Two"], 0), (9, ["Two"], 1)], {3: "go to the tab", 9: "click on the cell", 10: "Italic"}), ([(3, [], 0)], {})])
+def test_what_somebody_has_asked_for_is_done_while_they_still_speak(codec, monkeypatch, first, early):
+    monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
+    office, two = SmallOffice(), [step("Italic", {"sheet": "Two", "cells": "B2"}), step("Bold", {"sheet": "Two", "cells": "D4"})]
+    office.words |= {("Two", column, row): "x" for column in range(5) for row in range(9)}
+    wrote, hand = perform(office, codec, None, 40, quiet_since=20.5, row=task(*two, first=[{"words": words, "asks": asks, "steps": steps} for words, asks, steps in first]))
+    assert {n: hand.notes[n]["what"].rpartition(" > ")[2] for n, action in enumerate(wrote) if action and n < 20} == early
+    assert marked(office, "Italic") == {"B2"} and marked(office, "Bold") == {"D4"} and not any(note.get("late") for n, note in hand.notes.items() if n < 20)
+
+
+@pytest.mark.parametrize("second, steps", [("Bold", [1, 2]), (".uno:DeleteRows", [1, 1]), ("SortAscending", [1, 1]), ("MergeCells", [1, 1])])
+def test_what_is_hard_to_take_back_waits_for_the_whole_request(second, steps):
+    row = task(step("Italic", {"sheet": "Two", "cells": "B2"}), step(second, {"sheet": "Two", "cells": "D4"}), first=[{"words": 3, "asks": ["Two"], "steps": 1}, {"words": 9, "asks": ["Two"], "steps": 2}])
+    assert [part["steps"] for part in pace.at_once(row)] == steps and pace.at_once(task(step(second, {}))) == []
+    alone = task(step("DeleteRows", {"sheet": "Two", "cells": "D4"}), first=[{"words": 3, "asks": ["Two"], "steps": 1}, {"words": 9, "asks": [], "steps": 1}])
+    assert pace.at_once(alone) == [{"words": 3, "asks": ["Two"], "steps": 0}]
 
 
 def test_when_it_is_late_without_a_reason_nobody_learns_these_seconds(codec, monkeypatch):
@@ -931,6 +949,20 @@ def test_a_number_from_another_file_is_read_there_first_when_somebody_may_say_mo
     person = Person(office, KNOWN, random.Random(1))
     hurry(office, person, person.talk(row))
     assert went[:4] == ["Table.xlsx", "News.docx", 3, "Table.xlsx"] and office.words["One", 1, 1] == "7" and marked(office, "Bold") == {"D4"}
+
+
+def test_what_somebody_asks_for_first_comes_before_a_number_from_another_file(codec, monkeypatch):
+    monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
+    monkeypatch.setattr(Person, "to_window", lambda person, file: person.press("f5", "go to the news") if file == "News.docx" else iter(()))
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(()))
+    monkeypatch.setattr(Person, "readable", lambda person, wanted: True)
+    office = SmallOffice()
+    office.window, office.words = "Row Height", office.words | {("Two", column, row): "x" for column in range(5) for row in range(9)}
+    row = task({"at": {"sheet": "Two", "cells": "B2"}, "name": "value", "args": {"value": "7"}}, first=[{"words": 3, "asks": ["close"], "steps": 0}, {"words": 7, "asks": ["close", "Table.xlsx", "Two"], "steps": 0}])
+    row["changes"][0] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}}
+    wrote, hand = perform(office, codec, None, 40, quiet_since=20.5, row=row)
+    did = {n: hand.notes[n]["what"] for n, action in enumerate(wrote) if action and action != Status("finish")}
+    assert [*did.values()][:3] == ["close the dialog", "go to the tab", "go to the news"] and [*did][:2] == [3, 7] and [*did][2] >= 20 and office.words["Two", 1, 1] == "7"
 
 
 def test_a_number_that_another_file_needs_is_selected_where_it_stands():
