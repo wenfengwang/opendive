@@ -57,11 +57,11 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def dock(made: Mapping[str, Any]) -> dict[str, list[str]]:
-    """The programs in the dock in their order, if the task has a dock of its own. On the web desktop it is called `bar`."""
-    start = made["start"] if isinstance(made.get("start"), dict) else {}
+def desk(start: Any) -> dict[str, list[Any]]:
+    """The programs in the dock in their order, and on the web desktop, where the dock is called `bar`, the window of the page as well. Desktops without a desk of their own have neither."""
+    start = start if isinstance(start, dict) else {}
     order = start["bar"].split(",") if "bar" in start else start.get("dock")
-    return {"dock": order} if order else {}
+    return {**({"dock": order} if order else {}), **({"window": json.loads(f"[{start['window']}]")} if "window" in start else {})}
 
 
 def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
@@ -227,6 +227,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
-            **dock(made or {}),
+            **desk(row.get("start") or (made or {}).get("start")),
         },
     )

@@ -33,6 +33,7 @@ from test_task_maker import world  # noqa: F401
 from desktop_sessions import final, made, program, record, replay
 from desktop_sessions.__main__ import listed
 from desktop_sessions.convert import convert, further, needless
+from desktop_sessions.desk import with_desk
 from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, elsewhere, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
@@ -912,10 +913,18 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
     made = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model]}})
     assert "dock" not in made.info
     for start in ({"dock": ["mail", "chat"]}, {"bar": "mail,chat"}):
-        assert convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model], "start": start}}).info["dock"] == ["mail", "chat"]
+        info = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model], "start": start}}).info
+        assert info["dock"] == ["mail", "chat"] and "window" not in info
     assert made.split == "train" and [source.name for source in made.sources] == ["OpenDive desktop applications", "Writer", "Voices"]
     with pytest.raises(ValueError, match="another request for made-1"):
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})
+
+
+def test_a_session_says_where_the_page_was(ran, tmp_path, codec):
+    row = {"task": "made-1", "lines": ["Click."], "start": {"bar": "chat,mail", "window": "60,12,1120,540,0.97"}}
+    (ran[0] / "result.json").write_text(json.dumps(row))
+    info = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [], "start": {"apps": "mail,chat"}}}).info
+    assert (info["dock"], info["window"]) == (["chat", "mail"], [60, 12, 1120, 540, 0.97])
 
 
 def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):
@@ -942,6 +951,31 @@ def test_a_task_starts_on_another_screen_the_second_time(world, monkeypatch):  #
         assert again["start"].get("chatopen", FIRST_CONVERSATION) not in [change["args"]["conversation"] for change in row["changes"] if change["op"] == "chat_open"]
     monkeypatch.setattr("task_maker.make.Picker.there", lambda *_: True)
     assert made.from_elsewhere(row, world.folder.parent, random.Random(1)) == row
+
+
+def test_every_session_has_a_desk_of_its_own(world):  # noqa: F811
+    rows = [*Picker(world, 1).tasks(40)]
+    windows = set()
+    for number, row in enumerate(rows):
+        start = with_desk(row, f"task-{number}", 1)["start"]
+        left, top, width, height, zoom = json.loads(f"[{start['window']}]")
+        assert min(left, top) >= 0 and left + width <= 1280 and top + height <= 589
+        assert 1099 < width / zoom < 1301 and 529 < height / zoom < 611
+        assert sorted(start["bar"].split(",")) == sorted(start["apps"].split(","))
+        assert start | row["start"] == start
+        windows.add(start["window"])
+    assert len(windows) == len(rows)
+
+
+def test_runs_that_only_the_words_or_the_contents_tell_apart_have_the_same_desk():
+    row = {"start": {"apps": "mail,calendar,chat,shop"}}
+    first = with_desk(row, "a", 1)["start"]
+    assert first == with_desk(row | {"twin": "a"}, "a-there", 1)["start"]
+    assert first not in (with_desk(row, "b", 1)["start"], with_desk(row, "a", 2)["start"])
+    silent, asked = (with_desk(row | {"alone": {"begins": "c", "asks": asks}}, name, 1)["start"] for name, asks in (("c-1", None), ("c-2", 20)))
+    assert silent == asked
+    own = {"apps": "mail,chat", "bar": "chat,mail", "window": "0,0,1280,589"}
+    assert with_desk({"start": own}, "a", 1)["start"] == own
 
 
 def starts(world, app, op, first, seed=1, **args):  # noqa: F811
