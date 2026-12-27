@@ -100,7 +100,9 @@ NEEDS = {
 }
 # How people say that something is not to be in the trash either.
 FOR_GOOD = r"\b(permanent\w*|for good|for ?ever|completely|entirely|wip(e|ed|ing)|skip\w*|bypass\w*)\b|\b(not|no|never|without|instead of|rather than|\w+n't)\b.{0,40}\b(trash|bin)\b|彻底|永久|永远|完全|抹掉|抹除|(不|别|无需|跳过).{0,8}回收站|[不别]留"
-NEEDS |= dict.fromkeys(files.FOR_GOOD.values(), FOR_GOOD)
+# What goes with a folder that is deleted.
+WITH_ALL = r"\b(everything|all|whole|entire|contents)\b|里面|整个|所有|全部|连同|内容"
+NEEDS |= dict.fromkeys((*files.FOR_GOOD.values(), "rm", "rm several"), FOR_GOOD) | {"rm folder": rf"(?=.*({FOR_GOOD})).*({WITH_ALL})"}
 # How people say that something is to stand there exactly like this, by what could become of it otherwise.
 AS_IT_IS = {
     "zeros": r"\b(zeros?|exactly|just like|as (it )?is|digits)\b|零|原样|完整|一字不差",
@@ -172,7 +174,7 @@ Row = dict[str, Any]
 
 # Clearer names for the reading model, which goes by the name more than by the explanation.
 CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another folder", "view.compress": "compress", "view.rename": "rename file", "view.rename folder": "rename folder", "view.new-folder": "new folder", "view.move-to-trash": "move to trash",
-          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
+          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "rm": "delete for good", "rm several": "delete for good", "rm folder": "delete a folder for good with everything in it", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
           "SearchDialog": "find and replace", "InsertAnnotation": "comment", "AssignLayout": "slide layout", "FormatArea": "fill box", "PageDialog": "page settings", "look up": "number from another file", "Move": "move tab", "Protect": "protect tab",
           "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "DecrementLevel": "make a point part of the one before it",
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",

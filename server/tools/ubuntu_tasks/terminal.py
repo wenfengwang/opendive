@@ -131,9 +131,9 @@ ACTIONS = [
     Action("mv", "file", "it is called “{name}”", lambda p, v, q: [f"mv {q(p['path'])} {q(new(p, v['name'] + ending(p['path'])))}"], named("names"), "path: the file; name: the new name", 1.5),
     Action("mv file", "file", "it is in the folder “{to}” and no longer where it was", lambda p, v, q: [f"mv {q(p['path'])} {q(v['to'])}"], to_folder, "path: the file; to: the path of the folder that it goes to", 1.5),
     Action("mv several", "files of a sort", "they are in the folder “{to}” and no longer where they were", lambda p, v, q: [f"mv {q(p['path'], f'*.{p['end']}')} {q(v['to'])}"], to_folder, "path: the folder that they are in; ending: what their names end with; to: the path of the folder that they go to", 2),
-    Action("rm", "file", "it is deleted", lambda p, v, q: [f"rm {q(p['path'])}"], given="path: the file"),
-    Action("rm folder", "own folder", "it is deleted with everything in it", lambda p, v, q: [f"rm -r {q(p['path'])}"], given="path: the folder", weight=0.7),
-    Action("rm several", "files of a sort", "they are deleted", lambda p, v, q: [f"rm {q(p['path'], f'*.{p['end']}')}"], given="path: the folder that they are in; ending: what their names end with", weight=1.5),
+    Action("rm", "file", "it is gone for good, and not in the trash either", lambda p, v, q: [f"rm {q(p['path'])}"], given="path: the file", weight=0.6),
+    Action("rm folder", "own folder", "it is gone for good with everything in it, and not in the trash either", lambda p, v, q: [f"rm -r {q(p['path'])}"], given="path: the folder", weight=0.4),
+    Action("rm several", "files of a sort", "they are gone for good, and not in the trash either", lambda p, v, q: [f"rm {q(p['path'], f'*.{p['end']}')}"], given="path: the folder that they are in; ending: what their names end with", weight=0.8),
     Action("unzip", "zip file", "everything in it has been taken out of it, into the folder “{to}”", lambda p, v, q: [f"unzip {q(p['path'])} -d {q(v['to'])}"], to_folder, "path: the zip file; to: the path of the folder", 1.5, other=lambda p, v, q: [f"unzip {q(p['path'])} -d {q(v['to'] + '/' + Path(p['path']).stem)}"]),
     Action("ls", "folder", "there is a new text file in it, called “{name}”, with the names of everything that is in this folder", lambda p, v, q: [f"ls {q(p['path'])} > {q(new(p, v['file']))}"], named("texts"), "path: the folder; name: the new file", 1.5, makes_text=True),
     Action("cat", "two texts", "there is a new text file next to them, called “{name}”, with all lines of the first one and after them all lines of the second one", lambda p, v, q: [f"cat {q(p['path'])} {q(p['second'])} > {q(new(p, v['file']))}"], named("texts"), "path: the first file; to: the path of the second file; name: the new file", 1.5, makes_text=True),
@@ -142,7 +142,7 @@ ACTIONS = [
     Action("grep", "log", "there is a new text file next to it, called “{name}”, with only those of its lines that have “{word}” in them", lambda p, v, q: [f"grep {quoted(v['word'])} {q(p['path'])} > {q(new(p, v['file']))}"], with_word, "path: the file; word: what the lines have in them; name: the new file", 2.5, makes_text=True),
     Action("head", "long text", "there is a new text file next to it, called “{name}”, with only its first {number} lines", lambda p, v, q: [f"head -n {v['number']} {q(p['path'])} > {q(new(p, v['file']))}"], some_lines, A_PART, makes_text=True),
     Action("tail", "long text", "there is a new text file next to it, called “{name}”, with only its last {number} lines", lambda p, v, q: [f"tail -n {v['number']} {q(p['path'])} > {q(new(p, v['file']))}"], some_lines, A_PART, 1.5, makes_text=True),
-    Action("chmod", "script", "it may be run as a program", lambda p, v, q: [f"chmod +x {q(p['path'])}"], given="path: the script", weight=1.5),
+    Action("chmod", "script", "it may be run as a program", lambda p, v, q: [f"chmod +x {q(p['path'])}"], given="path: the script", weight=1.0),
     Action("bash", "script", "it has been run once, in the folder where it is", lambda p, v, q: [f"bash {q(p['path'])}"], given="path: the script", weight=1.5),
 ]
 BY_ID = {a.id: a for a in ACTIONS}

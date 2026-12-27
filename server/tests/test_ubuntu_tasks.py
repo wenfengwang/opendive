@@ -767,9 +767,11 @@ def test_the_other_way_to_delete_begins_with_the_same_screen_and_ends_in_another
     ("view.move-to-trash", "put the boat photo in the trash", ""), ("view.move-to-trash", "delete the boat photo for good", "for good"), ("view.move-to-trash several", "把这三张照片彻底删掉", "for good"), ("view.move-to-trash", "把船的照片删掉", ""),
     ("view.move-to-trash", "put boat dot jpg in the trash", "ending of a file"), ("view.move-to-trash", "把boat.jpg放进回收站", "ending of a file"),
     ("view.delete-permanently-menu-item", "delete the boat photo", "not clear"), ("view.delete-permanently-menu-item", "delete the boat photo and don't put it in the trash", ""), ("view.delete-permanently-menu-item folder", "把船的文件夹删掉，不要放进回收站", ""), ("view.delete-permanently-menu-item", "把船的照片删掉", "not clear"),
+    ("rm", "delete the boat photo", "not clear"), ("rm", "delete the boat photo for good", ""), ("rm several", "把图片都彻底删掉", ""), ("rm folder", "delete the boats folder for good", "not clear"), ("rm folder", "delete the boats folder for good with everything in it", ""),
 ])
 def test_a_request_tells_the_trash_from_deleting_for_good(function, said, wrong):
-    task = {"app": "files", "functions": [function], "start": {"folder": "Pictures"}, "goal": {"ways": [{}]}, "changes": [{"function": function, "place": {"kind": "file", "path": "Pictures/boat.jpg", "says": ""}, "value": None}]}
+    app, begun = ("files", "folder") if function.startswith("view.") else ("terminal", "terminal")
+    task = {"app": app, "functions": [function], "start": {begun: "Pictures"}, "goal": {"ways": [{}]}, "changes": [{"function": function, "place": {"kind": "file", "path": "Pictures/boat.jpg", "says": ""}, "value": None}]}
     why = make.slip(task, {"lang": "zh" if functions.chinese(said) else "en", "files": {}}, said)
     assert wrong in why and bool(why) == bool(wrong)
 
