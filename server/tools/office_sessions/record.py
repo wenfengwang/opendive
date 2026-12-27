@@ -182,7 +182,7 @@ def read_catalog() -> Row:
 
 def luck(row: Row, seed: int) -> random.Random:
     """What a recording leaves to chance. It is the same for both halves of a pair, so they begin with the same picture, except for what the request depends on."""
-    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('look') else row['id']}")
+    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('pair') else row['id']}")
 
 
 def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: Codec, catalog: Row, seed: int, **options: Any) -> Row:
