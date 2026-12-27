@@ -49,7 +49,7 @@ NEXT_SECONDS = (1.0, 6.0)
 AMID_SECONDS, INTO_SECONDS, PHASE = (0.0, 1.5), (0.0, 0.8), (0.1, 0.85)
 
 
-def begun(row: Row) -> list[Row]:
+def at_once(row: Row) -> list[Row]:
     """The parts of a request after which the work can begin, see `Pace`. The first step that is hard to take back and all after it wait for the whole request."""
     steps = [step for _, step in steps_in(row["goal"])]
     most = next((n for n, step in enumerate(steps) if FOR_GOOD.search(f"{step.get('command')} {step.get('name')}")), len(steps))

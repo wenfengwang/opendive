@@ -14,7 +14,7 @@ from office_sessions.quick import do
 from office_sessions.record import read_catalog, record
 from PIL import Image
 from sd_server.native import session_file
-from sd_server.native.format import Click, Codec, Settings, Status
+from sd_server.native.format import Click, Codec, Settings, Status, TypeText
 from test_native_format import ByteTokenizer
 from test_ubuntu_tasks import ada, of_kind  # noqa: F401
 from ubuntu_tasks.desk import Started, calm
@@ -96,7 +96,7 @@ def test_a_search_leaves_nothing_selected_where_it_began(ada):  # noqa: F811
 
 def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811
     codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
-    sound, words = np.zeros(16000, np.int16), [{"t": 0.1, "end": 0.3, "text": "Do"}, {"t": 0.4, "end": 0.6, "text": "it"}, {"t": 0.7, "end": 0.9, "text": "now"}]
+    sound, words = np.zeros(13 * 16000, np.int16), [{"t": 0.1, "end": 0.3, "text": "Do"}, {"t": 12.1, "end": 12.3, "text": "it"}, {"t": 12.4, "end": 12.6, "text": "now"}]
     voice, out = tmp_path / "voice", tmp_path / "sessions"
     for folder in (voice / "clips", out / "audio", out / "screens"):
         folder.mkdir(parents=True)
@@ -105,11 +105,13 @@ def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tm
     with wave.open(str(voice / "clips/en000-1.wav"), "wb") as file:
         file.setparams((1, 2, 16000, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
-    row = task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "B4"}, "value", value=17), step({"sheet": "Orders", "rows": [4, 4]}, "Bold"))
+    row = task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "B4"}, "value", value=17), step({"sheet": "Orders", "rows": [4, 4]}, "Bold")) | {"first": [{"words": 1, "asks": [], "steps": 1}]}
     result = record(row, ada.parent, tmp_path / "run", [Clip(sound.astype("float32"), tuple(words))], codec, known, 1)
     assert result["right"] and result["ended"] == "finish" and not result["missed"] and not result["problem"] and not result["log"]
     session = convert("office-1", tmp_path / "run", row, [(voice, "en000-1")], out, codec)
-    acts = [unit.reply.action for unit in session.units if unit.reply.action]
+    acts, (_, *late) = [unit.reply.action for unit in session.units if unit.reply.action], session.info["words"]
+    early = [unit.reply.action for unit in session.units[: int(late[0]["t"])] if unit.reply.action]
+    assert TypeText("17") in early and Status("finish") not in early and len(early) < len(acts) - 1
     assert isinstance(acts[0], Click) and acts[-1] == Status("finish") and Image.open(out / session.units[0].screen).size == (1920, 1080)
     session_file.write(out / "all.jsonl", [session])
     assert not session_file.check([out / "all.jsonl"], codec)
