@@ -1002,6 +1002,23 @@ def test_another_value_is_written_over_the_first_one_without_taking_that_back(co
         assert office.words["One", 1, 1] == "B2" and office.given.count("Undo") == 2 and not hand.problem and not hand.missed
 
 
+GOLD, TEAL = (step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color) for color in (0xFFBF00, 0x158466))
+LOW, HIGH = (step("RowHeight", {"rows": [2, 2]}, RowHeight=height) for height in (1000, 2000))
+
+
+@pytest.mark.parametrize("first, second, holds", [(GOLD, TEAL, lambda office: office.looks["One", 1, 1, "BackgroundColor"] == "Teal"), (LOW, HIGH, lambda office: office.height == "2 cm")])
+def test_another_value_goes_into_what_is_still_open_for_the_first_one(codec, monkeypatch, first, second, holds):
+    monkeypatch.setattr(pace, "named", lambda *_: True)
+    opened = Counter()
+    for seed in range(8):
+        line = {"kind": "correct", "text": "wait make that the other one", "when": {"done": 0, "into": True}, "undo": [], "changes": task(second)["changes"], "goal": {"file": "Table.xlsx", "ways": [[second]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, task(first, request="change B 2", lines=[line]), seed)
+        whats = [note["what"] for note in hand.notes.values() if "what" in note]
+        assert holds(office) and "Undo" not in office.given and not hand.problem and not hand.missed and not {"close the list", "close the dialog"} & {*whats}
+        opened[sum(what.startswith(("open the colors", "menu: Format > Rows")) for what in whats)] += 1
+    assert opened[1] and max(opened) <= 2
+
+
 def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch):
     plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [step("Italic", {"cells": "B2"}, Italic=False)]}]
     for seed in range(4):

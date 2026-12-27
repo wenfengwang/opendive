@@ -259,6 +259,17 @@ def steps_in(goal: Row) -> list[tuple[str, Row]]:
     return [(part["file"], step) for part in goal.get("parts", [goal]) for step in part["ways"][0]]
 
 
+def colors_in(look: Row) -> list[Row]:
+    """What stands in a list that is open."""
+    return [i for w in look["windows"] if w["role"] not in ("frame", "dialog") for i in w.get("items", ())]
+
+
+def alike(one: tuple[str, Row], other: tuple[str, Row]) -> bool:
+    """Whether two steps set the same thing at the same place, perhaps to different values."""
+    what = lambda file, step: (file, step["at"], step.get("command") or step["name"])
+    return what(*one) == what(*other)
+
+
 def dialogs(look: Row) -> list[Row]:
     return [w for w in look["windows"] if w["role"] not in ("frame", "window")]
 
@@ -316,6 +327,8 @@ class Person:
         # What is written over an earlier value is taken back together with it.
         self.before: dict[tuple[str, str], int] = {}
         self.by_hand: list[tuple[str, Row]] = []
+        # Whether a dialog is still open in which another value is to be set now.
+        self.still = False
         # The file, the tab or the dialog that the next move is about, as long as it does nothing else, and how many steps of a task are done.
         self.stage, self.done = "", 0
 
@@ -391,7 +404,7 @@ class Person:
         tried = ""
         for _ in range(6):
             if self.now["menus"]:
-                yield from self.press("escape", "close the menu", lambda s: not s["menus"])
+                yield from self.press("escape", "close the menu", lambda s, count=len(self.now["menus"]): len(s["menus"]) < count)
             elif some := dialogs(self.now):
                 last, count = some[-1], len(some)
                 buttons = [i for i in last["items"] if i["role"] == "push button" and i["name"] not in ("", "Help")]
@@ -1491,7 +1504,11 @@ class Person:
         """Picks a color, or none: at the arrow beside a button, or in the window that sets everything about cells or letters."""
         letters = command in ("Color", "FontColor")
         name = COLORS.get(value) or ("Automatic" if letters else "No Fill")
-        if (letters or self.now["app"] == "scalc") and self.rng.random() >= self.habit and self.rng.random() * sum(self.ways.values()) < sum(self.ways[kind] for kind in ("menu", "popup", "keys")):
+        before = self.now["undo"]
+        if self.listed_color(name)(self.now):
+            yield from self.from_list(None, name, "", lambda s: s["undo"] != before)
+            return
+        if self.still or (letters or self.now["app"] == "scalc") and self.rng.random() >= self.habit and self.rng.random() * sum(self.ways.values()) < sum(self.ways[kind] for kind in ("menu", "popup", "keys")):
             yield from self.color_in_window("Font Effects" if letters else "Background", name)
             return
         # In the side bar the arrow is a button of its own, on a tool bar it is the right end of the button.
@@ -1503,7 +1520,6 @@ class Person:
         self.used = Route("side" if beside else "tool", (command,))
         _, top, right, bottom = (beside or tool)["box"]
         arrow = [right + 4, top, right + 14, bottom] if beside else [right - 10, top, right - 4, bottom]
-        before = self.now["undo"]
         yield from self.from_list(arrow, name, "open the colors in the side bar" if beside else "open the colors", lambda s: s["undo"] != before)
 
     def color_in_window(self, page: str, name: str) -> Moves:
@@ -1521,15 +1537,18 @@ class Person:
             yield from self.from_list(next(i for i in window["items"] if i["role"] == "toggle button" and i["under"] == "Font Color")["box"], name, "open the colors in the window")
         yield from self.confirm()
 
-    def from_list(self, arrow: Box, name: str, what: str, until: Until | None = None) -> Moves:
-        """Opens a list of colors and picks one."""
-        listed = lambda s: [i for w in s["windows"] if w["role"] not in ("frame", "dialog") for i in w.get("items", ())]
-        there = lambda s: next((i for i in listed(s) if i["name"] == name and i["role"] != "label"), None)
-        yield from self.click(arrow, what, there)
+    def listed_color(self, name: str) -> Callable[[Row], Row | None]:
+        return lambda s: next((i for i in colors_in(s) if i["name"] == name and i["role"] != "label"), None)
+
+    def from_list(self, arrow: Box | None, name: str, what: str, until: Until | None = None) -> Moves:
+        """Opens a list of colors, or takes the one that is open, and picks one."""
+        there = self.listed_color(name)
+        if arrow:
+            yield from self.click(arrow, what, there)
         if not (entry := there(self.now)):
             raise Stuck("the colors do not open")
         if entry["role"] == "list item":
-            yield from self.read_names(entry, listed(self.now))
+            yield from self.read_names(entry, colors_in(self.now))
         yield from self.click(entry["box"], f"pick {name}", until or (lambda s: not there(s)))
 
     def read_names(self, entry: Row, listed: list[Row]) -> Moves:
@@ -1543,11 +1562,13 @@ class Person:
         at = row.index(entry)
         spot = lambda i: grid(*(rng.uniform(a + (b - a) / 3, b - (b - a) / 3) for a, b in ((i["box"][0], i["box"][2]), (i["box"][1], i["box"][3]))))
         beside = [i for i in row[max(0, at - 3) : at + 4] if i is not entry]
-        if not beside or rng.random() < 0.5:
-            yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
-            return
-        wrong = rng.choice(beside)
-        yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, beside {entry['name']}", slip="color", box=wrong["box"], named=True)
+        under = [i for i in listed if i["role"] == "list item" and all(a <= p <= b for a, p, b in zip(grid(*i["box"][:2]), self.pointer, grid(*i["box"][2:])))]
+        if not under:
+            if not beside or rng.random() < 0.5:
+                yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
+                return
+            wrong = rng.choice(beside)
+            yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, beside {entry['name']}", slip="color", box=wrong["box"], named=True)
         x, y = spot(entry)
         yield from self.do(Hover((x, y)), f"go on to {entry['name']}", box=entry["box"])
         yield from self.do(Hover((x + rng.choice((-1, 1)), y + rng.choice((-2, 2)))), f"move a little on {entry['name']}, so that its name comes", box=entry["box"], named=True)
@@ -1626,7 +1647,9 @@ class Person:
             yield from self.write(text[len(less) :], "write the rest")
 
     def dialog(self, command: str) -> Moves:
-        yield from self.command(command, lambda s: dialogs(s))
+        still, self.still = self.still, False
+        if not still:
+            yield from self.command(command, lambda s: dialogs(s))
         if not dialogs(self.now):
             raise Stuck(f"no dialog for {command}")
         return dialogs(self.now)[-1]
@@ -2550,7 +2573,10 @@ class Person:
                 self.before[file, str(step["at"])] = before
             elif (file, step) in gone:
                 off.setdefault(file, before)
-        if self.begun and self.now["title"].startswith(self.begun[0].rpartition("/")[2]) and (more := self.now["undo"][-1] - self.begun[2]) > 0:
+        again = bool(self.begun and self.todo and self.begun[1] != self.todo[0][1] and alike(self.begun[:2], self.todo[0]))
+        if again:
+            self.before[self.begun[0], str(self.begun[1]["at"])] = self.begun[2]
+        elif self.begun and self.now["title"].startswith(self.begun[0].rpartition("/")[2]) and (more := self.now["undo"][-1] - self.begun[2]) > 0:
             file, step, before = self.begun
             if (file, step) in wanted and file not in off and more == 1 and IN_PARTS.match(step.get("command", "")):
                 # It has just been done, and stays.
@@ -2561,7 +2587,10 @@ class Person:
         self.past, self.begun = [one for one in self.past if one[:2] in wanted], None
         if any(before >= off.get(file, before + 1) for file, _, before in self.past):
             raise Stuck("something that stays would be taken back too")
-        yield from self.back()
+        if again and not off and (dialogs(self.now) or colors_in(self.now)):
+            self.still, self.stays = bool(dialogs(self.now)), self.now["chosen"]
+        else:
+            yield from self.back()
         for file in sorted(off, key=lambda file: not self.now["title"].startswith(file.rpartition("/")[2])):
             yield from self.front(file)
             yield from self.take_back(off[file])
