@@ -194,11 +194,21 @@ def beside(row: Row) -> list[str]:
     return [BUTTONS[program] for program in ("files", *sorted(used), *(["terminal"] if "commands" in row else []))]
 
 
+def fill_dock(desktop: Desktop, row: Row, seed: int) -> None:
+    """The programs that the task names itself, or those of the earlier recording. Only if nobody says any, others in every recording."""
+    before = row.get("as_before", {})
+    if order := row["start"].get("dock") or before.get("dock"):
+        dock.put(desktop, order)
+    elif not before:
+        dock.shuffle(desktop, luck(row, seed, "/dock"), beside(row))
+
+
 def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: Codec, catalog: Row, seed: int, **options: Any) -> Row:
     """The folder gets the log and the pictures the model would have been given. `clips` has the request, and then whatever the user says after it.
 
     With `points` in the row, the request and each line only ask for a place in the table, one after the other.
     With `as_before`, the window is dressed and the dock is filled as in another recording of this task, and the user begins to speak at the same moment.
+    With `dock` in `start`, these programs are in the dock.
     With `first`, somebody begins before the request is over, see `at_once`.
     """
     folder.mkdir(parents=True)
@@ -213,11 +223,9 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
     pace = random.Random(rng.random())
     with Desktop(Ubuntu(for_training=True)) as desktop:
         # What the desktop is set to is compared with this at the end, so the dock is filled first.
-        order = before.get("dock") if before else dock.shuffle(desktop, luck(row, seed, "/dock"), beside(row))
-        if before and order:
-            dock.put(desktop, order)
-        start = {name: value for name, value in row["start"].items() if name != "dock"}
-        started = Started(desktop, row | {"start": start, "goal": further[-1]["goal"] if further else row["goal"]}, worlds)
+        fill_dock(desktop, row, seed)
+        started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
+        order = [program for program, icon in dock.icons(desktop).items() if icon.own]
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
             clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app and "commands" not in row else {}
