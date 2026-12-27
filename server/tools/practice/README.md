@@ -75,7 +75,18 @@ We have tried the loop on two 96 GB GPUs, with 16 tasks in a step, eight tries o
 
 - **The first step** took 16 minutes. The tries took 11 of them, including the start of the service, and the learning almost five, with up to 67 GB. The chances in the service and in the training were 1.3% apart on average, and 3.7% in the digits of points.
 - **The second step** had 108 of its 128 tries when we stopped it. After the first learning, 48 of them were right, and before the practice, 18 of 48 tries of the same tasks. So we can't tell whether they went better. But they took longer, with 24 actions on average instead of 17. The 95% interval of the difference goes from 1 to 18.
-- **We weigh the tries in another way since then.** In the first step of this trial, the word that ends a try had 40% of all weight, and it was pushed down 1.8 times as much as up. Most of the push down came from three tasks that always went wrong. Weighed as today, the word would have 12% in the same tries, and be pushed up about as much as down. We don't know yet whether the old way made the tries longer, and nothing has been practiced with the new one.
+- **We weigh the tries in another way since then.** In the first step of this trial, the word that ends a try had 40% of all weight, and it was pushed down 1.8 times as much as up. Most of the push down came from three tasks that always went wrong. Weighed as today, the word has 12% in the same tries and is pushed up about as much as down.
+- **The old way can explain the longer tries.** We have learned once more from the same 128 tries, now with today's weights. Then we looked at the seconds in which the model did something else than end the try, and at how likely it would have been to end it there instead:
+
+  | Tasks that went | Tries | Before | After the old way | After today's |
+  | --- | --- | --- | --- | --- |
+  | right in some tries, wrong in others (12) | 94 | 0.92% | 0.27% | 0.88% |
+  | always wrong (3) | 20 | 1.44% | 0.04% | 0.82% |
+  | always right (1) | 8 | 0.23% | 0.02% | 0.14% |
+
+  In the first group, the old way made this 71% less likely (95% interval: 64% to 81%), and a second learning in the old way came out the same. For 24 actions instead of 17, about 30% would be enough. After today's way, it's 4% less likely (from 20% less to 18% more), so we can't tell it from no change. In the tasks that always went wrong, it still falls, by 43% (21% to 45%).
+- **One learning moves the model far.** The KL of a learned second is 0.050 after the old way and 0.059 after today's. For one update, 0.01 to 0.05 is usual. So the next trial takes a smaller learning rate.
+- **We haven't practiced with today's weights yet.** What we have compared are 122 of the same tries that the model has just learned from, without the six that are too long for its context. That shows what a learning changes, but not whether the model gets better.
 - **Eight sessions were too many for one GPU.** In the first step, 19 of 3,428 answers came more than a second late. In the second one, with its longer tries, 234 of 4,549 did.
 
 An earlier version went through three whole steps. The chances were 1.2% to 1.3% apart in them, and 3.2% to 3.9% in the digits of points.
