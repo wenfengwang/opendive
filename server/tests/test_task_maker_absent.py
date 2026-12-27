@@ -154,6 +154,7 @@ ALONE_PREP = Thing("own event", ("event", "e1"), {}, (), "Weekend shift prep", '
     (FAR, EVERYWHERE, "There's no mail from Gareth Mills in the inbox or the archive.", "half"),
     (FAR, WHOLE, "There's no mail from Gareth Mills in the spam or the trash.", "half"),
     (FAR, WHOLE, "There's no mail from Gareth Mills in your whole mailbox.", None),
+    (FAR, WHOLE, "The mail from Gareth Mills isn't in your inbox anywhere.", "half"),
     (ROW, SHEETS, "There's no Gareth Mills on any of the four sheets.", None),
     (ROW, SHEETS, "There's no Gareth Mills in any sheet.", None),
     (ROW, SHEETS, "The Gareth Mills row isn't in the second sheet.", "half"),
@@ -194,6 +195,19 @@ def test_the_same_in_mandarin(full):
         with pytest.raises(Bad) as problem:
             check(looks, said)
         assert absent.SAY["zh"][why].partition("{")[0] in str(problem.value)
+
+
+@pytest.mark.parametrize("op, said, fine", [("mail_open", "没有五月的，四月的在这儿，要拿这封吗？", False), ("mail_open", "没有五月的，四月的在这儿，是要这封吗？", True), ("cart", "没有五月的，四月的在这儿，要拿这个吗？", True)])
+def test_nobody_takes_a_mail(full, op, said, fine):
+    if full.lang == "en":
+        return
+    thing = Thing("mail", ("detail",), {"op": op, "args": {}}, (), "五月", "五月的账单", ({},), ("四月的那封",), ("四月的账单",))
+    check = lambda: absent.fitting(full, thing, [["mail.search", "账单"]], "打开五月的账单", said)
+    if fine:
+        assert check() == said
+        return
+    with pytest.raises(Bad, match="拿"):
+        check()
 
 
 def test_the_places_in_words(full):

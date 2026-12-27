@@ -26,7 +26,6 @@ from itertools import permutations
 from pathlib import Path
 from typing import Any
 
-from closed_loop.tasks_world import calendar as cal
 from closed_loop.tasks_world.core import mentions
 
 from . import absent, asks

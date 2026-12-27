@@ -102,6 +102,7 @@ telegram = "this is a telegram: every sentence needs its verb and its small word
 says_no = "this has to say no: none of the things that are there is meant"
 just_one = "only one thing is there instead: ask whether to take it, and not which one"
 just_which = "several things are there instead: ask which one"
+taken = "nobody takes a mail or an event: ask whether this one is meant"
 typing = "this only says what to type or to look for: say what is to be different"
 other_function = "from this nobody can tell that it is to be like this: {after}"
 no_function = "there is a setting for this"
@@ -137,7 +138,7 @@ write_near = """一个人坐在电脑前，旁边的朋友听他说要办什么�
 
 JSON 里的 `said` 是五种不同的说法。每一种不超过二十六个字：先说没有那样东西，再说现有的是什么，问是不是要它。只有最后一个问号。每样东西用一两个词就够，没有人会把整个标题念出来。现有的有两三样时，按列出来的先后全点到，问要哪一个。
 
-要像坐在旁边的人真会说出口的话：顺口，每一句都完整，该有的字都有。比如“没有绿杯子，只有一个蓝的，用那个行吗？”“库房的钥匙没找到，车库的在这儿，要拿这把吗？”没有人会对朋友说“没绿杯，有蓝杯，用？”。不道歉，不说为什么没有，不出别的主意，不重复请求。那样东西朋友没见过，只知道刚才听到的，所以照那个人的叫法说。
+要像坐在旁边的人真会说出口的话：顺口，每一句都完整，该有的字都有。比如“没有绿杯子，只有一个蓝的，用那个行吗？”“库房的钥匙没找到，车库的在这儿，是要这把吗？”没有人会对朋友说“没绿杯，有蓝杯，用？”。不道歉，不说为什么没有，不出别的主意，不重复请求。那样东西朋友没见过，只知道刚才听到的，所以照那个人的叫法说。
 
 用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
 write_nothing = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。朋友去找了，他说的那样东西没有，也没有像它的。你写朋友说的话。
@@ -197,6 +198,7 @@ telegram = "太省字了：说“没有”“没找到”，不说“没某某�
 says_no = "要说不用了：现有的都不是要的"
 just_one = "现有的只有一样：问要不要用它，不问哪一个"
 just_which = "现有的不止一样：问要哪一个"
+taken = "邮件和日程没人会说“拿”：问是不是要这一个"
 typing = "这只是说要输入什么、找什么：说出要变成什么样"
 other_function = "听不出要的是这样：{after}"
 no_function = "有这样的设置"

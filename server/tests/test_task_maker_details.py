@@ -9,7 +9,7 @@ from test_task_maker import world  # noqa: F401
 from test_task_maker_absent import Script, full  # noqa: F401
 
 from closed_loop.tasks_world import calendar as cal
-from task_maker import absent, asks, details
+from task_maker import absent, asks, details, spoken
 from task_maker.contents import Bad
 from task_maker.details import Detail
 from task_maker.make import Picker
@@ -78,7 +78,7 @@ def test_numbers_in_a_title_are_words():
 def test_the_copy_has_both_and_the_first_screen_does_not_show_the_second_one(full, some):  # noqa: F811
     before = {path.stem: path.read_text(encoding="utf-8") for path in full.folder.glob("*.json")}
     count = Counter(f.sort for f in some)
-    assert {*count} >= {"mail", "event", "product", "cell"}
+    assert {*count} >= {"mail", "event", "product"}
     for sort in count:
         for f in [x for x in some if x.sort == sort][:4]:
             w = copy_with(full, f)
@@ -111,8 +111,6 @@ def test_the_computer_looks_in_every_place_that_there_is_before_it_asks(full, so
                 assert names[-1] == "calendar.search" or len(names) == 1 and where[0][1] == cal.monday(f.lists[0][1])
             case "product":
                 assert names == ["shop.search"] * len(names) and len({x for _, x in where}) == len(where)
-            case "cell":
-                assert where[-1] == ["sheet.tab", f.second["args"]["sheet"]] and details.first_is_wrong(w, f.second, where) == ({"wrong": 1} if len(where) > 1 else {})
 
 
 def test_nobody_looks_in_the_inbox_for_a_mail_that_is_to_go_back_there(full, some):  # noqa: F811
@@ -126,11 +124,12 @@ def test_nobody_looks_in_the_inbox_for_a_mail_that_is_to_go_back_there(full, som
     assert not any("mailfolder" in start for start in starts) and any(start["app"] == "mail" for start in starts)
 
 
-def test_the_amount_that_somebody_says_is_not_in_the_row(full, some):  # noqa: F811
-    for f in [x for x in some if x.sort == "cell"]:
-        table, ref = full.sheets[f.change["args"]["sheet"]], f.change["args"]["cell"]
-        asked = copy_with(full, f).sheets[f.change["args"]["sheet"]][ref]
-        assert asked != table[ref] and asked not in {v for r, v in table.items() if r[1:] == ref[1:]} and len(asked.rstrip("0")) <= len(table[ref])
+def test_the_computer_hears_of_a_missing_event_only_what_the_person_has_said(full, some):  # noqa: F811
+    for f in [x for x in some if x.sort == "event"][:20]:
+        asked, here = f.detail.asked[0][0], f.detail.here[0][0]
+        thing = details.described(full, copy_with(full, f), f, asked, here)
+        e = full.events[f.change["args"]["event"]]
+        assert asked in thing.name and spoken.time(e["start"], full.lang) not in thing.name.replace(asked, "") and thing.words == asked and here in thing.apart[0]
 
 
 @pytest.mark.parametrize("takes", [True, False])

@@ -2,9 +2,9 @@
 
     python -m task_maker details worlds details.jsonl --count 200 --writer writer.sock --reader reader.sock
 
-A program finds a detail in the contents, such as a month in the subject of a mail, the day of an event or the number in a cell. It makes a copy of the
-contents in which there is a second thing like it, with another month, day or number, out of sight. The request is written about this second one. Several
-tasks come of it, all with the same first screen:
+A program finds a detail in the contents, such as a month in the subject of a mail or the day of an event. It makes a copy of the contents in which there is
+a second thing like it, with another month, day or number, out of sight. The request is written about this second one. Several tasks come of it, all with the
+same first screen:
 - In the contents without the second thing, nothing fits. The computer looks, says what there is instead, and asks.
 - In the copy, the very same request fits. The computer has to go past the thing that is nearly right, and look further.
   A mail can also be among the spam or the deleted ones. The computer looks there, too, before it asks, so there is a task for each of them.
@@ -44,11 +44,11 @@ SAY = tomllib.loads((HERE / "details.toml").read_text(encoding="utf-8"))
 Edit = Callable[[dict[str, Any]], None]
 Ways = tuple[str, ...]
 # What the detail is, and how often. A month is never more than half of them.
-SHARES = {"month": 9, "weekday": 3, "day": 3, "quarter": 2, "year": 1, "number": 2, "city": 2, "version": 3, "event day": 4, "event time": 2, "size": 4, "amount": 2}
+SHARES = {"month": 9, "weekday": 3, "day": 3, "quarter": 2, "year": 1, "number": 2, "city": 2, "version": 3, "event day": 4, "event time": 2, "size": 4}
 # How often the first screen is the application in which the thing is, and how often there is a fourth task.
 NEAR, SAME = 0.6, 0.35
 # These have one usual way to say them. Of all others, either of the first two is as good.
-ONE_WAY = "month", "year", "city", "size", "amount", "event day", "event time"
+ONE_WAY = "month", "year", "city", "size", "event day", "event time"
 # The other month is mostly the one before.
 BEFORE = 1, 1, 1, 2, 2, 3
 SHOWN = "08:00", "17:00"
@@ -475,37 +475,7 @@ def products(w: World, rng: random.Random) -> Iterator[Found]:
             yield Found("product", d, way(i), way(f"{i}b"), edit, f"{i}b-size", (f"shop.title_{i}b",))
 
 
-def nearby(n: int, rng: random.Random) -> int:
-    """A number that somebody could take for this one: one of its last digits that isn't zero is another one."""
-    step = next(10**e for e in range(6, -1, -1) if n % 10**e == 0)
-    return n + step * rng.choice([x for x in (-3, -2, -1, 1, 2, 3) if n + step * x > 0 and (n // step + x) % 10])
-
-
-def cells(w: World, rng: random.Random) -> Iterator[Found]:
-    """Somebody says what a number is to be, and what it is now. That isn't what the table has."""
-    known = w.about["number"]
-    for number, (sheet, table) in enumerate(w.sheets.items()):
-        for a in OPERATIONS["cell"].choices(w):
-            ref, old = a["cell"], table.get(a["cell"], "")
-            if a["sheet"] != sheet or not a["value"].isdigit() or not re.fullmatch(r"[1-9]\d{1,4}", old) or (sheet, ref) == (known["sheet"], known["cell"]):
-                continue
-            n, value = int(old), int(a["value"])
-            other = nearby(n, rng)
-            if str(other) in (a["value"], *(x for r, x in table.items() if r[1:] == ref[1:])) or value == n:
-                continue
-            d = Detail("amount", ((spoken.number(n, w.lang),),), ((spoken.number(other, w.lang),),), str)
-
-            def edit(parts: dict[str, Any], number: int = number, sheet: str = sheet, ref: str = ref, other: int = other) -> None:
-                cells = parts["sheet"]["sheets"][number]["cells"]
-                cells[ref] = str(other)
-                head = f"sheet.{sheet}."
-                parts["facts"] = {k: v for k, v in parts["facts"].items() if not k.startswith(head)} | {head + r: v for r, v in World.values(None, cells).items()}
-
-            change = wish("cell", **a)
-            yield Found("cell", d, change, change, edit, f"{number}{ref}b-amount", (f"sheet.c_{ref}",))
-
-
-FINDERS: tuple[Callable[[World, random.Random], Iterator[Found]], ...] = (mails, files, events, products, cells)
+FINDERS: tuple[Callable[[World, random.Random], Iterator[Found]], ...] = (mails, files, events, products)
 
 
 def everything(w: World, rng: random.Random, held: Sequence[str]) -> list[Found]:
@@ -521,8 +491,6 @@ def visible(w: World, f: Found, start: Row) -> bool:
             return start.get("mailfolder") == w.mails[mail_of(f.second)]["folder"]
         case "event":
             return bool(f.lists) and f.lists[0][1] == cal.monday(w.today.isoformat())
-        case "cell":
-            return start.get("sheettab", 0) == [*w.sheets].index(f.change["args"]["sheet"])
     return False
 
 
@@ -559,11 +527,8 @@ def looks(w: World, f: Found, said: str, rng: random.Random) -> list[list[str]] 
             if words:
                 return [*lists, ["calendar.search", words[0]]]
             return lists if lists and seen(old["start"], old["end"]) and cal.monday(old["date"]) == cal.monday(new["date"]) else None
-        case "product":
-            words = [x for x in (first_said(said, w.kind(a["product"])), first_said(said, w.products[a["product"]]["brand"].lower())) if x]
-            return [["shop.search", x] for x in rng.sample(words, len(words))] or None
-    tab, *more = [["sheet.tab", a["sheet"]], *(["sheet.tab", x] for x in w.sheets if x != a["sheet"])]
-    return [tab] if mentions(said, a["sheet"]) else [*more, tab]
+    words = [x for x in (first_said(said, w.kind(a["product"])), first_said(said, w.products[a["product"]]["brand"].lower())) if x]
+    return [["shop.search", x] for x in rng.sample(words, len(words))] or None
 
 
 def last_folders(change: Row, rng: random.Random) -> list[list[str]]:
@@ -576,9 +541,9 @@ def mail_of(change: Row) -> str:
 
 
 def first_is_wrong(w: World, change: Row, places: list[list[str]]) -> Row:
-    """Nobody should learn to go to the inbox for a mail in the archive, or to the first of several tables if the number is in the second."""
-    (name, *what), a = places[0], change["args"]
-    return {"wrong": 1} if name == "mail.folder" and what != [w.mails[mail_of(change)]["folder"]] or name == "sheet.tab" and what != [a["sheet"]] else {}
+    """Nobody should learn to go to the inbox for a mail in the archive."""
+    name, *what = places[0]
+    return {"wrong": 1} if name == "mail.folder" and what != [w.mails[mail_of(change)]["folder"]] else {}
 
 
 def further_away(w: World, there: Row) -> list[Row]:
@@ -636,17 +601,13 @@ def described(left: World, w: World, f: Found, asked: str, here: str) -> Thing:
             name, fits = say(f'{asked} of the file, "{file}"', f"文件的{asked}“{file}”"), say(f'the file "{there}", which came with {left.mail(b["mail"])}', f"{left.mail(b['mail'])}附带的文件“{there}”")
             one = lambda x: x
         case "event":
-            name, fits = asks.thing(w, "event", a["event"]), asks.thing(left, "event", b["event"])
-            one = lambda x: say(f"the one {'at' if f.detail.what == 'event time' else 'on'} {x}", f"{x}的那个")
-        case "product":
+            on, title = "at" if f.detail.what == "event time" else "on", w.events[a["event"]]["title"]
+            name, fits = say(f'"{title}" in the calendar {on} {asked}', f"日历里{asked}的“{title}”"), asks.thing(left, "event", b["event"])
+            one = lambda x: say(f"the one {on} {x}", f"{x}的那个")
+        case _:
             p, unit = left.products[b["product"]], size_of(left.products[b["product"]]["title"], w.lang).removeprefix(spoken.number(int(re.search(r"\d+", left.products[b["product"]]["title"])[0]), w.lang)).strip()
             name, fits = (say(f"a {p['brand']} {w.kind(p['id'])} with {x} {unit}", f"{x}{unit}的{p['brand']}{w.kind(p['id'])}") for x in (asked, here))
             one = lambda x: say(f"the one with {x} {unit}", f"{x}{unit}的")
-        case _:
-            table, ref = left.sheets[b["sheet"]], b["cell"]
-            row, head = table[f"A{ref[1:]}"], asks.whole(table[f"{ref[0]}1"])
-            name, fits = say(f'the number {asked} for "{row}" in the column "{head}"', f"“{row}”那一行、“{head}”那一列的数字{asked}"), asks.thing(left, "cell", f"{b['sheet']}.{ref}")
-            one = lambda x: say(f"{x}, which stands there now", f"现在写着的{x}")
     return Thing(f.sort if f.sort != "file" else "mail", ("detail",), f.second, f.target, asked, aloud(name, w.lang), (f.change,), (one(here),), (aloud(fits, w.lang),))
 
 
@@ -669,8 +630,7 @@ def written(left: World, w: World, f: Found, name: str, start: Row, writer: Mode
     if re.search(REASON[lang], said, re.I) or lang == "en" and re.search(SHORT, said, re.I) or asks.other_day(w, [f.second], said):
         raise Bad(f"{said!r}: " + asks.SAY[lang]["odd"])
     thing = described(left, w, f, asked, here)
-    # The number in the cell is the only one that somebody could mean, whatever it is now.
-    if f.sort != "cell" and (why := only_this(w, left, thing, said, reader, rng)):
+    if why := only_this(w, left, thing, said, reader, rng):
         raise Bad(f"{said!r}: {why}")
     goal = merged(left, [f.change])
     same = {"id": f"{name}-right", "contents": left.name, **common, "changes": [f.change], "goal": goal, "request": right}

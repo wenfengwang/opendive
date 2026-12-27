@@ -17,7 +17,6 @@ import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import suppress
 from copy import copy
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -67,6 +66,7 @@ WHERE = {"en": r"\b(mails?|emails?|e-mails?|inbox|archive|trash|calendars?|week|
 # What the folders of the mail are called, and words that stand for the other places in which the computer has looked.
 FOLDERS = {"en": {"inbox": "inbox", "archive": "archive", "spam": "spam|junk", "trash": "trash|bin"}, "zh": {"inbox": "收件箱", "archive": "归档", "spam": "垃圾邮件", "trash": "垃圾箱|回收站|废纸篓|已删除"}}
 FOLDER = {"en": rf"\b({'|'.join(FOLDERS['en'].values())})\b", "zh": "|".join(FOLDERS["zh"].values())}
+ONLY_THERE = {"en": rf"\b({'|'.join(FOLDERS['en'].values())}) (anywhere|everywhere)\b", "zh": f"({'|'.join(FOLDERS['zh'].values())})里?(哪|到处|都?翻遍)"}
 EVERYWHERE = {"en": r"\b(any other|all (the |of the |your |my )?(e?-?mails?|folders|sheets|tabs)|any of (the|your) (\w+ )?(folders|sheets|tabs)|(the|your) (whole|entire) mailbox|anywhere|everywhere|search\w*)\b", "zh": "所有|到处|哪|搜|别的|其他|其它|全部?邮|整个|邮箱里?都|遍"}
 SEVERAL = {"en": r"\b(sheets|tabs|tables|any (sheet|tab|table)|neither|both|either)\b", "zh": "[两三四几]张|每|都"}
 ONE_WEEK = {"en": r"\bweek\b|\bweek's\b", "zh": "周|星期|礼拜"}
@@ -74,6 +74,8 @@ ONE_WEEK = {"en": r"\bweek\b|\bweek's\b", "zh": "周|星期|礼拜"}
 SEARCHED = "inbox", "archive"
 # Only a search goes through everything.
 THOROUGH = {"en": r"\b(all|every\w*|whole|entire\w*|anywhere|nowhere|through|search\w*)\b", "zh": "遍|全(?=[都部看翻查找列相])|所有|整个|到处|哪[儿里]?都|搜"}
+# Only things for sale are taken. Nobody takes a mail or an event.
+TAKEN = "cart", "product_open", "saved_for_later"
 # Among many others there may be a few that are missing as well.
 EVERY_OTHER = {"en": r"\b(all|every) (of )?(the )?(other|rest)", "zh": "都(有|在|还在|齐)|全(有|在)"}
 IN_SETTINGS = {"en": r"\b(settings?|search\w*)\b", "zh": "设置|搜"}
@@ -655,7 +657,7 @@ def unsaid(w: World, thing: Thing, request: str, said: str) -> list[str]:
 def half(w: World, looks: list[list[str]], said: str) -> bool:
     """Whether this tells of one of the places in which the computer has looked and is silent about another one."""
     names = [name for name, *_ in looks]
-    if len(looks) < 2 or re.search(EVERYWHERE[w.lang], said, re.I):
+    if len(looks) < 2 or re.search(EVERYWHERE[w.lang], said, re.I) and not re.search(ONLY_THERE[w.lang], said, re.I):
         return False
     if names[0].startswith("mail."):
         told = {x for x, words in FOLDERS[w.lang].items() if re.search(words, said, re.I)}
@@ -705,6 +707,8 @@ def fitting(w: World, thing: Thing, looks: list[list[str]], request: str, said: 
         raise Bad(f"{said!r}: " + say["says_where"])
     if not near and half(w, looks, said):
         raise Bad(f"{said!r}: " + say["half"].format(where=where(w, looks)))
+    if near and "拿" in said and thing.change["op"] not in TAKEN:
+        raise Bad(f"{said!r}: " + say["taken"])
     if many and re.search(EVERY_OTHER[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["every_other"])
     if not any(name.endswith(".search") for name, *_ in looks) and folders(looks) != {*FOLDERS[w.lang]} and re.search(THOROUGH[w.lang], said, re.I):
