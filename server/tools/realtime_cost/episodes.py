@@ -15,6 +15,7 @@ import numpy as np
 import osworld.exam
 from closed_loop.tasks import Click as Target
 from closed_loop.tasks import Obs, Task, good
+from desktop_programs import alone
 from desktops.desktop import Desktop, Screen
 from desktops.episode import Session, run, said
 from desktops.voice import Clip
@@ -273,9 +274,9 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.Task | alone.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
             background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
-    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over, and `turn` is for office.run."""
+    """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over, and `turn` is for office.run and alone.run."""
     about = {}
 
     def act(session: Session) -> None:
@@ -295,6 +296,8 @@ def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.T
         result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
     elif isinstance(task, office.Task):
         result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, turn=turn)
+    elif isinstance(task, alone.Task):
+        result = alone.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, turn=turn)
     elif isinstance(task, unseen.Task):
         result = unseen.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
     elif isinstance(task, apps.Task):
