@@ -92,6 +92,7 @@ LEFT = ((10_000, 0, 0), (25, 4, 8), (8, 2, 3))
 # Words without which nobody knows that this is meant, for what the reading model finds in too many requests.
 NEEDS = {
     "Strikeout": r"\b(strik|cross)\w*|\bline through\b|删除线|划掉|划去|划线|横线|划一?[道条]",
+    "InsertFootnote": r"\bfoot ?note|\b(bottom|foot) of the page\b|脚注|注脚|页面?的?最?(底|下|末)",
     "InsertGraphic": r"(?=.*(\b(picture|photo|image|pic)|图|照片|相片|[这那一]张(?!幻灯片|PPT)))(?=.*(\b(insert|add|put|place|drop|include|paste|attach|set|show|want|need|have)|[插加放贴添摆配]))",
     "SpacePara115": r"one point one five|一点一五",
     "SpacePara15": r"one and a half|one point five|half|一点五|[倍行]半",
@@ -1684,6 +1685,13 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
 
 
+def miscounted(words: str, said: str) -> str:
+    """How many characters somebody says that some words have although they have more or fewer, or nothing."""
+    count = {w: n for n in range(1, 21) for w in (spoken.number(n, "zh"), str(n))} | {"两": 2}
+    m = re.search(rf"{re.escape(words)}[”’'\"」』]?[这那]?({'|'.join(sorted(count, key=len, reverse=True))})个字", said)
+    return m[0] if m and re.fullmatch("[\u4e00-\u9fff]+", words) and count[m[1]] != len(words) else ""
+
+
 def goes_on(typed: str, said: str) -> bool:
     """Whether something else follows after words that are to be typed, as if it belonged to them."""
     words = r"\W*".join(map(re.escape, re.findall(r"[\u4e00-\u9fff]|[^\W\u4e00-\u9fff]+", typed)))
@@ -1736,6 +1744,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{odd}” is no word"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
+    if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):
+        return f"it says “{m}”, and these are more or fewer"
     if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
         return f"nobody can hear that “{words}” is over there"
     if part := next((c["function"] for c in task["changes"] if c["function"] in NEEDS and not re.search(NEEDS[c["function"]], said, re.IGNORECASE | re.DOTALL)), ""):

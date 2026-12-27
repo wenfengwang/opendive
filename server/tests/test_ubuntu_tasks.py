@@ -712,6 +712,13 @@ def test_a_single_word_is_whole_and_no_word_for_a_place():
     assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "before", "pump", "plan names"))} == {"pump", "plan names"}
 
 
+def test_a_request_counts_the_characters_of_a_few_words_and_names_a_footnote():
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertFootnote", "place": {"kind": "words", "at": [{"paragraphs": [4, 4], "words": "文件夹"}], "says": "the words “文件夹” in paragraph 2 in the part “五、资源共享”"}, "value": "放在桌面上"}]}
+    why = lambda said: make.slip(task, {"lang": "zh", "files": {"a.docx": NUMBERED}}, said)
+    assert not why("在资源共享第二段的文件夹三个字后面加个脚注，写放在桌面上") and not why("在资源共享第二段的文件夹这几个字后面加个脚注，写放在桌面上")
+    assert "more or fewer" in why("在资源共享第二段的文件夹这两个字后面加个脚注，写放在桌面上") and "not clear" in why("在资源共享第二段的文件夹后面加个注，写放在桌面上")
+
+
 @pytest.mark.parametrize(("words", "said", "heard"), [
     ("Order more hoses", "Add a comment to pump that says order more hoses and make filter bold.", False), ("Order more hoses", "Add a comment to pump that says order more hoses. And make filter bold.", True), ("Order more hoses", "Add the comment order more hoses to pump.", True),
     ("春天再买水管", "给水泵加个批注，写春天再买水管还有把滤网加粗", False), ("春天再买水管", "给水泵加个批注，写春天再买水管，还有把滤网加粗", True),
