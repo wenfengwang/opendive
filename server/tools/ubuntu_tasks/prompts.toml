@@ -89,6 +89,19 @@ The person: {name}, {job}. Files on their computer, which show what they work on
 - gone: four files that they downloaded once and have deleted since, with plain names of two to four words in {language} and without an ending.
 Titles and names have no numbers and no codes in them. No title, no name and no address appears twice."""
 
+texts = """Plan four plain text files that this person keeps and works on in the terminal, all of them in one folder. A program writes them from your plan.
+
+The person: {name}, {job}. Files on their computer, which show what they work on and what they like:
+{files}
+
+- list: a list with one thing in every line, such as names, titles, plants, spare parts or things to buy. file: the name of the file, one to three words, without an ending. lines: fourteen to eighteen different things of one to four words, in no order. more: three more such things that are not in it yet.
+- notes: short notes to oneself. file: as above. lines: eight to ten notes of four to eight words. more: three more such notes.
+- log: what a device or a program that this person has to do with writes down, such as a printer, a scanner, a heating, a scale or a web shop. file: as above. messages: seven or eight different messages of two to five words, such as this device writes them. \
+problem: one word that stands in exactly two of these messages, always written alike, and that somebody would look for when something has gone wrong.
+- script: a bash script with which this person tidies up the folder that these files are in. file: as above. lines: three to six lines, each with one command and only with mkdir, cp, mv, echo, ls and cat, such as cp *.txt somewhere. Nothing in it needs a file that is not there, asks something, deletes something, or has a date, a $, a ; or a | in it.
+- names: six names for new text files that this person could make from these files, such as for the messages about a problem, for the names of what is in a folder, for a part of a list, or for two texts together. One to three words each, without an ending.
+Everything is in {language}, the names of the files too. The lines have no numbers and no signs in front of them. All ten names are new: none of them is one of the files above, and none appears twice."""
+
 [columns]
 number = "  - number ({count}): the lowest and the highest value and the number of decimals. The heading makes clear what is counted; the cells have no unit."
 choice = "  - choice ({count}): three to five short values, such as a status or a type"

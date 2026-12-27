@@ -22,6 +22,8 @@ How things are once it is done:
 
 not_chosen = "It is not selected, so the request has to make clear which one is meant."
 file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
+terminal_said = "Nobody says commands. They only say what they want to have done, and what new files and folders are called. Nobody says the ending of a file."
+terminal_named = "The terminal is not open, so the request says in its first sentence that all of this is to be done in the terminal. Nobody says commands. They only say what they want to have done, and what new files and folders are called. Nobody says the ending of a file."
 downloads_said = "The request says that it is about the list of downloads. Nobody says the ending of a file, such as zip or png, with its dot."
 looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
@@ -123,6 +125,7 @@ browsing = """`what`, `where` and `value` are what it says in brackets behind ea
 files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty. Several files that get the same are one change for each of them. If one file gets two things, one after the other, these are two changes with the same `file`, and a file that is only made on the way goes by its new name."""
 
 [screen]
+terminal = """`path` is what the change is about, as it is written in the list of files and folders above, and with all files of one sort the folder that they are in, with `ending` as what their names end with. `ending` is empty for one file or one folder. `name`, `to`, `line` and `word` are what it says in brackets behind each change, and empty otherwise. `number` is 0 if none is asked for. The same thing for all files of one sort is one change."""
 folder = "The file manager shows the folder “{folder}”."
 trash = "The file manager shows the trash."
 selected = "{what} is selected."
@@ -140,6 +143,8 @@ web = "The web browser is open and shows {page}."
 dialog = "A dialog window that has nothing to do with it is in the way."
 
 [programs]
+terminal = "A terminal is open, in the folder “{folder}”."
+"terminal behind" = "Behind it there is an open terminal, in the folder “{folder}”."
 xlsx = "The spreadsheet program"
 docx = "The word processor"
 pptx = "The presentation program"

@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from functools import lru_cache, reduce
+from functools import cached_property, lru_cache, reduce
 from itertools import product
 from operator import or_
 from pathlib import Path
@@ -67,18 +67,22 @@ def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
     return json.loads(out)
 
 
-def copy_home(desktop: Desktop, home: Path) -> None:
+def packed(home: Path) -> bytes:
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w") as tar:
         tar.add(home, ".", filter=lambda i: i.replace(uid=1000, gid=1000, mode=0o755 if i.isdir() else 0o644, deep=False))
+    return data.getvalue()
+
+
+def copy_home(desktop: Desktop, home: Path) -> None:
     run = podman("exec", "-i", desktop.name, "tar", "-xf", "-", "-C", "/home/user", "--no-same-owner", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    _, err = run.communicate(data.getvalue())
+    _, err = run.communicate(packed(home))
     if run.returncode:
         raise RuntimeError(f"the files could not be copied: {err.decode(errors='replace')[-500:]}")
 
 
 class Office:
-    """LibreOffice without a screen, in a container of its own. office.py says what it can be asked."""
+    """LibreOffice without a screen, in a container of its own, which is started when something is asked for the first time. office.py says what it can be asked."""
 
     program = "office.py"
 
@@ -86,16 +90,20 @@ class Office:
         self.busy = threading.Lock()
         self.folder = tempfile.TemporaryDirectory(prefix="ubuntu-tasks")
         Path(self.folder.name).chmod(0o777)
+
+    @cached_property
+    def process(self) -> subprocess.Popen[str]:
         name = desktops.image(desktops.IMAGES / "ubuntu", "training")
-        self.process = podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
+        return podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
                               "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", f"/code/{self.program}", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def __enter__(self) -> "Office":
         return self
 
     def __exit__(self, *_: Any) -> None:
-        self.process.stdin.close()
-        self.process.wait()
+        if "process" in vars(self):
+            self.process.stdin.close()
+            self.process.wait()
         self.folder.cleanup()
 
     def ask(self, **ask: Any) -> Row:
@@ -144,6 +152,17 @@ class Window(Office):
             return self.ask(open=self.put(f"one{one.suffix}", one.read_bytes()), other=self.put(f"other{other.suffix}", other.read_bytes()), at=at)
 
 
+class Shell(Office):
+    """The shell of the desktop without a screen."""
+
+    program = "shell.py"
+
+    def after(self, home: Path, ways: list[list[str]]) -> list[Row]:
+        """What is different among the files after the commands of each way."""
+        with self.busy:
+            return self.ask(home=self.put("home.tar", packed(home)), ways=ways)
+
+
 @lru_cache(1)
 def office() -> Office:
     return Office()
@@ -185,6 +204,13 @@ class Started:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
             self._window(1)
+        if "terminal" in start:
+            inside(desktop, "launch", command=["gnome-terminal", f"--working-directory=/home/user/{start['terminal']}"])
+            self._window(1)
+            if start.get("listed"):
+                calm(desktop)
+                desktop.act({"type": "computer.text", "text": "ls"})
+                desktop.act({"type": "computer.hotkey", "keys": ["enter"]})
         for n, one in enumerate(start.get("open", ()), 1):
             inside(desktop, "launch", command=["soffice", f"/home/user/{one['file']}"])
             inside(desktop, "office", file=one["file"], at=one.get("at", {}))
@@ -213,10 +239,12 @@ class Started:
         return [fitted(file, steps, {f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()}) for way in goal["ways"] for steps in otherwise(way)]
 
     def _content(self, wanted: Any) -> Any:
-        """What home.py says in the names of files, as the contents of these files."""
+        """What home.py and terminal.py say of files, as the contents of these files."""
         known = self.begun["files"] | self.begun["trash"]
-        if not isinstance(wanted, dict) or "anywhere" in wanted:
+        if not isinstance(wanted, dict) or "anywhere" in wanted or "names" in wanted:
             return wanted
+        if "is" in wanted:
+            return wanted["is"]
         if "tree" in wanted:
             above = f"{wanted['tree']}/"
             return {path.removeprefix(above): there for path, there in known.items() if path.startswith(above)}

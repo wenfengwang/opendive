@@ -18,11 +18,11 @@ from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
-from . import browsing, switches
+from . import browsing, switches, terminal
 from . import home as files
-from .compare import differences, norm, settled
+from .compare import differences, norm, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
-from .desk import Office, Window
+from .desk import Office, Shell, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
 from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, phrases, without_number
@@ -35,7 +35,7 @@ MENUS = {tuple(line.split("\t")[:2]): tuple(line.split("\t")[2:4]) for line in (
 SHARES = [(1, 0.15), (3, 0.35), (8, 0.4), (99, 0.1)]
 FUNCTIONS = {(f.app, f.id): f for f in (*CALC, *FORMULAS, *WRITER, *IMPRESS, *AWAY)}
 # How often a task is about which program, and how often about two of them.
-PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "browsing": 0.07, "several": 0.12}
+PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "browsing": 0.07, "terminal": 0.07, "several": 0.12}
 # The programs in which something is switched or chosen.
 SWITCHED = ("settings", "browser")
 # In which program the second of two changes is, after which first one.
@@ -360,10 +360,12 @@ def screen(known: Row, start: Row, changes: list[Row]) -> str:
 class Picker:
     """Picks tasks for the computer of one person. `kept_out` names, for each program, the functions that are only for testing. No task for training needs one of them, and half of the tasks of an exam do."""
 
-    def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training", window: Window | None = None):
-        self.folder, self.office, self.rng, self.kept_out, self.use, self.window = folder, office, rng, kept_out, use, window
+    def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training", window: Window | None = None, shell: Shell | None = None):
+        self.folder, self.office, self.rng, self.kept_out, self.use, self.window, self.shell = folder, office, rng, kept_out, use, window, shell
         self.tried: Counter[tuple[str, str]] = Counter()
         self.done: Counter[Any] = Counter()
+    if "terminal" in start:
+        out.append(say["terminal behind" if start.get("open") else "terminal"].format(folder=start["terminal"] or "Home"))
         self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
         if (folder / "web.json").exists():
@@ -975,13 +977,14 @@ class Picker:
         some = sorted(how for how, (_, more, _) in options.items() if how not in but and bucket(more + clicks) == wanted)
         how = self.beginning(some)
         start, more, seen = options[how]
-        return task | {"steps": more + clicks, "begins": how, "seen": seen, "start": start | kept}
+        typed = {"commands": commands[how]} if task["app"] == "terminal" else {}
+        return task | {"steps": more + clicks, "begins": how, "seen": seen, "start": start | kept} | typed
 
     def again(self, task: Row, wanted: int) -> Row:
         """The same request from another beginning, if it makes sense there: what names no file needs the file in front."""
         if task["app"] == "several":
             raise Bad("one beginning is enough")
-        if task["app"] in (*SWITCHED, "browsing"):
+        if task["app"] in (*SWITCHED, "browsing", "terminal"):
             return self.started(task, wanted, (task["begins"],)) | {"id": f"{task['id']}-again", "same_request": task["id"]}
         in_front = {"files": ("shown", *THIS)}.get(task["app"], ("shown", "elsewhere", "far", "dialog", *THIS))
         if task["begins"] in THIS or task["app"] == "files" and task["begins"] == "shown":
@@ -1035,6 +1038,43 @@ def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
     """The cells of a sheet that a place covers, without anything beyond the table."""
     t = next(t for t in file["tabs"] if t["name"] == at["sheet"])
     last, wide = t["top"] + len(t["rows"]), len(t["headings"])
+    def terminal_task(self, wanted: int) -> Row:
+        """One to three things that are done by typing commands."""
+        rng, known = self.rng, self.known
+        if wanted < 2 or "texts" not in known:
+            raise Bad("a command, a look at what has come of it and the Enter key after each of them are four steps, and there have to be texts")
+        places, changes = terminal.places(known), []
+        some = lambda place, action: action.value(rng, known, place)
+        for _ in range(1 if wanted == 2 else rng.choice((1, 2, 3))):
+            action = rng.choices(terminal.ACTIONS, [a.weight for a in terminal.ACTIONS])[0]
+            here = [p for p in places if p["kind"] == action.what]
+            if not here or (value := some(place := rng.choice(here), action)) is None:
+                raise Bad("no place or no value")
+            changes.append({"function": action.id, "place": place, "value": value})
+        typed = [w for c in changes for w in terminal.words(c)]
+        if len({*typed}) < len(typed):
+            raise Bad("the same words twice")
+        first = [terminal.ways([c])[0][0] for c in changes]
+        try:
+            steps = self.shell.after(self.folder / "home", [first[: n + 1] for n in range(len(first))])
+            found = self.shell.after(self.folder / "home", terminal.ways(changes))
+        except ValueError as problem:
+            raise Bad(str(problem)) from None
+        if terminal.clash(changes, steps):
+            raise Bad("the changes get in each other's way")
+        goals = terminal.goals(changes, found)
+        near = [changes[:n] + [c | {"place": p, "value": v}] + changes[n + 1 :] for n, c in enumerate(changes) for action in [terminal.BY_ID[c["function"]]] for p in [rng.choice([p for p in places if p["kind"] == action.what])] for v in [some(p, action)] if v is not None and (p, v) != (c["place"], c["value"])]
+        refused = 0
+        for wrong in ([], *(changes[:n] + changes[n + 1 :] for n in range(len(changes)) if len(changes) > 1), *near):
+            try:
+                there = self.shell.after(self.folder / "home", [[terminal.ways([c])[0][0] for c in wrong]])[0]
+            except ValueError:
+                continue
+            if any({*there} == {*goal} and all(same(k, there[k], v["is"] if isinstance(v, dict) and "is" in v else v) for k, v in goal.items()) for goal in goals):
+                raise Bad("another way to do it cannot be told from it")
+            refused += 1
+        return self.started({"app": "terminal", "functions": [c["function"] for c in changes], "changes": changes, "goal": {"ways": goals, "typed": typed}, "refused": refused}, wanted)
+
     if "rows" in at:
         return {(r, c) for r in range(at["rows"][0], at["rows"][1] + 1) for c in range(wide)}
     if "columns" in at:
@@ -1043,6 +1083,10 @@ def cells_of(file: Row, at: Row) -> set[tuple[int, int]] | None:
         return None
     a, _, b = at["cells"].partition(":")
     (ca, ra), (cb, rb) = (re.fullmatch(r"([A-Z]+)(\d+)", x).groups() for x in (a, b or a))
+        elif task["app"] == "terminal":
+            options = terminal.begin(self.rng, self.known, changes, lambda: self.rng.choice(sorted(self.places)))
+            commands = {how: terminal.commands(self.rng, changes, start) for how, (start, _, _) in options.items()}
+            clicks, options = 0, {how: (start, more + sum(1 + ("type" in c) for c in commands[how]), seen) for how, (start, more, seen) in options.items()}
     return {(r, c) for r in range(int(ra), min(int(rb), last) + 1) for c in range(column(ca), min(column(cb), wide - 1) + 1)}
 
 
@@ -1276,6 +1320,9 @@ def named(file: Row, place: Row) -> tuple[str, set[str]]:
         if kind in ("tab", "tabs", "table", "list", "headings and above", "pivot source"):
             return "" if kind == "tabs" else at["sheet"], {"*"}
         if "columns" in at or kind in ("sorted column", "notes"):
+        if app == "terminal":
+            out.append(f"- {c['place']['says']}: {terminal.told(c)}")
+            continue
             col = at["columns"][0] if "columns" in at else re.match("[A-Z]+", at["cells"])[0]
             return at["sheet"], {col}
         if place.get("but") and "rows" in at:
@@ -1348,6 +1395,8 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
         return bool(re.fullmatch(r"-?\d+(\.\d+)?", number)) and float(number) == wanted["value"] if number else norm(got) == norm(str(wanted["value"]))
     if f.id == "fill the empty cells":
         return norm(got) in ({"0", "zero", "零"} if wanted["value"] == 0 else {norm(wanted["value"])})
+    if task["app"] == "terminal":
+        return listing + terminal.listing(known, task["changes"])
     if f.id == "type as it is":
         bare = lambda words: re.sub(r"[\s'\"“”‘’]", "", words).casefold()
         return bare(got) in (bare(wanted["value"]), bare(wanted["said"]))
@@ -1447,7 +1496,7 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     # The reading model calls many requests for a formula or for several rows vague, also when it knows exactly what is meant.
     if answer["sounds"] not in ("clear", "vague" if task.get("what") in ("range", "table work") or any(f.startswith(("formula", "look up")) for f in task["functions"]) or any(c["place"]["kind"] in ("several bookmarks", "several downloads") for c in task["changes"]) else ""):
         return [f"it sounds {answer['sounds']}"]
-    left = [only_words(known, x) for a in answer["changes"] for x in left_out(known, a) if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a["value"].strip().lower()))]
+    left = [only_words(known, x) for a in answer["changes"] for x in left_out(known, a) if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a.get("value", "").strip().lower()))]
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]):
         # Whether the heading is said is checked with all the other words that are typed.
         headings = {norm(c["value"]["heading"]) for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN}
@@ -1463,7 +1512,7 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     problems = []
     for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else browsing.apart(c) if about(task, c)[0] == "browsing" else [c])):
         app, path = about(task, c)
-        f = files.BY_ID[c["function"]] if app == "files" else browsing.BY_ID[c["function"]] if app == "browsing" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
+        f = files.BY_ID[c["function"]] if app == "files" else browsing.BY_ID[c["function"]] if app == "browsing" else terminal.BY_ID[c["function"]] if app == "terminal" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
 
         def fits(a: Row) -> str:
             looked_up = c["function"] == "look up"
@@ -1577,6 +1626,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{name}”, and this person does not know that it is called that"
     if any(isinstance(c.get("value"), dict) and (m := re.match("what stands in the column “(.+?)” for “", c["value"].get("words", ""))) and re.search(LOOKED_FOR.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
         return "it takes what is wanted for what is looked for"
+            if app == "terminal":
+                return terminal.understood(c, a)
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
@@ -1634,6 +1685,8 @@ def garbled(changes: list[Row], known: Row, said: str) -> str:
     for digits in re.findall(f"[{spoken.DIGITS}〇幺]{{4,}}", said):
         if "".join(str(spoken.DIGITS.index(c)) for c in digits.replace("〇", "零").replace("幺", "一")) not in re.sub(r"(?<=\d)\D(?=\d)", "", here):
             return f"the number {digits} is nowhere on the computer"
+    if task.get("app") == "terminal" and (why := terminal.slip(task["changes"], task["start"], said)):
+        return why
     for name in dict.fromkeys(re.findall(r"“([\u4e00-\u9fff]{4,})(?:\.\w+)?”", about)):
         # One character too many, too few or wrong. People do leave out or put in the little ones.
         near = "|".join(f"{name[:k]}(?:[^\\W{little}]{name[k]}?{'|' * (name[k] not in little)}){name[k + 1 :]}" for k in range(1, len(name) - 1))
@@ -1936,11 +1989,11 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
     for n in range(count):
         wanted = some_length()
         # Only the programs of LibreOffice have functions that are kept for testing.
-        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted > 0 and "web" in picker.known if a == "browsing" else True)]
+        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted > 0 and "web" in picker.known if a == "browsing" else wanted > 0 and "texts" in picker.known if a == "terminal" else True)]
         app = rng.choices(apps, [PROGRAMS[a] for a in apps])[0]
         for _ in range(60):
             try:
-                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.web_task(wanted) if app == "browsing" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
+                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.web_task(wanted) if app == "browsing" else picker.terminal_task(wanted) if app == "terminal" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
             except Bad as problem:
                 given_up[str(problem)[:200]] += 1
                 continue
@@ -1967,9 +2020,11 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
 KINDS = {"ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task, "table-work": Picker.work_task, "page-work": Picker.page_task, "browsing": Picker.web_task}
 
 
-def tasks(folder: Path, office: Office, window: Window, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:
+def tasks(folder: Path, office: Office, window: Window, shell: Shell, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:
     """Tasks for one person with their requests, and the reasons why others have none."""
-    picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use, window)
+    picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use, window, shell)
+    if "few-words" in what:
+        picker.marked = {path: marked(picker.known["files"][path], writer, 10 * seed) | marked(picker.known["files"][path], writer, 10 * seed + 1) for path in picker.free("swriter")}
     picked, given_up = pick(picker, count, seed, what)
 
     def one(task: Row, like: str = "") -> Row | str:
@@ -1978,6 +2033,10 @@ def tasks(folder: Path, office: Office, window: Window, writer: Model, reader: M
             if why := pointless(task, known, reader, writer):
                 raise Bad(f"it is good for nothing: {why}")
             said = task | say(task, known, writer, reader, random.Random(task["id"]), lambda change, formula: picker.right_formula(task, change, formula), like)
+    if task["app"] == "terminal":
+        listing = [f"{a.id} = {terminal.SORTS[a.what]}: {a.does} ({a.given})" for a in terminal.ACTIONS]
+        ends = {"enum": ["", *files.SORTS]}
+        return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*terminal.BY_ID, "open", "other"]}, path=text(200), ending=ends, name=text(80), to=text(200), line=text(160), word=text(60), number={"type": "integer", "minimum": 0, "maximum": 999}), SAY["where"]["terminal"]
             if why := senseless(said, known, reader, writer):
                 raise Bad(f"nobody would want it: {why}")
             return said
@@ -2031,9 +2090,11 @@ def by_person(out: Path, jobs: list[tuple[Any, ...]], at_once: int, what: str) -
     return rows
 
 
+    if task["app"] == "terminal":
+        rules.append(SAY["terminal_said" if "terminal" in task["start"] else "terminal_named"])
 def for_one(folder: Path, *more: Any) -> tuple[list[Row], list[str]]:
-    with Office() as office, Window() as window:
-        return tasks(folder, office, window, *more)
+    with Office() as office, Window() as window, Shell() as shell:
+        return tasks(folder, office, window, shell, *more)
 
 
 def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], use: str, at_once: int, what: tuple[str, ...] = ()) -> None:

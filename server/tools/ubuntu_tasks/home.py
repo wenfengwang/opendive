@@ -246,17 +246,20 @@ def apart(change: Row) -> list[Row]:
 def together(all_paths: list[str], folder: str) -> list[tuple[str, list[str]]]:
     """Files in a folder that somebody may do the same with: all of a kind, everything, or some that are named."""
     inside = [p for p in all_paths if str(Path(p).parent) == folder]
+def in_words(some: list[str]) -> str:
+    return " and ".join([", ".join(f"“{Path(p).name}”" for p in some[:-1]), f"“{Path(some[-1]).name}”"])
+
+
     files = [p for p in inside if not is_folder(all_paths, p)]
-    names = lambda some: " and ".join([", ".join(f"“{Path(p).name}”" for p in some[:-1]), f"“{Path(some[-1]).name}”"])
     out = []
     for end, sort in SORTS.items():
         some = [p for p in files if p.endswith(f".{end}")]
         if 2 <= len(some) <= MOST and len(some) < len(inside):
-            out.append((f"all {sort} in the folder “{folder}”, which are {names(some)},", some))
+            out.append((f"all {sort} in the folder “{folder}”, which are {in_words(some)},", some))
     if 2 <= len(inside) == len(files) <= MOST:
-        out.append((f"everything in the folder “{folder}”, which is {names(files)},", files))
+        out.append((f"everything in the folder “{folder}”, which is {in_words(files)},", files))
     rng = random.Random(folder)
-    out += [(f"the files {names(some)} in the folder “{folder}”", some) for many in (2, 2, 3, 4) if len(files) > many + 1 for some in [sorted(rng.sample(files, many))]]
+    out += [(f"the files {in_words(some)} in the folder “{folder}”", some) for many in (2, 2, 3, 4) if len(files) > many + 1 for some in [sorted(rng.sample(files, many))]]
     return out
 
 
