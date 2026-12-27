@@ -824,7 +824,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     text = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
     assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
     letters = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "FontDialog color", "value": "yellow", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}]}}]}
-    assert "behind it" in make.slip(letters, known, "highlight the title of slide two yellow") and not make.slip(letters, known, "make the highlighted title of slide two yellow")
+    assert "behind it" in make.slip(letters, known, "highlight the title of slide two yellow") and not make.slip(letters, known, "make the letters of the highlighted title of slide two yellow")
     assert "too short" in make.slip(text, known, "Year") and "too short" in make.slip(text, known, "加粗吧")
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")

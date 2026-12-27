@@ -1817,7 +1817,7 @@ def slip(task: Row, known: Row, said: str) -> str:
             return why
         if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and (why := of_several(place, file, c["function"], said, bool(this) and n == 0)):
             return why
-        if " except " in place["says"] and not re.search(ALL_BUT, said, re.IGNORECASE) and not (this and n == 0 and re.search(SELECTED, said, re.IGNORECASE)):
+        if " except " in place.get("says", "") and not re.search(ALL_BUT, said, re.IGNORECASE) and not (this and n == 0 and re.search(SELECTED, said, re.IGNORECASE)):
             return "it does not say that one of them stays as it is"
         names = [Path(path).stem for path in known.get("files", {})] + [t["name"] for f in known.get("files", {}).values() for t in f.get("tabs", ())]
         if place["kind"] == "row" and c["function"] != "DeleteRows" and not (this and n == 0) and not re.search(A_ROW, re.sub("|".join(map(re.escape, sorted(names, key=len, reverse=True))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE):
