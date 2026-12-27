@@ -100,6 +100,7 @@ NEEDS = {
     **dict.fromkeys(("FormatArea", "FormatCellDialog background"), r"\b(back ?ground|fill(ed|ing)?|shad(e|ed|ing)|cells?|behind|highlight\w*|box(es)?|area)\b|[底格框填涂铺]|背景|高亮|标[成为记]"),
     **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
+    "formula ROUND": r"\bround|\bnearest\b|四舍五入",
     "ToggleSheetGrid": r"^(?!.*(边框|\bborders?\b))",
     "DeleteCell": r"\bup(ward\w*)?\b|\bclos(e|es|ed|ing) (the|up)\b|上[移挪]|[往向朝]上|[补顶]上",
     "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
@@ -1767,6 +1768,10 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{m[0]}” means another line"
     if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, said, re.IGNORECASE)):
         return f"“{m[0]}” takes away what is to be there"
+    if any(c["function"] in ("formula LARGE", "formula SMALL") for c in task["changes"]) and (m := re.search(r"(?<!second[ -])(?<!third[ -])(?<!2nd )(?<!3rd )\b(largest|highest|biggest|greatest|maximum|smallest|lowest|minimum)\b(?! (two|three)\b)|最[大小高低多少](?!的[两三]个)", said, re.IGNORECASE)):
+        return f"“{m[0]}” is not the second or third one"
+    if any(c["function"] == "formula IF average" for c in task["changes"]) and (m := re.search(r"[列栏]的?(总数|总和|总计)|\b(total|sum) of (the|that|this) (\w+ ){0,3}column\b", said, re.IGNORECASE)):
+        return f"“{m[0]}” is one number for all rows, and each row has one of its own"
     if this == "cursor" and (m := re.search(r"\b(selection|selected|highlighted)\b|选中|选定|所选|选区", said, re.IGNORECASE)):
         return f"the cursor stands there, but nothing is selected: “{m[0]}”"
     if m := re.search(r"光标(停|放|移|留|定位|落)|\b(leave|put|place|move|keep) (the |my )?cursor\b", said, re.IGNORECASE):

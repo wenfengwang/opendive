@@ -643,6 +643,9 @@ def test_a_request_says_as_much_as_is_checked():
     assert "where the cursor goes" in make.slip(task(lined), known, "underline the fee of mina falk twice and leave the cursor there") and not make.slip(task(lined), known, "underline the fee of mina falk twice")
     assert "nothing is selected" in make.slip(task(lined, cursor=True), known, "underline the selected cell twice") and not make.slip(task(lined, selected=True), known, "underline the selected cell twice")
     assert "stays as it is" in make.slip(task(rest), known, "put the fee column in italics") and not make.slip(task(rest), known, "put the fee column in italics, but not mina falk") and not make.slip(task(rest, selected=True), known, "put these in italics please")
+    beside = lambda function: task({"function": function, "place": {"kind": "beside the table", "at": [{"sheet": "Visits", "cells": "D2"}], "says": "the empty cell D2, to the right of the table, in the tab “Visits”", "holds": ""}, "value": {"formula": "=0", "words": "a number"}})
+    assert "not the second" in make.slip(beside("formula SMALL"), known, "put a formula for the smallest fee into D2, I mean the second smallest") and not make.slip(beside("formula SMALL"), known, "put a formula for the second smallest fee into D2")
+    assert "for all rows" in make.slip(beside("formula IF average"), known, "表格右边写公式，费用那列的总数比平均值大就写多") and not make.slip(beside("formula IF average"), known, "表格右边写公式，费用比平均值大就写多")
     packed = {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Pictures/a.png", "says": "what is in the zip file now, but where it was before,"}, "value": None}
     pack = {"app": "files", "functions": ["view.move-to-trash"], "goal": {}, "changes": [packed], "start": {}}
     assert "not the zip file" in make.slip(pack, known, "zip the picture and throw the original zip file away") and not make.slip(pack, known, "zip the picture and throw the original away")
