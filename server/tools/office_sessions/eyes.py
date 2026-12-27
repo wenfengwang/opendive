@@ -61,9 +61,11 @@ class Eyes:
     def place(self, **at: Any) -> Row:
         return self.ask("place", at=at)
 
-    def button(self, program: str) -> Box:
-        """The picture of a program at the side of the screen. It has another place in every recording."""
-        left, top, right, bottom = dock.icons(self.desktop)[BUTTONS[program]].box
+    def button(self, program: str) -> Box | None:
+        """The picture of a program at the side of the screen, if it is there. It has another place in every recording."""
+        if not (icon := dock.icons(self.desktop).get(BUTTONS[program])):
+            return None
+        left, top, right, bottom = icon.box
         return [left + 15, top + 10, right - 15, bottom - 10]
 
     def square(self, box: Box) -> Box | None:

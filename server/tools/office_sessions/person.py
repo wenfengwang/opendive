@@ -347,6 +347,11 @@ class Person:
             self.pointer = action.end
         return until is None or bool(until(self.now))
 
+    def button(self, program: str) -> Box:
+        if not (box := self.eyes.button(program)):
+            raise Stuck(f"{program} is not in the dock")
+        return box
+
     def repeats(self, action: Action) -> bool:
         return isinstance(action, Click) and isinstance(self.last, Click) and action.button == self.last.button and all(abs(a - b) < near for a, b, near in zip(action.point, self.last.point, SAME_PLACE))
 
@@ -430,7 +435,7 @@ class Person:
         """Leaves whatever somebody else has begun: another program, menus, dialogs, a cell or a box that is being written in, a tool for drawing."""
         away = not self.now["front"] and not (self.now["manager"] and self.now["manager"]["front"] and not dialogs(self.now))
         if away and self.now["open"]:
-            yield from self.click(self.eyes.button(self.now["app"] or PROGRAMS[self.now["open"][-1].rpartition(".")[2]]), "go back to LibreOffice", lambda s: s["front"], patience=OPENING)
+            yield from self.click(self.button(self.now["app"] or PROGRAMS[self.now["open"][-1].rpartition(".")[2]]), "go back to LibreOffice", lambda s: s["front"], patience=OPENING)
         lists = lambda s: [w for w in s["windows"] if w["role"] == "window" and w["items"]]
         if lists(self.now):
             yield from self.press("escape", "close the list", lambda s: not lists(s))
@@ -1345,7 +1350,7 @@ class Person:
         if how == "dock":
             if sum(PROGRAMS.get(name.rpartition(".")[2]) == self.now["app"] for name in self.now["open"]) != 1:
                 raise Stuck("the program has several windows")
-            yield from self.in_vain(self.eyes.button(self.now["app"]), "go to the program, which is open already", times)
+            yield from self.in_vain(self.button(self.now["app"]), "go to the program, which is open already", times)
         elif how == "tab":
             yield from self.in_vain(self.eyes.place()["tabs"][chosen["sheet"]], "go to the tab, which is open already", times)
         else:
@@ -2318,7 +2323,7 @@ class Person:
         yield from self.clear()
         kind = title.rpartition(".")[2]
         if behind or [t for t in self.now["open"] if t.endswith(kind)] == [title] and self.rng.random() < 0.35:
-            yield from self.click(self.eyes.button(PROGRAMS[kind]), "go to the window of the program", lambda s: s["front"], patience=OPENING)
+            yield from self.click(self.button(PROGRAMS[kind]), "go to the window of the program", lambda s: s["front"], patience=OPENING)
             self.raised = self.last
             if self.now["title"].startswith(title):
                 return
@@ -2356,7 +2361,7 @@ class Person:
                 yield from self.in_list(title, there, OPENING)
                 yield from self.awake(title)
                 return
-            yield from self.click(self.eyes.button("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
+            yield from self.click(self.button("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
         if not self.listed(title):
             if self.now["manager"]["title"] != "Home":
                 home = next(i for i in self.eyes.ask("files")["items"] if i["role"] == "label" and i["name"] == "Home")
