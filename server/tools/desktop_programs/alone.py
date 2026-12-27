@@ -1,6 +1,7 @@
 """Tasks that a model does by itself in the programs of the desktop. Only what is different in the settings and files at the end decides whether one is done, never what the screen shows or what the model says."""
 
 import json
+import random
 from collections.abc import Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -57,6 +58,8 @@ def ready(task: Task, pointer: bool = False) -> Iterator[Stage]:
     with Desktop(task.app, pointer=pointer) as desktop, Eyes(desktop) as eyes:
         stage = Stage(desktop, eyes, task.starts)
         stage.begin(task.row)
+        if "dock" in task.row:
+            stage.shuffle(task.row, random.Random(task.row["dock"]))
         yield stage
 
 
@@ -74,4 +77,4 @@ def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | Non
             play(task, stage.desktop, agent, path, clips=clips, limit=limit)
         found = end(task, stage)
     path.with_suffix(".changes.json").write_text(json.dumps(found["changed"], ensure_ascii=False), encoding="utf-8")
-    return {"success": found["done"], "missing": [*found["missing"]], "unasked": [*found["unasked"]], "changed": [*found["changed"]]}
+    return {"success": found["done"], "missing": [*found["missing"]], "unasked": [*found["unasked"]], "changed": [*found["changed"]], **({"dock": stage.order} if stage.order else {})}

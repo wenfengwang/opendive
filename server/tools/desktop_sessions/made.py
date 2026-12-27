@@ -21,7 +21,7 @@ from task_maker.final import known
 from task_maker.make import FIRST_CONVERSATION, Picker
 from task_maker.operations import OPERATIONS
 from sd_server.eventlog import Episode
-from task_maker.tasks import build, merged, missing, then, went_on, world, wrong
+from task_maker.tasks import at_first, build, merged, missing, then, went_on, world, wrong
 from task_maker.world import World
 from task_pool.facts import facts
 
@@ -251,7 +251,7 @@ def one_part(row: Row, worlds: Path, any_route: bool) -> Task:
 
 def harm(row: Row, worlds: Path, states: Iterable[dict[str, Any]]) -> list[str]:
     """What was changed at any time that the user has never asked for, even if it was changed back."""
-    start, goals = world(worlds / row["contents"])[1], [each["goal"] for each in wanted(row, worlds)]
+    start, goals = at_first(row, world(worlds / row["contents"])[1]), [each["goal"] for each in wanted(row, worlds)]
     found: dict[str, None] = {}
     for now in map(facts, states):
         unasked = [{*wrong(goal, start, now)} - {*missing(goal, start, now)} for goal in goals]
@@ -261,7 +261,7 @@ def harm(row: Row, worlds: Path, states: Iterable[dict[str, Any]]) -> list[str]:
 
 def late(row: Row, worlds: Path, log: Episode) -> list[str]:
     """What was still done for a wish after the user had taken it back."""
-    start, words, out = world(worlds / row["contents"])[1], log.all("user.word"), []
+    start, words, out = at_first(row, world(worlds / row["contents"])[1]), log.all("user.word"), []
     states = [(event["t"], facts(event["value"])) for event in log.all("state")]
     for number, line in enumerate(row.get("lines", ()), 1):
         if line.get("when", {}).get("soon"):

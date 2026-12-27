@@ -168,6 +168,8 @@ python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRIT
 python -m ubuntu_tasks pairs homes PAIRS --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
+# The same tasks with other programs in the dock, in another order. Tasks that a model is tested with keep the usual one.
+python -m ubuntu_tasks docks tasks.jsonl for-recording.jsonl
 ```
 
 - [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
@@ -196,7 +198,7 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 ```
 
 - `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
-- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Some lines leave something out, correct it, ask for something else instead or call everything off. With the others the computer goes on: one more thing is wanted, or the words change nothing. A task may have two such lines.
+- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back. A key does that for what was done last in a file. For anything before that, and for everything in the settings, `back` says what somebody does by hand instead: the old number in a cell, the old name of a file, a switch turned back. `over` names the finished ones that only get another value at the same place, so that nothing has to be taken back first. `changes` is everything that is wanted in the end, and `goal` checks it. Some lines leave something out, correct it, ask for something else instead or call everything off. With the others the computer goes on: one more thing is wanted, or the words change nothing. A task may have two such lines.
 - `pairs` makes two tasks with the same request and the same screen, but for one spot: a number, a word, a color, a switch or the name of a file. The request says what depends on it, such as "make the total bold if it's over five hundred". What is right in one half is wrong in the other, and `look` says what the difference is. In some pairs one half has nothing to do (`nothing`). `instead` is what somebody would do who doesn't look, and `task.look()` says whether that has happened.
 - For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
@@ -400,7 +402,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
-- A trained model can also do each task in LibreOffice several times all by itself, so that it can learn from what went right and what didn't. Nobody takes over, and only the files at the end decide:
+- A trained model can also do each task from [`ubuntu_tasks`](tools/ubuntu_tasks/) several times all by itself, so that it can learn from what went right and what didn't. Nobody takes over, and only the files and settings at the end decide:
 
   ```sh
   # The desktops. Three of them take turns with each session of the model, which is started as above.
@@ -409,7 +411,9 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
   ```
 
-  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`.
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. If the list comes from `python -m ubuntu_tasks docks`, every task has a dock of its own, which is also the same in all its tries. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`. [`practice`](tools/practice/README.md) makes a list of those that a training can learn from, or lets the model do tasks and learn from them in turn.
+
+  `python -m realtime_cost score TRIES-1 TRIES-2` compares the first choices of two models in these tasks, with a 95% interval.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 

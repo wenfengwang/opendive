@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sd_server.native.format import Codec
 
 from public_data import (
-    boxes, captchas, cards, counts, entered, every_screen, follow, midway, osworld_shown, overlap, parts, personal, procua, recorder, sample, scaled, score, scrolled, sessions, talks, tasks, thoughts, wording,
+    boxes, captchas, cards, counts, entered, every_screen, follow, midway, osworld_shown, overlap, parts, personal, procua, recorder, sample, scaled, score, scrolled, sessions, stops, talks, tasks, thoughts, wording,
 )
 from public_data.remote import pull, save
 from public_data.sources import ARCHIVES
@@ -158,6 +158,8 @@ def main() -> None:
     talk.add_argument("--seed", type=int, default=48)
     remarks = commands.add_parser("remarks", help="let the model write what users say while the assistant works, and sort it")
     remarks.add_argument("out", type=Path)
+    remarks.add_argument("--kinds", nargs="*", choices=midway.QUESTIONS, default=[kind for kind in midway.QUESTIONS if kind not in ("rest", "shout")], help="what the sentences are for")
+    remarks.add_argument("--named", action="store_true", help='ask for the word "stop" in every order to stop')
     remarks.add_argument("--jobs", type=int, default=128, help="questions at the same time")
     remarks.add_argument("--seed", type=int, default=48)
     planned = commands.add_parser("plan", help="pick sessions with one request and what the user says in the middle of each, for voices.speak")
@@ -171,6 +173,14 @@ def main() -> None:
     between.add_argument("--said", type=Path, nargs="+", required=True, help="output folders of voices.speak for these sentences")
     between.add_argument("--name", required=True, help="name of the new list")
     between.add_argument("--jobs", type=int, default=16)
+    stopping = commands.add_parser("stops", help="let the user say stop, or something that isn't for the computer, in the middle of finished sessions")
+    stopping.add_argument("plan", type=Path)
+    stopping.add_argument("out", type=Path, help="a new folder on the same disk as the old list")
+    stopping.add_argument("--sessions", type=Path, required=True, help="the old list, before background noise is added")
+    stopping.add_argument("--said", type=Path, nargs="*", default=[], help="output folders of voices.speak for these sentences")
+    stopping.add_argument("--name", required=True, help="name of the new list")
+    stopping.add_argument("--seed", type=int, default=48)
+    stopping.add_argument("--jobs", type=int, default=16)
     for part in (planned, between):
         part.add_argument("--sessions", type=Path, required=True, help="the old list")
         part.add_argument("--speech", type=Path, nargs="+", required=True, help="output folders of voices.speak for the old list")
@@ -239,7 +249,9 @@ def main() -> None:
     elif args.command == "lines":
         talks.lines(args.asked, args.out, args.split)
     elif args.command == "remarks":
-        print(json.dumps(midway.remarks(args.out, args.url, midway.QUESTIONS, args.priority, args.jobs, args.seed), indent=1))
+        print(json.dumps(midway.remarks(args.out, args.url, {kind: midway.QUESTIONS[kind] for kind in args.kinds}, args.priority, args.jobs, args.seed, args.named), indent=1))
+    elif args.command == "stops":
+        print(json.dumps(stops.write(args.sessions, args.plan, args.said, args.out, args.name, args.seed, args.jobs), indent=1))
     elif args.command == "plan":
         print(json.dumps(midway.plan(args.sessions, args.speech, args.remarks, args.plan, args.out, args.count, args.seed), indent=1))
     else:

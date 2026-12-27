@@ -227,6 +227,13 @@ def test_an_application_that_opens_late_says_so_and_stands_still():
 
 
 @container
+def test_the_applications_come_in_the_order_that_is_asked_for():
+    with desktops.Desktop(WebApp("world/os.html", "lang=en&app=mail&apps=mail,calendar,chat,sheet&bar=sheet,chat,mail,calendar")) as desktop:
+        icons = {name.removeprefix("os.app_"): rect[0] for name, rect in desktop.observe().rects.items() if name.startswith("os.app_")}
+    assert sorted(icons, key=icons.get) == ["sheet", "chat", "mail", "calendar"]
+
+
+@container
 def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     with desktops.Desktop(WebApp("input.html")) as desktop:
         desktop.act({"type": "computer.click", "at": [640, 500]})

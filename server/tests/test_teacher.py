@@ -143,6 +143,18 @@ def test_a_teacher_hears_in_the_middle_of_its_work_that_the_user_wants_something
     assert good(again) and (again["lines"], again["harm"], again["misplaced"], again["log"]) == ([row["request"], row["lines"][0]["text"]], [], [], [])
 
 
+def test_a_teacher_is_told_what_has_to_be_put_back_by_hand():
+    change = lambda function, path, value=None: {"function": function, "place": {"kind": "file", "path": path, "says": f"the file “{path}”"}, "value": value}
+    old = [change("view.rename", "list.txt", "Plan"), change("view.move-to-trash", "notes.txt")]
+    line = {"kind": "drop", "text": "Give the list its old name.", "when": {"done": 2, "into": False}, "undo": [0], "changes": old[1:], "goal": {}}
+    told = lambda app, old, line: solve.heard({"app": app, "changes": old, "goal": {}, "lines": [line]}, 0)
+    text, hint = told("files", old, line | {"back": [change("view.rename", "Plan.txt", "list")]})
+    assert text == line["text"] and "Do not press ctrl+z" in hint and "the file “Plan.txt”: it is called “list”" in hint
+    assert solve.UNDO in told("files", old, line)[1] and "ctrl+z" not in told("files", old, line | {"undo": []})[1]
+    style = {"function": "Appearance: Style", "place": {"kind": "switch"}, "value": "Dark"}
+    assert "“Style” is set to “Light”" in told("settings", [style], line | {"back": [style | {"value": "Light"}], "changes": []})[1]
+
+
 @pytest.mark.container
 def test_a_teacher_hears_what_is_said_after_the_work_once_the_notification_is_gone(tmp_path):
     documents = tmp_path / "en001/home/Documents"

@@ -15,6 +15,8 @@
     { id: "settings", icon: "settings", color: "#5f6368", name: { en: "Settings", zh: "设置" } },
   ];
   history.replaceState(null, "", location.pathname);
+  const bar = (q.get("bar") || "").split(",");
+  APPS.sort((a, b) => bar.indexOf(a.id) - bar.indexOf(b.id));
   const only = q.get("apps") ? q.get("apps").split(",") : APPS.filter((a) => !a.asked).map((a) => a.id);
   const OS = window.OS = {
     lang, sid, apps: APPS, frames: {}, active: q.get("app") || "mail", notes: [], pops: {}, log: [], closed: [], center: false, grid: false, clicks: [], badges: {}, clip: "",
