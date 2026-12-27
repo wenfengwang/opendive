@@ -712,6 +712,14 @@ def test_a_single_word_is_whole_and_no_word_for_a_place():
     assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "before", "pump", "plan names"))} == {"pump", "plan names"}
 
 
+@pytest.mark.parametrize(("function", "said", "wrong"), [
+    ("Strikeout", "给资源共享第二段的文件夹加个删除线，就是下面划一条线那种", True), ("Strikeout", "把资源共享第二段的文件夹划掉", False), ("UnderlineSingle", "在资源共享第二段的文件夹底下划一条线", False), ("UnderlineSingle", "给资源共享第二段的文件夹加个下划线，就是中间划一下", True),
+])
+def test_a_line_through_some_words_is_none_under_them(function, said, wrong):
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": function, "place": {"kind": "words", "at": [{"paragraphs": [4, 4], "words": "文件夹"}], "says": "the words “文件夹” in paragraph 2 in the part “五、资源共享”"}, "value": None}]}
+    assert ("another line" in make.slip(task, {"lang": "zh", "files": {"a.docx": NUMBERED}}, said)) == wrong
+
+
 def test_a_request_counts_the_characters_of_a_few_words_and_names_a_footnote():
     task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertFootnote", "place": {"kind": "words", "at": [{"paragraphs": [4, 4], "words": "文件夹"}], "says": "the words “文件夹” in paragraph 2 in the part “五、资源共享”"}, "value": "放在桌面上"}]}
     why = lambda said: make.slip(task, {"lang": "zh", "files": {"a.docx": NUMBERED}}, said)

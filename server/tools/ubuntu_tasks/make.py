@@ -99,6 +99,8 @@ NEEDS = {
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
     "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出)).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
 }
+# How a line through some words and a line under them are never described.
+OTHER_LINE = {"Strikeout": r"(下面|底下|下方)[给它]*[划画加]一?[条道]?横?线|下划线|\bunderlin", "UnderlineSingle": r"删除线|划掉|划去|中间[给它]*[划画加]|\bstrike ?through\b|\bcross(ing)? (it|them|this|that) out\b"}
 # How people say that something is not to be in the trash either.
 FOR_GOOD = r"\b(permanent\w*|for good|for ?ever|completely|entirely|wip(e|ed|ing)|skip\w*|bypass\w*)\b|\b(not|no|never|without|instead of|rather than|\w+n't)\b.{0,40}\b(trash|bin)\b|彻底|永久|永远|完全|抹掉|抹除|(不|别|无需|跳过).{0,8}回收站|[不别]留"
 # What goes with a folder that is deleted.
@@ -1744,6 +1746,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{odd}” is no word"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
+    if (lines := {c["function"] for c in task["changes"]} & {*OTHER_LINE}) and len(lines) == 1 and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
+        return f"“{m[0]}” means another line"
     if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):
         return f"it says “{m}”, and these are more or fewer"
     if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
