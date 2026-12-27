@@ -86,11 +86,13 @@ def lit(picture: np.ndarray, box: Sequence[float]) -> bool:
 
 
 def named(before: np.ndarray, picture: np.ndarray, point: Point) -> bool:
-    """Whether a label has come up below a point that says what is there."""
+    """Whether a label has come up below a point that says what is there. It can lie where the label of the last place was."""
     x, y = to_pixel(point[0], picture.shape[1]), to_pixel(point[1], picture.shape[0])
     old, new = (image[y + LABEL_BELOW[0] : y + LABEL_BELOW[1], max(0, x - LABEL_ASIDE) : x + LABEL_ASIDE] for image in (before, picture))
-    columns = np.nonzero(((new.max(axis=2) < LABEL_DARK) & (old != new).any(axis=2)).mean(axis=0) > 0.5)[0]
-    return len(columns) > LABEL_WIDTH and bool((new[:, columns[0] : columns[-1]].min(axis=2) > LABEL_LIGHT).any())
+    dark = np.concatenate(([False], (new.max(axis=2) < LABEL_DARK).mean(axis=0) > 0.5, [False]))
+    ends = np.flatnonzero(dark[1:] != dark[:-1])
+    first, last = max(zip(ends[::2], ends[1::2]), key=lambda run: run[1] - run[0], default=(0, 0))
+    return last - first > LABEL_WIDTH and bool((new[:, first:last].min(axis=2) > LABEL_LIGHT).any()) and bool((old != new)[:, first:last].any())
 
 
 def same(before: Row, after: Row) -> bool:

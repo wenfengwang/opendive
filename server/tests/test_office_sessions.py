@@ -27,7 +27,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way
 from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
@@ -159,27 +159,49 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
 
 def test_it_reads_the_name_of_a_color_before_it_clicks_on_it(monkeypatch):
     monkeypatch.setattr(person_module, "HABIT", 1)
-    kinds = set()
+    counts = set()
     for color in (0xFFBF00, 0x2A6099, 0x81D41A):
-        for request in ("Color it", "Paint this cell", "Fill it in", "Please shade it"):
+        for request in ("Color it", "Paint this cell", "Fill it in", "Please shade it", "Make it stand out", "Give it a color"):
             office, again = SmallOffice(), SmallOffice()
             row = task(step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color), request=request)
             moves = [move for move, _ in work(office, row, 1)]
             name = office.looks["One", 1, 1, "BackgroundColor"]
             here = next(n for n, move in enumerate(moves) if move.what == "open the colors") + 1
-            *rests, pick = moves[here:]
-            left, top, right, bottom = pick.box
-            inside = [left < x * 1.92 < right and top < y * 1.08 < bottom for x, y in (move.action.point for move in moves[here:])]
-            assert pick.what == f"pick {name}" and isinstance(pick.action, Click) and all(isinstance(move.action, Hover) for move in rests) and rests[-1].named and inside[-2:] == [True, True]
-            if len(rests) == 3:
-                wrong, there, near = rests
-                assert wrong.slip == "color" and wrong.named and not inside[0] and inside[1] and not there.named and wrong.box[1] == pick.box[1] and 20 <= abs(wrong.box[0] - pick.box[0]) <= 60
-                assert 0 < max(abs(a - b) for a, b in zip(there.action.point, near.action.point)) <= 2 and not there.slip and not near.slip
-            else:
-                assert len(rests) == 1 and not rests[0].slip
-            kinds.add(len(rests))
-            assert [move.action for move, _ in work(again, row, 2) if isinstance(move.action, Hover)] == [move.action for move in rests]
-    assert kinds == {1, 3}
+            *wrong, right, pick = moves[here:]
+            left, top, right_side, bottom = pick.box
+            inside = [left < x * 1.92 < right_side and top < y * 1.08 < bottom for x, y in (move.action.point for move in moves[here:])]
+            assert pick.what == f"pick {name}" and isinstance(pick.action, Click) and right.what == f"rest on {name}" and not right.slip and inside == [False] * len(wrong) + [True, True]
+            assert all(isinstance(move.action, Hover) and move.named for move in [*wrong, right]) and all(move.slip == "color" for move in wrong)
+            counts.add(len(wrong))
+            assert [move.action for move, _ in work(again, row, 2) if isinstance(move.action, Hover)] == [move.action for move in [*wrong, right]]
+    assert len(counts) > 2
+
+
+def test_a_task_can_say_on_how_many_other_colors_the_pointer_rests_first(monkeypatch):
+    monkeypatch.setattr(person_module, "HABIT", 1)
+    for count in range(5):
+        moves = work(SmallOffice(), task(step("BackgroundColor", {"cells": "B2"}, BackgroundColor=0x2A6099), others=[count]))
+        assert sum(move.slip == "color" for move, _ in moves) == count
+
+
+def test_other_colors_come_closer_and_neither_how_many_there_were_nor_the_last_step_tells_when_it_is_the_right_one():
+    square = lambda column, row: {"role": "list item", "name": f"{column} {row}", "box": [18 * column, 18 * row, 18 * column + 16, 18 * row + 16]}
+    squares, size = [square(column, row) for row in range(10) for column in range(12)], lambda place: max(map(abs, place))
+    onto_it, onto_another, columns, past = Counter(), Counter(), set(), 0
+    for seed in range(6000):
+        column, row, count = seed % 12, seed // 12 % 10, 1 + seed % 4
+        some = on_the_way(random.Random(seed), squares[12 * row + column], squares, count)
+        away = [(a - column, b - row) for a, b in ([int(part) for part in i["name"].split()] for i in some)]
+        assert len(set(away)) == count and (0, 0) not in away and all(abs(a) <= 6 and abs(b) <= 2 for a, b in away) and all(size(a) >= size(b) for a, b in zip(away, away[1:]))
+        onto_it[size(away[-1])] += 1 / 6000
+        if count > 1:
+            onto_another[size([b - a for a, b in zip(*away[-2:])])] += 1 / 4500
+        columns.update(abs(a) for a, _ in away)
+        past += any(a[0] * b[0] < 0 for a, b in zip(away, away[1:]))
+        below = [b for _, b in away[-2:]] + [0]
+        assert below == sorted(below, reverse=True)
+    assert columns == {*range(7)} and past > 600 and sum(abs(onto_it[n] - onto_another[n]) for n in range(7)) < 0.1
+    assert on_the_way(random.Random(1), squares[40], squares, 0) == []
 
 
 def test_the_wrong_place_is_the_column_beside_and_never_the_same_column_with_its_heading():
@@ -1053,7 +1075,7 @@ def test_a_name_is_read_when_a_black_label_with_white_letters_has_come_up_below_
     label[575:590, 940:980:4] = 255
     point = grid(960, 540)
     assert pace.named(bare, label, point) and not pace.named(label, label, point) and not pace.named(bare, dark, point) and not pace.named(bare, bare, point) and not pace.named(bare, label, grid(700, 540))
-    assert pace.named(bare, np.roll(label, -60, axis=1), point)
+    assert pace.named(bare, np.roll(label, -60, axis=1), point) and pace.named(np.roll(label, 20, axis=1), label, point)
 
 
 class Naming(SmallOffice):
