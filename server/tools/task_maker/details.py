@@ -4,7 +4,7 @@
 
 A program finds a detail in the contents, such as a month in the subject of a mail or the day of an event. It makes a copy of the contents in which there is
 a second thing like it, with another month, day or number, out of sight. The request is written about this second one. Several tasks come of it, all with the
-same first screen:
+same first screen but for how many mails it counts:
 - In the contents without the second thing, nothing fits. The computer looks, says what there is instead, and asks.
 - In the copy, the very same request fits. The computer has to go past the thing that is nearly right, and look further.
   A mail can also be among the spam or the deleted ones. The computer looks there, too, before it asks, so there is a task for each of them.
@@ -52,6 +52,8 @@ ONE_WAY = "month", "year", "city", "size", "event day", "event time"
 # The other month is mostly the one before.
 BEFORE = 1, 1, 1, 2, 2, 3
 SHOWN = "08:00", "17:00"
+# So many rows of a list of mails can be seen at once, the last one only in part.
+ROWS = 13
 NUMERALS = "零一二两三四五六七八九十百千"
 NUMBER_WORDS = {*spoken.SMALL, *filter(None, spoken.TENS), "hundred", "thousand"}
 ABBREVIATED = {x[:3]: n for n, x in enumerate(spoken.MONTHS) if x != "May"} | {"Sept": 8}
@@ -375,7 +377,7 @@ def mails(w: World, rng: random.Random) -> Iterator[Found]:
                 far = change["op"] == "mail_move" and m["folder"] == "inbox" or change["op"] != "mail_move" and rng.random() < 0.5
                 folder = "inbox" if far else "archive"
                 # A search shows the two next to each other, whatever else there is in the archive.
-                came = arrival(w, w.inbox, rng, rng.choice((0, 12))) if far else arrival(w, [i] if m["folder"] == "inbox" else in_folder(w, "archive"), rng)
+                came = arrival(w, w.inbox, rng, rng.choice((0, ROWS))) if far else arrival(w, [i] if m["folder"] == "inbox" else in_folder(w, "archive"), rng)
 
                 def edit(parts: dict[str, Any], i: str = i, new: str = new, d: Detail = d, folder: str = folder, when: str = came) -> None:
                     one = next(x for x in parts["mail"]["messages"] if x["id"] == i)
@@ -504,8 +506,8 @@ def visible(w: World, f: Found, start: Row) -> bool:
         return False
     match f.sort:
         case "mail":
-            i = mail_of(f.second)
-            return start.get("mailfolder", "inbox") == w.mails[i]["folder"] and not w.far_down(i)
+            m = w.mails[mail_of(f.second)]
+            return start.get("mailfolder", "inbox") == m["folder"] and sum(w.mails[i]["time"] > m["time"] for i in in_folder(w, m["folder"])) < ROWS
         case "event":
             return bool(f.lists) and f.lists[0][1] == cal.monday(w.today.isoformat())
     return False
