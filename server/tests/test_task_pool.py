@@ -88,7 +88,7 @@ def test_every_request_is_complete_and_stays_in_its_group():
 
 
 def test_a_model_may_do_nothing_until_what_the_user_waits_for_has_come():
-    late = {name: int(found[1]) for name, goal in pool.goals().items() if (found := re.search(r"(?:newmail=\w+@|calremind=|upload=|popat=)(\d+)", goal.get("query", "")))}
+    late = {name: int(found[1]) for name, goal in pool.goals().items() if (found := re.search(r"(?:newmail=\w+@|calremind=|upload=|popat=)(\d+)", str(goal.get("query"))))}
     assert late == {name: goal["wait"] for name, goal in pool.goals().items() if "wait" in goal}
     assert exam.wait(row(line("ask", "mail_wait_priya"))) == 12 and exam.wait(row(line("ask", "mail_archive"))) == 0
 
