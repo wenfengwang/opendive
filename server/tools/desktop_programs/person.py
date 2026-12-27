@@ -14,7 +14,7 @@ from typing import Any
 from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
 
-from .eyes import Box, Eyes, Row, calm
+from .eyes import Box, Eyes, Row, calm, digits
 from .steps import MENU, above, find, front, label, seen, some, spot
 
 SIZE = (1920, 1080)
@@ -104,6 +104,11 @@ class Person:
     def point(self, box: Box, near: float = 0.2) -> tuple[int, int]:
         shift = lambda a, b: (a + b) / 2 + self.rng.uniform(-near, near) * (b - a)
         return grid(shift(box[0], box[2]), shift(box[1], box[3]))
+
+    def spot(self, item: Row, step: Row) -> Box:
+        """Where to click on a thing."""
+        box = spot(item, step)
+        return digits(self.eyes.desktop.screen().pixels, box) if item["role"] == "spin button" and not {"at", "off"} & {*step} else box
 
     def over(self, box: Box) -> tuple[int, int]:
         """Where the pointer goes before the wheel is turned: anywhere on what has to move."""
@@ -249,7 +254,8 @@ class Person:
         if do == "write":
             # Whoever has just written there has the cursor in it already, and a click would change nothing.
             if self.wrote != self.known[str(step)] and (not item.get("focused") or item.get("text") and step.get("over")):
-                yield from self.do(Click(self.point(spot(item, step))), f"put the cursor into {name}", lambda look: True, box=spot(item, step))
+                box = self.spot(item, step)
+                yield from self.do(Click(self.point(box)), f"put the cursor into {name}", lambda look: True, box=box)
             if step.get("over") and (item.get("text") or item["role"] == "spin button"):
                 yield from self.do(Press("ctrl+a"), f"select what {name} says", lambda look: True)
             yield from self.do(TypeText(step["write"]), f"write into {name}", **end)
@@ -263,7 +269,8 @@ class Person:
             yield from self.do(Hover(self.point(spot(item, step))), f"point at {name}", **end)
         else:
             more = {"double": {"count": 2}, "triple": {"count": 3}, "right": {"button": "right"}}.get(do, {})
-            yield from self.do(Click(self.point(self.clear(spot(item, step))), **more), f"{'' if do == 'click' else do + ' '}click on {name}", **end, final=not step.get("undo", True), box=spot(item, step))
+            box = self.clear(self.spot(item, step))
+            yield from self.do(Click(self.point(box), **more), f"{'' if do == 'click' else do + ' '}click on {name}", **end, final=not step.get("undo", True), box=box)
 
     def clear(self, box: Box) -> Box:
         """The bar at the top of the desktop takes the clicks of whatever goes below it."""

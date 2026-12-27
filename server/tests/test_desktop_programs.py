@@ -35,7 +35,7 @@ class Program:
     """A program with one window. `react` says what an action on one of its things does, and gets the thing."""
 
     def __init__(self, items, react=lambda program, item, action: None):
-        self.items, self.react, self.title, self.unit, self.count = items, react, "Paper", 0, 0
+        self.items, self.react, self.title, self.unit, self.count, self.desktop = items, react, "Paper", 0, 0, self
 
     def look(self):
         self.count += 1
@@ -144,10 +144,20 @@ def test_a_page_that_is_open_already_is_not_clicked():
     assert clicks(page, box) == ["click on View", "click on Wrap"]
 
 
-def test_a_number_is_clicked_far_from_the_buttons_for_more_and_less():
-    size = thing("spin button", "Size", [100, 100, 260, 130])
-    click = moves(Program([size]), {"steps": [{"name": "Size", "write": "12", "over": True}]})[0]
-    assert click.box == [100, 100, 140, 130] and 100 < click.action.point[0] * SIZE[0] / 1000 < 141
+def test_a_number_is_clicked_on_its_digits():
+    class Numbers(Program):
+        def screen(self):
+            shown = super().screen()
+            for left, right in digits:
+                shown.pixels[108:122, left:right] = 255
+            return shown
+
+    size, digits = thing("spin button", "Size", [100, 100, 260, 130]), [(180, 188), (191, 199), (240, 250)]
+    click = moves(Numbers([size]), {"steps": [{"name": "Size", "write": "12", "over": True}]})[0]
+    assert click.box == [180, 100, 199, 130] and 180 < click.action.point[0] * SIZE[0] / 1000 < 200
+    # The buttons for more and less are not the number.
+    digits = digits[2:]
+    assert moves(Numbers([size]), {"steps": [{"name": "Size", "write": "12", "over": True}]})[0].box == [100, 100, 140, 130]
 
 
 def test_after_a_step_without_effect_comes_another_one():
@@ -171,8 +181,7 @@ def codec():
 def paced(monkeypatch, codec, program, rows, ends, units, **options):
     """What goes out in each unit. `ends` has the moments at which the requests are over."""
     monkeypatch.setattr(pace, "DELAY", (0, 0))
-    monkeypatch.setattr(pace, "LATE_AT_FIRST", 0)
-    monkeypatch.setattr(pace, "LATE_LATER", 0)
+    monkeypatch.setattr(pace, "BETWEEN", 0)
     monkeypatch.setattr(pace, "WAITS", {1: 1})
     monkeypatch.setattr(pace, "WATCHED_SECONDS", 0)
     session = SimpleNamespace(desktop=program, voice=SimpleNamespace(zero=0.0), user=SimpleNamespace(complete=lambda until: sum(end <= until for end in ends)))
@@ -208,7 +217,7 @@ def test_nothing_is_clicked_where_the_last_picture_shows_something_else(monkeypa
     assert [type(action) for action in out] == [type(None), Click, Status, type(None)] and hands.notes[0] == {"behind": True} and hands.notes[1]["what"] == "click on Wrap"
 
 
-@pytest.mark.parametrize("pictures, units", [(0, 1), (12, 4), (1000, pace.LONGEST + 1)])
+@pytest.mark.parametrize("pictures, units", [(0, 1), (15, 4), (1000, pace.LONGEST + 1)])
 def test_nothing_is_called_done_before_the_screen_stays_as_it_is(monkeypatch, codec, pictures, units):
     class Drawing(Program):
         drawn = 0
@@ -223,6 +232,37 @@ def test_nothing_is_called_done_before_the_screen_stays_as_it_is(monkeypatch, co
     out, hands = paced(monkeypatch, codec, Drawing([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [0.5], 12)
     done = out.index(FINISH)
     assert done - out.index(next(action for action in out if action)) == units and [hands.notes[unit] for unit in range(1, done)] == [{"unsettled": True}] * (units - 1)
+
+
+@pytest.mark.parametrize("wide, always", [(1200, True), (1200, False), (60, True)])
+def test_nobody_waits_for_what_moves_by_itself(monkeypatch, codec, wide, always):
+    class Film(Program):
+        pictures = 0
+
+        def screen(self):
+            shown = super().screen()
+            if always or self.items[0].get("checked"):
+                self.pictures += 1
+                shown.pixels[400:1000, 400:400 + wide] = self.pictures % 200
+            return shown
+
+    out, hands = paced(monkeypatch, codec, Film([thing("check box", "Play", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Play"}]}], [2.5], 5)
+    assert [type(action) for action in out] == [type(None), type(None), Click, Status, type(None)] and hands.problem is None
+
+
+def test_what_has_stopped_does_not_move_by_itself_any_more(monkeypatch, codec):
+    class Drawing(Program):
+        pictures = 0
+
+        def screen(self):
+            shown = super().screen()
+            self.pictures += self.pictures < 4 or self.items[0].get("checked", False) and self.pictures < 20
+            shown.pixels[400:460, 400:460] = self.pictures
+            return shown
+
+    out, hands = paced(monkeypatch, codec, Drawing([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [7.5], 14)
+    done = out.index(FINISH)
+    assert isinstance(out[7], Click) and done > 9 and all(hands.notes[unit] == {"unsettled": True} for unit in range(8, done))
 
 
 def test_what_cannot_be_taken_back_waits_for_a_second_of_quiet(monkeypatch, codec):
@@ -257,10 +297,9 @@ def test_nobody_learns_to_wait_long_for_a_picture_that_does_not_change():
     assert learned(sessions.patient(stored, lambda one, other: one != other)) == [True, True, True, True, False, False, True]
 
 
-def test_units_that_were_late_for_no_reason_are_cut_out():
-    stored = [unit(None, "a"), unit(None, "b", late=True), unit(CLICK, None, sent=2.5)]
-    (first, second), left = sessions.prompt(stored)
-    assert (first.screen, second.screen, second.info["sent"], left) == ("a", "b", 1.5, [1])
+def test_the_next_unit_gets_what_came_in_one_that_is_cut_out():
+    first, second = sessions.prompt([unit(None, "a"), unit(None, "b"), unit(CLICK, None, sent=2.5)], {1})
+    assert (first.screen, second.screen, second.info["sent"]) == ("a", "b", 1.5)
 
 
 RIGHT = {"done": True, "ended": "finish", "problem": None, "log": [], "unasked": {}}
@@ -310,6 +349,14 @@ def test_a_thing_that_was_called_off_must_not_be_done(tmp_path):
     done, ends = {"action": {"CLICK": [100, 100]}, "info": {"what": "click on Send"}, "screen": before}, {"action": {"STATUS": "finish"}, "screen": after}
     assert found(tmp_path, [done, ends, {"action": {"STATUS": "finish"}}], kinds=["do", "stop"]) == []
     assert "called off" in found(tmp_path, [done, ends, done | {"action": {"CLICK": [700, 700]}}, {"action": {"STATUS": "finish"}}], kinds=["do", "stop"])
+
+
+def test_a_setting_is_read_from_its_own_box(monkeypatch, tmp_path):
+    monkeypatch.setattr(Program, "ask", lambda program, what: {what: {}}, raising=False)
+    program = Program([thing("check box", "Wrap", [100, 100, 200, 120], checked=True), thing("check box", "Toolbar", [100, 200, 200, 220]), thing("combo box", "Font", [100, 300, 200, 320], text="Mono")])
+    stands = lambda role, name, **want: Stage(program, program, tmp_path).stands({"path": [], "control": {"role": role, "name": name}, "want": want})
+    assert stands("check box", "Toolbar", ticked=False) and not stands("check box", "Toolbar", ticked=True) and stands("check box", "Wrap", ticked=True)
+    assert stands("combo box", "Font", says="Mono") and not stands("combo box", "Font", says="Sans") and not stands("check box", "Ruler", ticked=False)
 
 
 def test_only_what_is_different_is_compared():
