@@ -603,75 +603,75 @@ nautilus	view.show-hidden-files	nautilus-toolbar.ui	Show Hidden Files
 nautilus	app.show-hide-sidebar	nautilus-toolbar.ui	Show Sidebar	
 nautilus	app.preferences	nautilus-toolbar.ui	Preferences	it shows a tool that does more than one thing
 scalc	IF	Insert > Function	Specifies a logical test to be performed.	
-scalc	IFERROR	Insert > Function	Returns value if not an error value, else alternative.	not made yet
-scalc	IFNA	Insert > Function	Returns value if not a #N/A error, else alternative.	not made yet
-scalc	CHOOSE	Insert > Function	Selects a value from a list of up to 30 value arguments.	not made yet
+scalc	IFERROR	Insert > Function	Returns value if not an error value, else alternative.	
+scalc	IFNA	Insert > Function	Returns value if not a #N/A error, else alternative.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	CHOOSE	Insert > Function	Selects a value from a list of up to 30 value arguments.	it gives the same as a function that there are tasks with, and only what a formula gives counts
 scalc	AND	Insert > Function	Returns TRUE if all arguments are TRUE.	
-scalc	OR	Insert > Function	Returns TRUE if an argument is TRUE.	not made yet
+scalc	OR	Insert > Function	Returns TRUE if an argument is TRUE.	
 scalc	RAND	Insert > Function	Returns a random number between 0 and 1.	it depends on the clock or on chance
 scalc	TODAY	Insert > Function	Determines the current date of the computer.	it depends on the clock or on chance
 scalc	NOW	Insert > Function	Determines the current time of the computer.	it depends on the clock or on chance
-scalc	EXP	Insert > Function	Calculates the exponent for basis e.	not made yet
-scalc	LN	Insert > Function	Calculates the natural logarithm of a number.	not made yet
-scalc	SQRT	Insert > Function	Returns the square root of a number.	not made yet
+scalc	EXP	Insert > Function	Calculates the exponent for basis e.	it is for mathematics and statistics, which the tables are not about
+scalc	LN	Insert > Function	Calculates the natural logarithm of a number.	it is for mathematics and statistics, which the tables are not about
+scalc	SQRT	Insert > Function	Returns the square root of a number.	it is for mathematics and statistics, which the tables are not about
 scalc	YEAR	Insert > Function	Returns the year of a date value as an integer.	
 scalc	MONTH	Insert > Function	Determines the sequential number of a month of the year (1-12) for the date value.	
-scalc	DAY	Insert > Function	Returns the sequential date of the month as an integer (1-31) in relation to the date value.	not made yet
-scalc	SIGN	Insert > Function	Returns the algebraic sign of a number.	not made yet
-scalc	ABS	Insert > Function	Absolute value of a number.	not made yet
-scalc	INT	Insert > Function	Rounds a number down to the nearest integer.	not made yet
-scalc	ISBLANK	Insert > Function	Returns TRUE if value refers to an empty cell.	not made yet
-scalc	ISTEXT	Insert > Function	Returns TRUE if value is text.	not made yet
-scalc	ISNONTEXT	Insert > Function	Returns TRUE if the value is not text.	not made yet
-scalc	ISLOGICAL	Insert > Function	Returns TRUE if the value carries a logical number format.	not made yet
+scalc	DAY	Insert > Function	Returns the sequential date of the month as an integer (1-31) in relation to the date value.	
+scalc	SIGN	Insert > Function	Returns the algebraic sign of a number.	it is for mathematics and statistics, which the tables are not about
+scalc	ABS	Insert > Function	Absolute value of a number.	
+scalc	INT	Insert > Function	Rounds a number down to the nearest integer.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	ISBLANK	Insert > Function	Returns TRUE if value refers to an empty cell.	
+scalc	ISTEXT	Insert > Function	Returns TRUE if value is text.	no table has anything that it could be used for
+scalc	ISNONTEXT	Insert > Function	Returns TRUE if the value is not text.	no table has anything that it could be used for
+scalc	ISLOGICAL	Insert > Function	Returns TRUE if the value carries a logical number format.	no table has anything that it could be used for
 scalc	TYPE	Insert > Function	Returns the data type of a value (1 = number, 2 = text, 4 = Boolean value, 8 = formula, 16 = error value, 64 = array).	it is about the file and not about what is in it
-scalc	ISNUMBER	Insert > Function	Returns TRUE if value is a number.	not made yet
+scalc	ISNUMBER	Insert > Function	Returns TRUE if value is a number.	
 scalc	ISFORMULA	Insert > Function	Returns TRUE if the cell is a formula cell.	it is about the file and not about what is in it
-scalc	ISNA	Insert > Function	Returns TRUE if value equals #N/A.	not made yet
-scalc	ISERR	Insert > Function	Returns TRUE if the value is an error value not equal to #N/A.	not made yet
-scalc	ISERROR	Insert > Function	Returns TRUE if the value is an error value.	not made yet
-scalc	ISEVEN	Insert > Function	Returns TRUE if value is an even integer.	not made yet
-scalc	ISODD	Insert > Function	Returns TRUE if value is an odd integer.	not made yet
-scalc	N	Insert > Function	Converts a value to a number.	not made yet
-scalc	DATEVALUE	Insert > Function	Returns an internal number for a text having a possible date format.	not made yet
-scalc	TIMEVALUE	Insert > Function	Returns a sequential number for a text shown in a possible time entry format.	not made yet
-scalc	CODE	Insert > Function	Returns a numeric code for the first character in a text string.	not made yet
-scalc	TRIM	Insert > Function	Removes extra spaces from text.	not made yet
-scalc	UPPER	Insert > Function	Converts text to uppercase.	not made yet
-scalc	PROPER	Insert > Function	Capitalizes the first letter in all words.	not made yet
-scalc	LOWER	Insert > Function	Converts text to lowercase.	not made yet
-scalc	LEN	Insert > Function	Calculates length of a text string.	not made yet
-scalc	VALUE	Insert > Function	Converts text to a number.	not made yet
-scalc	CLEAN	Insert > Function	Removes all nonprintable characters from text.	not made yet
-scalc	CHAR	Insert > Function	Converts a code number into a character or letter.	not made yet
-scalc	EVEN	Insert > Function	Rounds a positive number up and negative number down to the nearest even integer.	not made yet
-scalc	ISOWEEKNUM	Insert > Function	Calculates the ISO 8601 calendar week for the given date.	not made yet
-scalc	CEILING	Insert > Function	Rounds a number up to the nearest multiple of significance.	not made yet
-scalc	FLOOR	Insert > Function	Rounds number down to the nearest multiple of significance.	not made yet
+scalc	ISNA	Insert > Function	Returns TRUE if value equals #N/A.	no table has anything that it could be used for
+scalc	ISERR	Insert > Function	Returns TRUE if the value is an error value not equal to #N/A.	no table has anything that it could be used for
+scalc	ISERROR	Insert > Function	Returns TRUE if the value is an error value.	no table has anything that it could be used for
+scalc	ISEVEN	Insert > Function	Returns TRUE if value is an even integer.	it is for mathematics and statistics, which the tables are not about
+scalc	ISODD	Insert > Function	Returns TRUE if value is an odd integer.	it is for mathematics and statistics, which the tables are not about
+scalc	N	Insert > Function	Converts a value to a number.	no table has anything that it could be used for
+scalc	DATEVALUE	Insert > Function	Returns an internal number for a text having a possible date format.	no table has anything that it could be used for
+scalc	TIMEVALUE	Insert > Function	Returns a sequential number for a text shown in a possible time entry format.	no table has anything that it could be used for
+scalc	CODE	Insert > Function	Returns a numeric code for the first character in a text string.	no table has anything that it could be used for
+scalc	TRIM	Insert > Function	Removes extra spaces from text.	no table has anything that it could be used for
+scalc	UPPER	Insert > Function	Converts text to uppercase.	
+scalc	PROPER	Insert > Function	Capitalizes the first letter in all words.	
+scalc	LOWER	Insert > Function	Converts text to lowercase.	
+scalc	LEN	Insert > Function	Calculates length of a text string.	
+scalc	VALUE	Insert > Function	Converts text to a number.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	CLEAN	Insert > Function	Removes all nonprintable characters from text.	no table has anything that it could be used for
+scalc	CHAR	Insert > Function	Converts a code number into a character or letter.	no table has anything that it could be used for
+scalc	EVEN	Insert > Function	Rounds a positive number up and negative number down to the nearest even integer.	it is for mathematics and statistics, which the tables are not about
+scalc	ISOWEEKNUM	Insert > Function	Calculates the ISO 8601 calendar week for the given date.	
+scalc	CEILING	Insert > Function	Rounds a number up to the nearest multiple of significance.	
+scalc	FLOOR	Insert > Function	Rounds number down to the nearest multiple of significance.	it is close to one that there are tasks with
 scalc	ROUND	Insert > Function	Rounds a number to a predefined accuracy.	
-scalc	ROUNDUP	Insert > Function	Rounds a number up to the predefined accuracy.	not made yet
-scalc	ROUNDDOWN	Insert > Function	Rounds a number down to a predefined accuracy.	not made yet
-scalc	TRUNC	Insert > Function	Truncates the decimal places of a number.	not made yet
-scalc	LOG	Insert > Function	Calculates the logarithm to any specified base.	not made yet
-scalc	POWER	Insert > Function	Returns a^b, base a raised to the power of exponent b.	not made yet
-scalc	MOD	Insert > Function	Calculates the remainder of a division.	not made yet
+scalc	ROUNDUP	Insert > Function	Rounds a number up to the predefined accuracy.	
+scalc	ROUNDDOWN	Insert > Function	Rounds a number down to a predefined accuracy.	
+scalc	TRUNC	Insert > Function	Truncates the decimal places of a number.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	LOG	Insert > Function	Calculates the logarithm to any specified base.	it is for mathematics and statistics, which the tables are not about
+scalc	POWER	Insert > Function	Returns a^b, base a raised to the power of exponent b.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MOD	Insert > Function	Calculates the remainder of a division.	
 scalc	SUMPRODUCT	Insert > Function	(Inner products) Returns the sum of the products of array arguments.	
-scalc	DATE	Insert > Function	Provides an internal number for the date given.	not made yet
-scalc	TIME	Insert > Function	Determines a time value from the details for hour, minute and second.	not made yet
-scalc	DAYS	Insert > Function	Calculates the number of days between two dates.	not made yet
+scalc	DATE	Insert > Function	Provides an internal number for the date given.	
+scalc	TIME	Insert > Function	Determines a time value from the details for hour, minute and second.	no table has anything that it could be used for
+scalc	DAYS	Insert > Function	Calculates the number of days between two dates.	
 scalc	MIN	Insert > Function	Returns the minimum value in a list of arguments.	
 scalc	MAX	Insert > Function	Returns the maximum value in a list of arguments.	
 scalc	SUM	Insert > Function	Returns the sum of all arguments.	
-scalc	PRODUCT	Insert > Function	Multiplies the arguments.	not made yet
+scalc	PRODUCT	Insert > Function	Multiplies the arguments.	it gives the same as a function that there are tasks with, and only what a formula gives counts
 scalc	AVERAGE	Insert > Function	Returns the average of a sample.	
-scalc	COUNT	Insert > Function	Counts how many numbers are in the list of arguments.	not made yet
+scalc	COUNT	Insert > Function	Counts how many numbers are in the list of arguments.	
 scalc	COUNTA	Insert > Function	Counts how many values are in the list of arguments.	
 scalc	COLUMNS	Insert > Function	Returns the number of columns in an array or reference.	it is about the file and not about what is in it
 scalc	ROWS	Insert > Function	Returns the number of rows in a reference or array.	it is about the file and not about what is in it
 scalc	COLUMN	Insert > Function	Returns the internal column number of a reference.	it is about the file and not about what is in it
 scalc	ROW	Insert > Function	Defines the internal row number of a reference.	it is about the file and not about what is in it
-scalc	FV	Insert > Function	Future value. Returns the future value of an investment based on regular payments and a constant interest rate.	not made yet
-scalc	SUBTOTAL	Insert > Function	Calculates subtotals in a spreadsheet.	not made yet
+scalc	FV	Insert > Function	Future value. Returns the future value of an investment based on regular payments and a constant interest rate.	no table has anything that it could be used for
+scalc	SUBTOTAL	Insert > Function	Calculates subtotals in a spreadsheet.	it gives the same as a function that there are tasks with, and only what a formula gives counts
 scalc	INDIRECT	Insert > Function	Returns the contents of a cell that is referenced in text form.	it is about the file and not about what is in it
 scalc	COUNTBLANK	Insert > Function	Counts the blank cells in a specified range.	
 scalc	COUNTIF	Insert > Function	Counts the arguments which meet the set conditions.	
@@ -679,104 +679,104 @@ scalc	SUMIF	Insert > Function	Totals the arguments that meet the condition.
 scalc	VLOOKUP	Insert > Function	Vertical search and reference to indicated cells.	
 scalc	INDEX	Insert > Function	Returns a reference to a cell from a defined range.	
 scalc	MATCH	Insert > Function	Defines a position in an array after comparing values.	
-scalc	DOLLAR	Insert > Function	Converts a number to text in currency format.	not made yet
-scalc	FIXED	Insert > Function	Formats a number with a fixed number of places after the decimal point and thousands separator.	not made yet
-scalc	FIND	Insert > Function	Looks for a string of text within another (case sensitive)	not made yet
+scalc	DOLLAR	Insert > Function	Converts a number to text in currency format.	it makes a text of a number, which nobody can add up any more
+scalc	FIXED	Insert > Function	Formats a number with a fixed number of places after the decimal point and thousands separator.	it makes a text of a number, which nobody can add up any more
+scalc	FIND	Insert > Function	Looks for a string of text within another (case sensitive)	
 scalc	LEFT	Insert > Function	Returns the first character or characters of a text.	
-scalc	RIGHT	Insert > Function	Returns the last character or characters of a text.	not made yet
-scalc	SEARCH	Insert > Function	Looks for one text value within another (not case-sensitive).	not made yet
-scalc	MID	Insert > Function	Returns a partial text string of a text.	not made yet
-scalc	TEXT	Insert > Function	Converts a number to text according to a given format.	not made yet
-scalc	SUBSTITUTE	Insert > Function	Substitutes new text for old text in a string.	not made yet
-scalc	REPT	Insert > Function	Repeats text a given number of times.	not made yet
-scalc	CONCATENATE	Insert > Function	Combines several text items into one.	not made yet
-scalc	HARMEAN	Insert > Function	Returns the harmonic mean of a sample.	not made yet
-scalc	GEOMEAN	Insert > Function	Returns the geometric mean of a sample.	not made yet
+scalc	RIGHT	Insert > Function	Returns the last character or characters of a text.	
+scalc	SEARCH	Insert > Function	Looks for one text value within another (not case-sensitive).	
+scalc	MID	Insert > Function	Returns a partial text string of a text.	
+scalc	TEXT	Insert > Function	Converts a number to text according to a given format.	
+scalc	SUBSTITUTE	Insert > Function	Substitutes new text for old text in a string.	
+scalc	REPT	Insert > Function	Repeats text a given number of times.	it makes a text of a number, which nobody can add up any more
+scalc	CONCATENATE	Insert > Function	Combines several text items into one.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	HARMEAN	Insert > Function	Returns the harmonic mean of a sample.	it is for mathematics and statistics, which the tables are not about
+scalc	GEOMEAN	Insert > Function	Returns the geometric mean of a sample.	it is for mathematics and statistics, which the tables are not about
 scalc	MEDIAN	Insert > Function	Returns the median of a given sample.	
-scalc	MODE	Insert > Function	Returns the most common value in a sample.	not made yet
+scalc	MODE	Insert > Function	Returns the most common value in a sample.	a formula that leaves out the last row mostly gives the same, so a mistake would not be found
 scalc	RANK	Insert > Function	Returns the ranking of a value in a sample.	
 scalc	LARGE	Insert > Function	Returns the k-th largest value of a sample.	
 scalc	SMALL	Insert > Function	Returns the k-th smallest value of a sample.	
-scalc	WEEKNUM	Insert > Function	Calculates the calendar week corresponding to the given date.	not made yet
-scalc	WEEKDAY	Insert > Function	Returns the day of the week for the date value as an integer.	not made yet
+scalc	WEEKNUM	Insert > Function	Calculates the calendar week corresponding to the given date.	
+scalc	WEEKDAY	Insert > Function	Returns the day of the week for the date value as an integer.	
 scalc	SHEET	Insert > Function	Returns the internal sheet number of a reference or a string.	it is about the file and not about what is in it
 scalc	SHEETS	Insert > Function	Returns the number of sheets of a given reference. If no parameter has been entered, the total number of sheets in the document is returned.	it is about the file and not about what is in it
-scalc	MINA	Insert > Function	Returns the smallest value in a list of arguments. Text is evaluated as zero.	not made yet
-scalc	MAXA	Insert > Function	Returns the maximum value in a list of arguments. Text is evaluated as Zero.	not made yet
-scalc	AVERAGEA	Insert > Function	Returns the average value for a sample. Text is evaluated as zero.	not made yet
-scalc	STDEVA	Insert > Function	Returns the standard deviation based on a sample. Text is evaluated as zero.	not made yet
-scalc	STDEVPA	Insert > Function	Returns the standard deviation based on the entire population. Text is evaluated as zero.	not made yet
-scalc	VARA	Insert > Function	Returns the variance based on a sample. Text is evaluated as zero.	not made yet
-scalc	VARPA	Insert > Function	Returns the variance based on the entire population. Text is evaluated as zero.	not made yet
+scalc	MINA	Insert > Function	Returns the smallest value in a list of arguments. Text is evaluated as zero.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MAXA	Insert > Function	Returns the maximum value in a list of arguments. Text is evaluated as Zero.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	AVERAGEA	Insert > Function	Returns the average value for a sample. Text is evaluated as zero.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	STDEVA	Insert > Function	Returns the standard deviation based on a sample. Text is evaluated as zero.	it is for mathematics and statistics, which the tables are not about
+scalc	STDEVPA	Insert > Function	Returns the standard deviation based on the entire population. Text is evaluated as zero.	it is for mathematics and statistics, which the tables are not about
+scalc	VARA	Insert > Function	Returns the variance based on a sample. Text is evaluated as zero.	it is for mathematics and statistics, which the tables are not about
+scalc	VARPA	Insert > Function	Returns the variance based on the entire population. Text is evaluated as zero.	it is for mathematics and statistics, which the tables are not about
 scalc	CELL	Insert > Function	Determines information about address, formatting or contents of a cell.	it is about the file and not about what is in it
 scalc	HYPERLINK	Insert > Function	Construct a Hyperlink.	it needs something outside this computer
-scalc	NUMBERVALUE	Insert > Function	Converts text to a number, in a locale-independent way.	not made yet
-scalc	DATEDIF	Insert > Function	Returns the number of whole days, months or years between 'start date' and 'end date'.	not made yet
+scalc	NUMBERVALUE	Insert > Function	Converts text to a number, in a locale-independent way.	no table has anything that it could be used for
+scalc	DATEDIF	Insert > Function	Returns the number of whole days, months or years between 'start date' and 'end date'.	
 scalc	AVERAGEIF	Insert > Function	Averages the arguments that meet the conditions.	
 scalc	SUMIFS	Insert > Function	Totals the values of cells in a range that meet multiple criteria in multiple ranges.	
-scalc	AVERAGEIFS	Insert > Function	Averages the value of the cells that meet multiple criteria in multiple ranges.	not made yet
+scalc	AVERAGEIFS	Insert > Function	Averages the value of the cells that meet multiple criteria in multiple ranges.	
 scalc	COUNTIFS	Insert > Function	Counts the cells that meet multiple criteria in multiple ranges.	
-scalc	LENB	Insert > Function	Calculates length of a text string, with DBCS	not made yet
-scalc	RIGHTB	Insert > Function	Returns the last character or characters of a text,with DBCS	not made yet
-scalc	LEFTB	Insert > Function	Returns the first character or characters of a text,with DBCS	not made yet
-scalc	MIDB	Insert > Function	Returns a partial text string of a text, with DBCS	not made yet
+scalc	LENB	Insert > Function	Calculates length of a text string, with DBCS	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	RIGHTB	Insert > Function	Returns the last character or characters of a text,with DBCS	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	LEFTB	Insert > Function	Returns the first character or characters of a text,with DBCS	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MIDB	Insert > Function	Returns a partial text string of a text, with DBCS	it gives the same as a function that there are tasks with, and only what a formula gives counts
 scalc	WEBSERVICE	Insert > Function	Get some web-content from a URI.	it needs something outside this computer
-scalc	PERCENTILE.INC	Insert > Function	Returns the alpha percentile of a sample.	not made yet
-scalc	QUARTILE.INC	Insert > Function	Returns the quartile of a sample.	not made yet
-scalc	RANK.EQ	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the top rank of that set of values is returned.	not made yet
-scalc	RANK.AVG	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the average rank is returned.	not made yet
-scalc	MODE.SNGL	Insert > Function	Returns the most common value in a sample.	not made yet
-scalc	MODE.MULT	Insert > Function	Returns the most common value in a sample.	not made yet
-scalc	NETWORKDAYS.INTL	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekend days and holidays.	not made yet
-scalc	WORKDAY.INTL	Insert > Function	Returns the serial number of the date before or after a number of workdays using arguments to indicate weekend days and holidays.	not made yet
-scalc	AGGREGATE	Insert > Function	Calculates an aggregate in a spreadsheet.	not made yet
-scalc	NETWORKDAYS	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekenddays and holidays.	not made yet
-scalc	FORECAST.LINEAR	Insert > Function	Returns a value along a linear regression	not made yet
-scalc	CONCAT	Insert > Function	Combines several text items into one, accepts cell ranges as arguments.	not made yet
-scalc	TEXTJOIN	Insert > Function	Combines several text items into one, accepts cell ranges as arguments. Uses delimiter between items.	not made yet
-scalc	IFS	Insert > Function	Checks 1 or more conditions and returns a value corresponding to the first true condition.	not made yet
-scalc	SWITCH	Insert > Function	Compares expression against list of value/result pairs, and returns result for first value that matches the expression. If expression does not match any value, a default result is returned, if it is placed as final item in parameter list without a value.	not made yet
-scalc	MINIFS	Insert > Function	Returns the minimum value in a range that meet multiple criteria in multiple ranges.	not made yet
-scalc	MAXIFS	Insert > Function	Returns the maximum value in a range that meet multiple criteria in multiple ranges.	not made yet
-scalc	WORKDAY	Insert > Function	Returns the serial number of the date before or after a specified number of workdays	not made yet
-scalc	YEARFRAC	Insert > Function	Returns the number of years (including fractional part) between two dates	not made yet
-scalc	EDATE	Insert > Function	Returns the serial number of the date that is a specified number of months before or after the start date	not made yet
-scalc	EOMONTH	Insert > Function	Returns the serial number of the last day of the month that comes a certain number of months before or after the start date	not made yet
-scalc	NETWORKDAYS_EXCEL2003	Insert > Function	Returns the number of workdays between two dates. This function exists for interoperability with older Microsoft Excel documents, for new documents use NETWORKDAYS instead.	not made yet
-scalc	ISEVEN_ADD	Insert > Function	Returns the value 'true' if the number is even	not made yet
-scalc	ISODD_ADD	Insert > Function	Returns the value 'true' if the number is odd	not made yet
-scalc	QUOTIENT	Insert > Function	Returns the integer portion of a division	not made yet
-scalc	MROUND	Insert > Function	Returns a number rounded to a specified multiple	not made yet
+scalc	PERCENTILE.INC	Insert > Function	Returns the alpha percentile of a sample.	it is for mathematics and statistics, which the tables are not about
+scalc	QUARTILE.INC	Insert > Function	Returns the quartile of a sample.	it is for mathematics and statistics, which the tables are not about
+scalc	RANK.EQ	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the top rank of that set of values is returned.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	RANK.AVG	Insert > Function	Returns the ranking of a value in a sample; if more than one value has the same rank, the average rank is returned.	it is for mathematics and statistics, which the tables are not about
+scalc	MODE.SNGL	Insert > Function	Returns the most common value in a sample.	a formula that leaves out the last row mostly gives the same, so a mistake would not be found
+scalc	MODE.MULT	Insert > Function	Returns the most common value in a sample.	a formula that leaves out the last row mostly gives the same, so a mistake would not be found
+scalc	NETWORKDAYS.INTL	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekend days and holidays.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	WORKDAY.INTL	Insert > Function	Returns the serial number of the date before or after a number of workdays using arguments to indicate weekend days and holidays.	it gives the same as WORKDAY, which more people would type, and that shows the day as a plain number
+scalc	AGGREGATE	Insert > Function	Calculates an aggregate in a spreadsheet.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	NETWORKDAYS	Insert > Function	Returns the number of workdays between two dates using arguments to indicate weekenddays and holidays.	
+scalc	FORECAST.LINEAR	Insert > Function	Returns a value along a linear regression	it is for mathematics and statistics, which the tables are not about
+scalc	CONCAT	Insert > Function	Combines several text items into one, accepts cell ranges as arguments.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	TEXTJOIN	Insert > Function	Combines several text items into one, accepts cell ranges as arguments. Uses delimiter between items.	
+scalc	IFS	Insert > Function	Checks 1 or more conditions and returns a value corresponding to the first true condition.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	SWITCH	Insert > Function	Compares expression against list of value/result pairs, and returns result for first value that matches the expression. If expression does not match any value, a default result is returned, if it is placed as final item in parameter list without a value.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MINIFS	Insert > Function	Returns the minimum value in a range that meet multiple criteria in multiple ranges.	
+scalc	MAXIFS	Insert > Function	Returns the maximum value in a range that meet multiple criteria in multiple ranges.	
+scalc	WORKDAY	Insert > Function	Returns the serial number of the date before or after a specified number of workdays	the day that it gives is shown as a plain number
+scalc	YEARFRAC	Insert > Function	Returns the number of years (including fractional part) between two dates	it is for mathematics and statistics, which the tables are not about
+scalc	EDATE	Insert > Function	Returns the serial number of the date that is a specified number of months before or after the start date	the day that it gives is shown as a plain number
+scalc	EOMONTH	Insert > Function	Returns the serial number of the last day of the month that comes a certain number of months before or after the start date	the day that it gives is shown as a plain number
+scalc	NETWORKDAYS_EXCEL2003	Insert > Function	Returns the number of workdays between two dates. This function exists for interoperability with older Microsoft Excel documents, for new documents use NETWORKDAYS instead.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	ISEVEN_ADD	Insert > Function	Returns the value 'true' if the number is even	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	ISODD_ADD	Insert > Function	Returns the value 'true' if the number is odd	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	QUOTIENT	Insert > Function	Returns the integer portion of a division	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MROUND	Insert > Function	Returns a number rounded to a specified multiple	it is close to one that there are tasks with
 scalc	RANDBETWEEN	Insert > Function	Returns a random integer between the numbers you specify	it depends on the clock or on chance
-scalc	BIN2OCT	Insert > Function	Converts a binary number to an octal number	not made yet
-scalc	BIN2DEC	Insert > Function	Converts a binary number to a decimal number	not made yet
-scalc	BIN2HEX	Insert > Function	Converts a binary number to a hexadecimal number	not made yet
-scalc	OCT2BIN	Insert > Function	Converts an octal number to a binary number	not made yet
-scalc	OCT2DEC	Insert > Function	Converts an octal number to a decimal number	not made yet
-scalc	OCT2HEX	Insert > Function	Converts an octal number to a hexadecimal number	not made yet
-scalc	DEC2BIN	Insert > Function	Converts a decimal number to a binary number	not made yet
-scalc	DEC2OCT	Insert > Function	Converts a decimal number into an octal number	not made yet
-scalc	DEC2HEX	Insert > Function	Converts a decimal number to a hexadecimal number	not made yet
-scalc	HEX2BIN	Insert > Function	Converts a hexadecimal number to a binary number	not made yet
-scalc	HEX2DEC	Insert > Function	Converts a hexadecimal number to a decimal number	not made yet
-scalc	HEX2OCT	Insert > Function	Converts a hexadecimal number to an octal number	not made yet
-scalc	DELTA	Insert > Function	Tests whether two values are equal	not made yet
-scalc	IMABS	Insert > Function	Returns the absolute value (modulus) of a complex number	not made yet
-scalc	CONVERT	Insert > Function	Converts a number from one measurement system to another	not made yet
-scalc	AMORLINC	Insert > Function	Returns the prorated linear depreciation of an asset for each accounting period	not made yet
-scalc	ACCRINT	Insert > Function	Returns the accrued interest for a security that pays periodic interest	not made yet
-scalc	ACCRINTM	Insert > Function	Returns the accrued interest for a security that pays interest at maturity	not made yet
-scalc	DISC	Insert > Function	Returns the discount rate for a security	not made yet
-scalc	EFFECT_ADD	Insert > Function	Returns the effective annual interest rate	not made yet
-scalc	NOMINAL_ADD	Insert > Function	Returns the annual nominal interest rate	not made yet
-scalc	DOLLARFR	Insert > Function	Converts a price expressed as a decimal into a price expressed as a fraction	not made yet
-scalc	DOLLARDE	Insert > Function	Converts a price expressed as a fraction into a price expressed as a decimal	not made yet
-scalc	XIRR	Insert > Function	Returns the internal rate of return for a non-periodic schedule of payments	not made yet
-scalc	XNPV	Insert > Function	Returns the net present value for a non-periodic schedule of payments	not made yet
-scalc	FVSCHEDULE	Insert > Function	Returns the future value of the initial principal after a series of compound interest rates are applied	not made yet
-scalc	WEEKS	Insert > Function	Calculates the number of weeks in a specific period	not made yet
-scalc	MONTHS	Insert > Function	Determines the number of months in a specific period.	not made yet
-scalc	YEARS	Insert > Function	Calculates the number of years in a specific period.	not made yet
+scalc	BIN2OCT	Insert > Function	Converts a binary number to an octal number	no table has anything that it could be used for
+scalc	BIN2DEC	Insert > Function	Converts a binary number to a decimal number	no table has anything that it could be used for
+scalc	BIN2HEX	Insert > Function	Converts a binary number to a hexadecimal number	no table has anything that it could be used for
+scalc	OCT2BIN	Insert > Function	Converts an octal number to a binary number	no table has anything that it could be used for
+scalc	OCT2DEC	Insert > Function	Converts an octal number to a decimal number	no table has anything that it could be used for
+scalc	OCT2HEX	Insert > Function	Converts an octal number to a hexadecimal number	no table has anything that it could be used for
+scalc	DEC2BIN	Insert > Function	Converts a decimal number to a binary number	no table has anything that it could be used for
+scalc	DEC2OCT	Insert > Function	Converts a decimal number into an octal number	no table has anything that it could be used for
+scalc	DEC2HEX	Insert > Function	Converts a decimal number to a hexadecimal number	no table has anything that it could be used for
+scalc	HEX2BIN	Insert > Function	Converts a hexadecimal number to a binary number	no table has anything that it could be used for
+scalc	HEX2DEC	Insert > Function	Converts a hexadecimal number to a decimal number	no table has anything that it could be used for
+scalc	HEX2OCT	Insert > Function	Converts a hexadecimal number to an octal number	no table has anything that it could be used for
+scalc	DELTA	Insert > Function	Tests whether two values are equal	no table has anything that it could be used for
+scalc	IMABS	Insert > Function	Returns the absolute value (modulus) of a complex number	no table has anything that it could be used for
+scalc	CONVERT	Insert > Function	Converts a number from one measurement system to another	no table has anything that it could be used for
+scalc	AMORLINC	Insert > Function	Returns the prorated linear depreciation of an asset for each accounting period	no table has anything that it could be used for
+scalc	ACCRINT	Insert > Function	Returns the accrued interest for a security that pays periodic interest	no table has anything that it could be used for
+scalc	ACCRINTM	Insert > Function	Returns the accrued interest for a security that pays interest at maturity	no table has anything that it could be used for
+scalc	DISC	Insert > Function	Returns the discount rate for a security	no table has anything that it could be used for
+scalc	EFFECT_ADD	Insert > Function	Returns the effective annual interest rate	no table has anything that it could be used for
+scalc	NOMINAL_ADD	Insert > Function	Returns the annual nominal interest rate	no table has anything that it could be used for
+scalc	DOLLARFR	Insert > Function	Converts a price expressed as a decimal into a price expressed as a fraction	no table has anything that it could be used for
+scalc	DOLLARDE	Insert > Function	Converts a price expressed as a fraction into a price expressed as a decimal	no table has anything that it could be used for
+scalc	XIRR	Insert > Function	Returns the internal rate of return for a non-periodic schedule of payments	no table has anything that it could be used for
+scalc	XNPV	Insert > Function	Returns the net present value for a non-periodic schedule of payments	no table has anything that it could be used for
+scalc	FVSCHEDULE	Insert > Function	Returns the future value of the initial principal after a series of compound interest rates are applied	no table has anything that it could be used for
+scalc	WEEKS	Insert > Function	Calculates the number of weeks in a specific period	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	MONTHS	Insert > Function	Determines the number of months in a specific period.	it gives the same as a function that there are tasks with, and only what a formula gives counts
+scalc	YEARS	Insert > Function	Calculates the number of years in a specific period.	it gives the same as a function that there are tasks with, and only what a formula gives counts
 browsing	Bookmarks: Add new bookmark	chrome://bookmarks	Add new bookmark	
 browsing	Bookmarks: Add new folder	chrome://bookmarks	Add new folder	
 browsing	Bookmarks: Copy	chrome://bookmarks	Copy	

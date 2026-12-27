@@ -6,6 +6,8 @@ somebody has to say. A new column also has a "heading".
 
 import random
 import re
+from calendar import monthrange
+from collections import Counter
 from datetime import date
 from itertools import pairwise
 from statistics import median
@@ -21,12 +23,23 @@ HEADINGS = {
     "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix", "Name Start", "Name Prefix"), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
            "difference": ("Difference", "Delta", "Gap"), "growth": ("Growth", "Increase", "Rise"), "running total": ("Cumulative", "Total"),
            "row sum": ("Total", "Sum", "Grand Total", "Total Amount", "Row Total"), "row average": ("Average", "Mean", "Row Mean", "Average Value"), "row largest": ("Highest", "Peak", "Top Value", "Maximum"),
-           "plus percent": ("Increased", "Adjusted", "Final Price"), "minus percent": ("Reduced", "After Discount", "Net Price"), "days later": ("Due Date", "End Date", "Deadline", "Completion")},
+           "plus percent": ("Increased", "Adjusted", "Final Price"), "minus percent": ("Reduced", "After Discount", "Net Price"), "days later": ("Due Date", "End Date", "Deadline", "Completion"),
+           "weekday": ("Weekday Number", "Day Of Week"), "day": ("Day Of Month", "Calendar Day"), "week": ("Week Number", "Calendar Week"), "month and year": ("Period", "Month Year"), "weekday name": ("Weekday", "Day Of Week"),
+           "last digits": ("Last Part", "Suffix"), "first word": ("First Word", "Name Start"), "before the at": ("User Name", "Email User", "Login"), "after the at": ("Domain", "Domain Name", "Email Domain"),
+           "length": ("Length", "Text Length", "Character Count"), "capitals": ("Upper Case", "All Caps", "Capital Text"), "small letters": ("Lower Case", "Lower Text"), "capital letters": ("New Text", "Updated Text"),
+           "without a word": ("New Text", "Edited Text", "Updated Text"), "rounded up": ("Rounded Up", "Round Up", "Next Whole"), "rounded down": ("Rounded Down", "Round Down", "Whole Number"), "next multiple": ("Rounded Up", "Round Up"),
+           "distance": ("Gap", "Spread", "Absolute Gap"), "boxes": ("Box Count", "Total Boxes", "Pack Count"), "left over": ("Left Over", "Remainder", "Remaining Items"), "missing": ("Status", "Completion", "Fill Status")},
     "zh": {"RANK": ("排名", "排位", "次序"), "ROUND": ("取整", "整数", "取整值"), "LEFT": ("前缀", "名字前两位", "名称缩写"), "join": ("合并", "组合", "拼接"), "MONTH": ("月份",), "YEAR": ("年份", "年度"),
            "difference": ("差额", "差值", "相差"), "growth": ("增长率", "增幅"), "running total": ("累计", "累计值"),
            "row sum": ("行合计", "数据总计"), "row average": ("行均值", "平均数值", "均值统计"), "row largest": ("行最大值", "最高数值"),
-           "plus percent": ("增长后值", "调整后价"), "minus percent": ("折后价", "优惠后", "降价后"), "days later": ("到期日", "截止日期", "后续日期")},
+           "plus percent": ("增长后值", "调整后价"), "minus percent": ("折后价", "优惠后", "降价后"), "days later": ("到期日", "截止日期", "后续日期"),
+           "weekday": ("星期几", "周几"), "day": ("几号", "日号"), "week": ("第几周", "周次"), "month and year": ("年月", "期间"),
+           "last digits": ("尾号", "后缀"), "before the at": ("用户名", "账号"), "after the at": ("域名", "邮箱域"), "length": ("字数", "长度", "字符数"),
+           "without a word": ("新文本", "修改后", "替换后"), "rounded up": ("进位", "取整", "进位值"), "rounded down": ("去尾", "取整", "舍位"), "next multiple": ("进位", "进位值"),
+           "distance": ("差距", "绝对差", "差值"), "boxes": ("箱数", "所需箱", "装箱数"), "left over": ("余数", "剩余", "余件数"), "missing": ("状态", "完成度")},
 }
+# What stands there for something that is missing and for something that is not, written by Qwen3.6 as well.
+FILLED_IN = {"en": (("Missing", "Complete"), ("Incomplete", "Complete"), ("Missing", "Present")), "zh": (("缺失", "完整"), ("缺漏", "齐全"), ("待补充", "已补充"), ("未完成", "已完成"))}
 
 
 # In files from elsewhere, where a column may hold anything, its name and the title of the table say what it makes sense to work out.
@@ -478,9 +491,207 @@ def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | No
     return headed(rng, known, t, "running total", f"=SUM({letter(c)}${first}:{letter(c)}{first})", f"the sum of “{t['headings'][c]}” from the first row of the table down to this row")
 
 
-def headed(rng: random.Random, known: Row, t: Row, name: str, formula: str, words: str) -> Row | None:
+def headed(rng: random.Random, known: Row, t: Row, name: str, formula: str, words: str, *typed: str) -> Row | None:
     heading = rng.choice(HEADINGS[known["lang"]][name])
-    return None if heading in t["headings"] else {"formula": formula, "heading": heading, "words": words, "typed": [heading]}
+    return None if heading in t["headings"] else {"formula": formula, "heading": heading, "words": words, "typed": [heading, *typed]}
+
+
+def same_way(rows: list[Any], pattern: str) -> bool:
+    return all(isinstance(v, str) and re.fullmatch(pattern, v) for v in rows)
+
+
+def texts(t: Row) -> dict[int, list[str]]:
+    """The columns with a text in every row that is no date."""
+    dates = date_columns(t)
+    return {c: some for c, some in enumerate(map(list, zip(*t["rows"]))) if c not in dates and all(isinstance(v, str) and v for v in some)}
+
+
+def ours(value: Any) -> Any:
+    """Only for tables of our own, where it is known what a column holds."""
+    def only(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+        return None if "source" in file else value(rng, known, sheet_of(file, place))
+
+    return only
+
+
+def how_many_numbers(rng: random.Random, known: Row, t: Row) -> Row | None:
+    if not (some := [c for c in number_columns(t) if len(filled(t, c)) < len(t["rows"])]):
+        return None
+    c = rng.choice(some)
+    return {"formula": f"=COUNT({span(t, c)})", "words": f"in how many rows there is a number under “{t['headings'][c]}” already", "typed": []}
+
+
+def of_some_rows(name: str) -> Any:
+    """The average, largest or smallest number of only those rows with a certain word."""
+    def value(rng: random.Random, known: Row, t: Row) -> Row | None:
+        words, numbers = word_columns(t), number_columns(t)
+        if not words or len(numbers) < (2 if name == "AVERAGEIFS" else 1):
+            return None
+        w, (c, *more) = rng.choice(words), rng.sample(numbers, len(numbers))
+        word, head = rng.choice(filled(t, w)), t["headings"][c]
+        with_it, those = f"the rows with “{word}” under “{t['headings'][w]}”", [row for row in t["rows"] if row[w] == word and row[c] != ""]
+        if name != "AVERAGEIFS":
+            return {"formula": f'={name}({span(t, c)},{span(t, w)},"{word}")', "words": f"the {'largest' if name == 'MAXIFS' else 'smallest'} “{head}” in {with_it}", "typed": []} if len(those) > 2 else None
+        if (least := limit(rng, t, more[0])) is None or sum(row[more[0]] != "" and row[more[0]] > least for row in those) < 2:
+            return None
+        return {"formula": f'=AVERAGEIFS({span(t, c)},{span(t, w)},"{word}",{span(t, more[0])},">{least}")', "words": f"the average of “{head}” in {with_it} in which “{t['headings'][more[0]]}” is more than {least}", "typed": []}
+
+    return value
+
+
+def one_of_two(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    """The same as `both`, where one of the two is enough."""
+    if not (x := both(rng, known, file, place)):
+        return None
+    return x | {"formula": x["formula"].replace("IF(AND(", "IF(OR("), "words": x["words"].replace("” and “", "” or “", 1).replace(" as well, and otherwise", ", one of them is enough, and otherwise")}
+
+
+def growth_or_zero(rng: random.Random, known: Row, t: Row) -> Row | None:
+    """From one month to the next one, where some have nothing before them."""
+    empty = lambda c: {n for n, row in enumerate(t["rows"]) if row[c] in ("", 0)}
+    some = [c for c in alike_columns(t)[1:] if empty(c) <= empty(c - 1) and 0 < len(empty(c - 1)) and all(row[c] == "" or row[c] >= 0 for row in t["rows"])]
+    if not some:
+        return None
+    c, first, heads = rng.choice(some), t["top"] + 1, t["headings"]
+    now, before = f"{letter(c)}{first}", f"{letter(c - 1)}{first}"
+    out = headed(rng, known, t, "growth", f"=IFERROR(({now}-{before})/{before},0)", f"by how many percent “{heads[c]}” is more than “{heads[c - 1]}”, and 0 where that cannot be worked out because nothing stands under “{heads[c - 1]}”")
+    return out and out | {"also": [f"=IFERROR(({now}-{before})/{before}*100,0)"]}
+
+
+def still_missing(rng: random.Random, known: Row, t: Row) -> Row | None:
+    if not (some := [c for c in columns(t) if 0 < len(t["rows"]) - len(filled(t, c)) < len(t["rows"])]):
+        return None
+    c, (no, yes) = rng.choice(some), rng.choice(FILLED_IN[known["lang"]])
+    return headed(rng, known, t, "missing", f'=IF(ISBLANK({letter(c)}{t["top"] + 1}),"{no}","{yes}")', f"“{no}” if nothing stands under “{t['headings'][c]}” yet, and otherwise “{yes}”", no, yes)
+
+
+# What can be made of a date, the functions for it, and other formulas that give what the same words can mean as well.
+OF_DATES = {
+    "weekday": ("=WEEKDAY({cell},2)", "the day of the week of the date under “{head}”, as a number, where Monday is 1 and Sunday is 7"),
+    "day": ("=DAY({cell})", "which day of the month the date under “{head}” is, as a number"),
+    "week": ("=ISOWEEKNUM({cell})", "the number of the week of the year in which the date under “{head}” lies", "=WEEKNUM({cell},2)", "=WEEKNUM({cell})"),
+    "quarter": ("=ROUNDUP(MONTH({cell})/3,0)", "the quarter of the year in which the date under “{head}” lies, as a number from 1 to 4"),
+    "weekday name": ('=TEXT({cell},"dddd")', "the weekday of the date under “{head}”, written out, such as Monday"),
+}
+MONTH_AND_YEAR = {"en": ('=TEXT({cell},"mmmm yyyy")', "the month and the year of the date under “{head}”, written out like March 2027"), "zh": ('=TEXT({cell},"yyyy年m月")', "the year and the month of the date under “{head}”, written like 2027年3月")}
+UNTIL = {
+    "days until": ("=DAYS({end},{cell})", "how many days there are from the date under “{head}” to {day}", "Days", "天数"),
+    "working days until": ("=NETWORKDAYS({cell},{end})", "how many working days, from Monday to Friday, there are from the date under “{head}” to {day}, with both of these days", "Workdays", "工作日"),
+    "months until": ('=DATEDIF({cell},{end},"m")', "how many full months there are from the date under “{head}” to {day}", "Months", "月数"),
+}
+
+
+def of_date(name: str) -> Any:
+    def value(rng: random.Random, known: Row, t: Row) -> Row | None:
+        if not (dates := date_columns(t)) or name == "weekday name" and known["lang"] == "zh":
+            return None
+        c, lang = rng.choice(dates), known["lang"]
+        cell, head = f"{letter(c)}{t['top'] + 1}", t["headings"][c]
+        if name in UNTIL:
+            last = max(date.fromisoformat(row[c]) for row in t["rows"])
+            year_, month_ = divmod(last.year * 12 + last.month - 1 + rng.choice((1, 2, 3)), 12)
+            end = date(year_, month_ + 1, monthrange(year_, month_ + 1)[1])
+            formula, words, *heads = UNTIL[name]
+            heading = heads[lang == "zh"]
+            return None if heading in t["headings"] else {"formula": formula.format(cell=cell, end=f"DATE({end.year},{end.month},{end.day})"), "heading": heading, "words": words.format(head=head, day=end), "typed": [heading]}
+        formula, words, *also = MONTH_AND_YEAR[lang] if name == "month and year" else OF_DATES[name]
+        if name == "quarter":
+            heading = {"en": "Quarter", "zh": "季度"}[lang]
+            return None if heading in t["headings"] else {"formula": formula.format(cell=cell), "heading": heading, "words": words.format(head=head), "typed": [heading]}
+        out = headed(rng, known, t, name, formula.format(cell=cell), words.format(head=head))
+        return out and out | ({"also": [x.format(cell=cell) for x in also]} if also else {})
+
+    return value
+
+
+def common_end(some: list[str]) -> str:
+    """The last word of many of these texts, or their last two to four characters in Chinese."""
+    ends = Counter(e for v in some for e in ([v[-k:] for k in (2, 3, 4) if len(v) > k + 1] if chinese(v) else [v.split()[-1]] if len(v.split()) > 1 else []) if re.fullmatch(r"[A-Za-z]{3,}|[\u4e00-\u9fff]+", e))
+    often = [(n, len(e), e) for e, n in ends.items() if 3 <= n and 0.25 * len(some) <= n and sum(e in v for v in some) == n]
+    return max(often)[2] if often else ""
+
+
+def of_text(name: str) -> Any:
+    """What can be made of a text in every row."""
+    def value(rng: random.Random, known: Row, t: Row) -> Row | None:
+        some, zh, several = texts(t), known["lang"] == "zh", lambda c, x: len({*x}) > len(x) / 2
+        some = {
+            "last digits": {c: x for c, x in some.items() if same_way(x, r"[+\d][\d ()-]{5,}\d{4}")},
+            "before the at": {c: x for c, x in some.items() if same_way(x, r"[^@\s]+@[^@\s]+")}, "after the at": {c: x for c, x in some.items() if same_way(x, r"[^@\s]+@[^@\s]+")},
+            "first word": {c: x for c, x in some.items() if not zh and same_way(x, r"[A-Z][\w'’-]+ [A-Z][\w'’-]+")},
+            "length": {c: x for c, x in some.items() if several(c, x) and sum(map(len, x)) > (6 if zh else 10) * len(x) and not same_way(x, r"[^A-Za-z\u4e00-\u9fff]+")},
+            "capitals": {c: x for c, x in some.items() if not zh and same_way(x, r"[^@]*[a-z][^@]*") and max(map(len, x)) < 30}, "small letters": {c: x for c, x in some.items() if not zh and several(c, x) and same_way(x, r"[^@]*[A-Z][^@]*") and max(map(len, x)) < 30},
+            "capital letters": {c: x for c, x in some.items() if not zh and several(c, x) and all(v == v.lower() for v in x) and same_way(x, r"[a-z][a-z' -]*") and any(" " in v for v in x)},
+            "without a word": {c: x for c, x in some.items() if several(c, x) and common_end(x)}, "contains": {c: x for c, x in some.items() if several(c, x) and (e := common_end(x)) and sum(e in v for v in x) < 0.8 * len(x)},
+        }[name]
+        if not some:
+            return None
+        c = rng.choice([*some])
+        cell, head, end = f"{letter(c)}{t['top'] + 1}", t["headings"][c], common_end(some[c])
+        yes, no = ("是", "否") if zh else ("Yes", "No")
+        formula, words, *also = {
+            "last digits": (f"=RIGHT({cell},4)", f"the last 4 digits of the number under “{head}”"),
+            "before the at": (f'=LEFT({cell},FIND("@",{cell})-1)', f"the part of the e-mail address under “{head}” that stands before the @"),
+            "after the at": (f'=MID({cell},FIND("@",{cell})+1,99)', f"the part of the e-mail address under “{head}” that stands after the @"),
+            "first word": (f'=LEFT({cell},FIND(" ",{cell})-1)', f"only the first word of what stands under “{head}”"),
+            "length": (f"=LEN({cell})", f"how many characters there are in what stands under “{head}”, with everything counted"),
+            "capitals": (f"=UPPER({cell})", f"what stands under “{head}”, all in capital letters"), "small letters": (f"=LOWER({cell})", f"what stands under “{head}”, all in small letters"),
+            "capital letters": (f"=PROPER({cell})", f"what stands under “{head}”, with a capital letter at the beginning of every word"),
+            "without a word": (f'=SUBSTITUTE({cell},"{"" if zh else " "}{end}","")', f"what stands under “{head}”, but without the word “{end}”", *(() if zh else (f'=SUBSTITUTE({cell},"{end}","")',))),
+            "contains": (f'=IF(ISNUMBER(SEARCH("{end}",{cell})),"{yes}","{no}")', f"“{yes}” if the word “{end}” occurs in what stands under “{head}”, and otherwise “{no}”"),
+        }[name]
+        if name == "contains":
+            return None if end in t["headings"] else {"formula": formula, "heading": end, "words": words, "typed": [end, yes, no]}
+        out = headed(rng, known, t, name, formula, words)
+        return out and out | ({"also": also} if also else {})
+
+    return value
+
+
+# What people pack, by the name of the column that says how many there are.
+PIECES = re.compile(r"\b(qty|quantity|units?|stock|pieces|copies|on hand|ordered)\b|数量|件数|库存|份数|册数|瓶数|个数", re.IGNORECASE)
+
+
+def of_number(name: str) -> Any:
+    """What can be made of one or two numbers in every row."""
+    def value(rng: random.Random, known: Row, t: Row) -> Row | None:
+        plain = [c for c in number_columns(t, gaps=False) if all(row[c] >= 0 for row in t["rows"])]
+        whole = [c for c in plain if all(row[c] == int(row[c]) for row in t["rows"])]
+        fractions = [c for c in plain if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and median(row[c] for row in t["rows"]) >= 5]
+        like = alike_columns(t)
+        some = {
+            "rounded up": fractions, "rounded down": fractions, "next multiple": [c for c in plain if median(row[c] for row in t["rows"]) >= 25],
+            "distance": [c for c in like[1:] if {c - 1, c} <= {*plain}], "boxes": (pieces := [c for c in whole if PIECES.search(str(t["headings"][c])) and median(row[c] for row in t["rows"]) >= 20]), "left over": pieces,
+            "row count": like[:1] if any(row[c] == "" for row in t["rows"] for c in like) else [],
+        }[name]
+        if not some:
+            return None
+        c, first, n = rng.choice(some), t["top"] + 1, rng.choice((6, 8, 10, 12, 20))
+        cell, before, head, by = f"{letter(c)}{first}", f"{letter(c - 1)}{first}", t["headings"][c], 100 if median(row[c] or 0 for row in t["rows"]) >= 400 else 10
+        if name == "row count":
+            heading = {"en": "Count", "zh": "计数"}[known["lang"]]
+            return None if heading in t["headings"] else {"formula": f"=COUNT({cell}:{letter(like[-1])}{first})", "heading": heading, "words": f"in how many of the columns from “{head}” to “{t['headings'][like[-1]]}” there is a number in this row", "typed": [heading]}
+        formula, words, *also = {
+            "rounded up": (f"=ROUNDUP({cell},0)", f"its “{head}” rounded up to a whole number, also if only a little is missing at the end"),
+            "rounded down": (f"=ROUNDDOWN({cell},0)", f"its “{head}” rounded down to a whole number, whatever stands behind the decimal point"),
+            "next multiple": (f"=CEILING({cell},{by})", f"its “{head}” rounded up to the next multiple of {by}", f"=ROUNDUP({cell}/{by},0)*{by}"),
+            "distance": (f"=ABS({cell}-{before})", f"how far “{t['headings'][c - 1]}” and “{head}” are apart, no matter which one is larger, so that it never has a minus sign"),
+            "boxes": (f"=ROUNDUP({cell}/{n},0)", f"how many boxes are needed for its “{head}” if {n} pieces fit into each box", f"=CEILING({cell}/{n},1)"),
+            "left over": (f"=MOD({cell},{n})", f"how many pieces are left of its “{head}” after as many full boxes with {n} pieces each as possible"),
+        }[name]
+        out = headed(rng, known, t, name, formula, words)
+        return out and out | ({"also": also} if also else {})
+
+    return value
+
+
+def joined_texts(rng: random.Random, known: Row, t: Row) -> Row | None:
+    """Three texts next to each other as one."""
+    some = texts(t)
+    if not (some := [c for c in some if {c + 1, c + 2} <= {*some}]):
+        return None
+    c, first, heads = rng.choice(some), t["top"] + 1, t["headings"]
+    return headed(rng, known, t, "join", f'=TEXTJOIN(", ",1,{letter(c)}{first}:{letter(c + 2)}{first})', f"what stands under “{heads[c]}”, “{heads[c + 1]}” and “{heads[c + 2]}”, in this order, with a comma and a space between them")
 
 
 # Formulas that only differ in the name of the function, and how what they give is called.
@@ -512,4 +723,10 @@ FORMULAS = [
     *(Function("scalc", f"formula {name}", ("new column",), typed_formula, value=value, weight=weight, **COLUMN) for name, value, weight in (
         ("IF number", level, 5), ("IF three", three_levels, 2), ("IF average", above_average, 2), *((name, across(name), 3) for name in ACROSS), *((name, with_percent(name), 1.5) for name in ("plus percent", "minus percent")), ("days later", days_later, 1.5), ("IF word", marked, 4), ("IF AND", both, 2.5), ("product", product, 2.5), ("share", share, 2), *((name, of_one(name), weight) for name, weight in (("RANK", 1.5), ("ROUND", 1.5), ("LEFT", 1.2), ("join", 2.5), ("MONTH", 1), ("YEAR", 1))), ("difference", difference, 2.5), ("running total", running, 2))),
     Function("scalc", "formula growth", ("new column", "new column from the second row on"), typed_formula, value=growth, weight=2, **COLUMN),
+    *(Function("scalc", f"formula {name}", ("beside the table",), typed_formula, value=ours(value), weight=1, **ALONE) for name, value in (("COUNT", how_many_numbers), *((name, of_some_rows(name)) for name in ("AVERAGEIFS", "MAXIFS", "MINIFS")))),
+    *(Function("scalc", f"formula {name}", ("new column",), typed_formula, value=value, weight=1, **COLUMN) for name, value in (
+        ("IF OR", one_of_two), ("growth or zero", ours(growth_or_zero)), ("missing", ours(still_missing)), ("join three", ours(joined_texts)),
+        *((name, ours(of_date(name))) for name in (*OF_DATES, "month and year", *UNTIL)),
+        *((name, ours(of_text(name))) for name in ("last digits", "before the at", "after the at", "first word", "length", "capitals", "small letters", "capital letters", "without a word", "contains")),
+        *((name, ours(of_number(name))) for name in ("rounded up", "rounded down", "next multiple", "distance", "boxes", "left over", "row count")))),
 ]

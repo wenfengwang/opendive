@@ -1225,13 +1225,15 @@ def elsewhere_too(file: Row, at: Row) -> list[Row]:
 
 
 def alike(function: str, value: Any) -> list[Any]:
-    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, five percent as 0.05 or as 5, and a picture that has a line of its own or not."""
+    """The value, and others that nobody could tell from it: capitals of a word that is only heard, standing bars where only bars are asked for, five percent as 0.05 or as 5, weeks that begin on another day, and a picture that has a line of its own or not."""
     if function == "SearchDialog":
         return [value, *(value | {"replace": v} for v in {value["replace"].lower(), value["replace"].capitalize()} - {value["replace"]})]
     if function == "InsertObjectChart" and value["type"] == "bar":
         return [value, value | {"type": "column"}]
     if function == "formula growth" and "hundred" in value:
         return [value, value | {"formula": value["hundred"]}]
+    if isinstance(value, dict) and "also" in value:
+        return [value, *(value | {"formula": formula} for formula in value["also"])]
     if function == "no CommonAlignHorizontalCenter":
         # The button for the middle takes it back as well.
         return [value, "the same button"]
