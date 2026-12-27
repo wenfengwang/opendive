@@ -485,16 +485,19 @@ class Person:
         if not (yield from self.click(self.target, "click into the comment", lambda s: s["chosen"]["page"] is None)):
             raise Stuck("the cursor is not in the comment")
 
-    def reach_cells(self, at: Row, name: str) -> Moves:
+    def to_tab(self, sheet: str) -> Moves:
         for _ in range(3):
-            if self.now["chosen"]["sheet"] == at["sheet"]:
-                break
-            tab = self.eyes.place()["tabs"].get(at["sheet"])
+            if self.now["chosen"]["sheet"] == sheet:
+                return
+            tab = self.eyes.place()["tabs"].get(sheet)
             if not tab:
                 raise Stuck("the tab is not on the screen")
-            if others := [b for name, b in self.eyes.place()["tabs"].items() if name != at["sheet"] and name != self.now["chosen"]["sheet"]] if self.slips("beside") else []:
+            if others := [b for name, b in self.eyes.place()["tabs"].items() if name != sheet and name != self.now["chosen"]["sheet"]] if self.slips("beside") else []:
                 yield from self.click(self.rng.choice(others), "go to the wrong tab", slip="beside")
-            yield from self.during(at["sheet"], self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == at["sheet"]))
+            yield from self.during(sheet, self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == sheet))
+
+    def reach_cells(self, at: Row, name: str) -> Moves:
+        yield from self.to_tab(at["sheet"])
         self.target = self.eyes.place()["tabs"].get(at["sheet"])
         self.context = "sheettab"
         if not {"cells", "columns", "rows"} & {*at}:
@@ -2430,6 +2433,7 @@ class Person:
         left = sum(len(part["ways"][0]) for part in parts)
         every = [step for part in parts for step in part["ways"][0]]
         sought, hard = every[row["looks_at"]] if row.get("looks") else None, every[row["dead_at"]] if row.get("dead") else None
+        early = {name for part in row.get("first", ()) for name in part["asks"]}
         for part in parts:
             todo = [*part["ways"][0]]
             while todo:
@@ -2437,6 +2441,10 @@ class Person:
                 if first := wanted.get(str(todo[0]["at"])):
                     if self.now["manager"] and self.now["manager"]["front"] and self.listed(part["file"].rpartition("/")[2]) and not self.listed(first["value"]["path"].rpartition("/")[2]):
                         yield from self.open(part["file"])
+                    if part["file"] in early:
+                        yield from self.front(part["file"])
+                        if (sheet := todo[0]["at"].get("sheet")) in early:
+                            yield from self.to_tab(sheet)
                     yield from self.front(first["value"]["path"])
                     yield from self.look_up(first["value"], first["place"]["says"])
                     known = [step for step in todo if (one := wanted.get(str(step["at"]))) and self.readable(one)]
