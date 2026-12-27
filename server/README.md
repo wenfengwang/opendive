@@ -403,7 +403,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
   ```
 
-  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`.
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`. [`practice`](tools/practice/README.md) makes a list of those that a training can learn from, or lets the model do tasks and learn from them in turn.
 
   `python -m realtime_cost score TRIES-1 TRIES-2` compares the first choices of two models in tasks from `ubuntu_tasks`, with a 95% interval.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
