@@ -379,9 +379,10 @@ def test_a_new_window_is_clicked_on_at_its_title_whatever_libreoffice_says_about
 
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
     for seed in range(10):
-        moves = lambda formula, seed=seed: what(work(SmallOffice(), task(typed("value", "Share", "E1"), typed("formula", formula, "E2:E10")), seed))
+        moves = lambda formula, cells, seed=seed: what(work(SmallOffice(), task(typed("value", "Share", "E1"), typed("formula", formula, cells)), seed))
         writes = ["click on the cell", "write into the cell", "take it", "write into the cell", "take it"]
-        assert moves("=B2/SUM(B$2:B$10)")[:6] == ["go to the last row", *writes] and moves("=B2*2")[:5] == writes
+        assert moves("=B2/SUM(B$2:B$10)", "E2:E10")[:6] == ["go to the last row", *writes]
+        assert moves("=B2*2", "E2:E10")[:6] == ["go to the last row", *writes] and moves("=B2*2", "E2")[:5] == writes
 
 
 def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():

@@ -2029,10 +2029,10 @@ class Person:
             yield from self.too_early(wanted, dead["times"]) if dead["how"] == "early" else self.once_more(dead["how"], dead["times"])
         given, self.given = self.given, False
         if name == "formula":
-            yield from self.look_over(args["formula"], at, given)
+            yield from self.look_over(step, at, given)
         elif name == "value" and (after := self.coming) and after.get("name") == "formula" and corners(after["at"])[0] == corners(at)[0] and corners(after["at"])[1] - corners(at)[1] in (1, 2):
             # The heading of a new column. Once it stands there, the formula can be written right away.
-            yield from self.look_over(after["args"]["formula"], at, given)
+            yield from self.look_over(after, at, given)
         if (step.get("command") and name not in VIEWS and name not in WRITTEN_IN or name == "value") and not given and self.slips("undone"):
             yield from self.undone(step)
         if IN_PARTS.match(name) and "also" not in at and not given and self.lacking(at) and self.slips("short"):
@@ -2216,19 +2216,23 @@ class Person:
         box = self.cell(*corners(at)[:2])
         return not box or self.eyes.marked([box[0], box[1], box[2] + BESIDE_CELL, box[3]], WRITING)
 
-    def look_over(self, formula: str, at: Row, given: bool) -> Moves:
+    def look_over(self, step: Row, at: Row, given: bool) -> Moves:
         """Looks at the last row and at the first one of the cells that a formula is about. Before that nobody can know where they begin and end.
+        One that is copied into all rows needs the last one too, to know how far.
 
         A key goes to the end of the table, even if that can be seen already: only then the number of the last row stands beside the formula. `given` says
-        that the place for the formula has been selected from the start. Then it only turns the wheel, unless the last row is many screens away.
+        that the place `at`, where somebody writes next, has been selected from the start. Then it only turns the wheel, unless the last row is many
+        screens away.
         """
-        parts = [corners({"cells": f"{a}{b}:{c or a}{d or b}"}) for a, b, c, d in CELLS.findall(re.sub('"[^"]*"', "", formula))]
+        parts = [corners({"cells": f"{a}{b}:{c or a}{d or b}"}) for a, b, c, d in CELLS.findall(re.sub('"[^"]*"', "", step["args"]["formula"]))]
         if not parts:
             return
         sheet, first = at["sheet"], {}
         for a, b, _, _ in parts:
             first[a] = min(b, first.get(a, b))
         column, begin, _, low = max(parts, key=lambda part: part[3])
+        if (into := corners(step["at"]))[1] < into[3]:
+            low = max(low, into[3])
         new = {a: b for a, b in first.items() if (sheet, a) not in self.columns}
         ends = begin < low and (sheet, low) not in self.ends
         if not new and not ends:
