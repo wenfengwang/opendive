@@ -1326,6 +1326,18 @@ def test_the_heading_above_a_number_has_been_in_view_before_it_is_selected():
         assert office.chosen == [(2, 59, 2, 59)] and 0 in tops and tops[tops.index(0) :] == sorted(tops[tops.index(0) :])
 
 
+def test_nobody_goes_back_to_the_headings_before_the_next_number_in_the_same_columns():
+    office, moves = SmallOffice(used=(3, 80)), []
+    ask, office.words = office.ask, office.words | {("One", 2, 0): "Price", ("One", 0, 59): "Boat", ("One", 0, 29): "Bike"}
+    person = Person(office, KNOWN, random.Random(1))
+    person.request = "Take the prices of the boat and of the bike from the list"
+    for name, cell in (("Boat", "C60"), ("Bike", "C30")):
+        office.ask = lambda what, cell=cell, **more: {"sheet": "One", "cells": cell, "holds": "42"} if what == "entry" else ask(what, **more)
+        hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, f"cell B2, column “Price” of the row “{name}”"), seen=lambda move, look, right: moves.append(move.what))
+        assert office.chosen == [corners({"cells": cell})]
+    assert moves == 2 * [*SEARCH, "click on the number"]
+
+
 def test_what_stands_at_the_end_of_a_line_is_selected_as_a_whole():
     ways = Counter()
     for seed in range(20):

@@ -313,6 +313,8 @@ class Person:
         self.named: list[str] = []
         # The names of the rows in which numbers from other files are needed, if somebody could read them there.
         self.read: set[str] = set()
+        # The columns of other files whose headings have been in view while a number was looked up, by window, sheet and column.
+        self.headed: set[tuple[str, str, int]] = set()
         self.passed: int | None = None
         # The headings by which columns are called, by sheet and column, as long as nobody has looked at them.
         self.headings: dict[tuple[str, int], str] = {}
@@ -2544,7 +2546,10 @@ class Person:
             raise Stuck(f"the number is not there: {at}")
         if self.now["chosen"]["sheet"] != at["sheet"]:
             yield from self.reach_cells({"sheet": at["sheet"]}, "")
-        yield from self.turn_to_heading(corners(at)[0], heading)
+        if (self.now["title"], at["sheet"], corners(at)[0]) not in self.headed:
+            yield from self.turn_to_heading(corners(at)[0], heading)
+            left, _, right, _ = self.eyes.place()["seen"]
+            self.headed |= {(self.now["title"], at["sheet"], column) for column in range(left, right)}
         if known:
             here = lambda cells: corners({"cells": cells[0]})[1] == corners(at)[1]
             yield from self.search(name, lambda s: s["chosen"]["cells"], here)
