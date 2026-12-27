@@ -438,7 +438,7 @@ class Moves(Turner):
         """Without what is as it was at the start: what has come back to its place, and what was somewhere on the way only."""
         there = {f"files {p}" for p in files.paths(self.known)} | {f"trash {p}" for p in self.known["trash"]}
         back = [k for k, now in (way or {}).items() if k in there and now == {"as": k.partition(" ")[2]}]
-        return way and {k: now for k, now in way.items() if k not in back and not k.startswith(tuple(f"{b}/" for b in back)) and (now is not None or k in there)}
+        return way and {k: now for k, now in way.items() if k not in back and not (k in there and now == "folder") and not k.startswith(tuple(f"{b}/" for b in back)) and (now is not None or k in there)}
 
 
 class Settings(Turner):

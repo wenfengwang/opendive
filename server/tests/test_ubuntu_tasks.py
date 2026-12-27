@@ -1511,7 +1511,7 @@ def test_something_that_was_done_before_the_last_thing_is_put_back_by_hand(perso
                     assert app == "files" or all(c["steps"] == p.steps_for(c["file"], c) and c["place"] in [t.old[i]["place"] for i in undo] for c in line["back"])
                     seen[kind] += 1
                     seen.update(c["function"] for c in line["back"])
-    assert min(seen[kind] for kind in ("drop", "switch", "correct")) and len(seen) > 5, seen
+    assert min(seen[kind] for kind in ("drop", "switch", "correct")) and len(seen) > 5 and (app == "office" or seen["view.rename folder"] and seen["view.cut folder"]), seen
 
 
 class Cells(Pretended):
