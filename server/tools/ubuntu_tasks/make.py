@@ -140,7 +140,7 @@ ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(
 PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
 OTHER_END = {"largest": r"\b(lowest|smallest|least|fewest|minimum|cheapest|shortest)\b|最[小少低短]", "smallest": r"\b(largest|highest|biggest|greatest|most|top|best|maximum|longest)\b|最[大多高长]"}
 TRASH = r"\b(trash|bin|rubbish|recycl\w*)\b|回收站|垃圾[桶箱]|废纸篓"
-NEXT_TO = r"{0}[^，。；：、]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
+NEXT_TO = r"{0}[^，。；：、表页最]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
 # How people say that something is to go as far as it can, and which of the sizes they want, not only a larger one.
 MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
 A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
@@ -1550,6 +1550,9 @@ def understood(file: Row, place: Row, where: str) -> str:
         return f"row {m[1]}, cells 1-2"
     if file["kind"] == "xlsx":
         cells = where.upper().replace("$", "").replace("-", ":")
+        if kind in NEW_COLUMN and (m := re.fullmatch(r"([A-Z]+)\d*(?::\1\d*)?", cells)) and column(m[1]) > column(first := re.match("[A-Z]+", place["at"][0]["cells"])[0]):
+            # All of these columns are empty. The reading model often counts one too many.
+            return first
         if kind in ("cells below each other", "chart columns") or kind.startswith(("block", "some columns")):
             return re.sub(r"\s*(,|&|AND)\s*", ",", cells)
         if (m := re.fullmatch(r"([A-Z]+)(\d+):\1(\d*)", cells)) and (kind.startswith("rest of") or int(m[2]) > next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])["top"] + 1 and kind not in NEW_COLUMN):
@@ -1613,10 +1616,10 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
 
 
 def formula_in(got: str) -> str:
-    """The formula in an answer. In JSON models write texts in single quotes, in the ones of their language or as &quot;, and leave them out around a condition such as >3."""
+    """The formula in an answer. In JSON models write texts in single quotes, in the ones of their language or as &quot;, and leave them out around a condition such as >3 and around @."""
     plain = re.sub("&(?:quot|apos|amp|lt|gt);", lambda sign: html.unescape(sign[0]), got)
     formula = re.sub(r"'([^'!]*)'(?!!)", r'"\1"', re.search("=.+", re.sub("[“”„‘’]", "'", plain))[0])
-    return re.sub(r"(?<=[,;(])\s*([<>]=?|<>)\s*(-?\d+(?:\.\d+)?)\s*(?=[,;)])", r'"\1\2"', formula)
+    return re.sub(r"(?<=[,;(])\s*((?:[<>]=?|<>)\s*-?\d+(?:\.\d+)?|@)\s*(?=[,;)])", r'"\1"', formula)
 
 
 def at_said(request: str) -> str:

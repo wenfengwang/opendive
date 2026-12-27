@@ -535,6 +535,7 @@ def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_writte
     assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
     assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
     assert "to the right of the table" in english("add a due date column right next to the who column with the day a week later in every row") and not english("add a due date column next to the boxes with the day a week later in every row")
+    assert "to the right of the table" in chinese("Who那一列右边写上标题到期日，每一行填上七天以后的日子") and not chinese("在Who表最右边的空列写上标题到期日，每一行填上七天以后的日子")
     assert "first empty one" in chinese("第一列标题写到期日，每一行填上七天以后的日子") and "first empty one" in english("call the first column due date and put the day a week later in every row")
 
 
@@ -792,6 +793,8 @@ def test_places_are_understood_in_all_the_ways_they_are_written():
         return make.understood(file, place, where) in make.named(file, place)[1]
 
     assert all(named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, x) for x in ("7:12", "7-12", "A7:B12")) and not named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, "7:11")
+    # The table ends in column B. Whoever names column D has counted one empty column too many, and column B is not empty.
+    assert all(named(sheet, "new column", {"sheet": "Orders", "cells": "C2:C21"}, x) for x in ("C2:C21", "C", "D2:D21", "E1")) and not any(named(sheet, "new column", {"sheet": "Orders", "cells": "C2:C21"}, x) for x in ("B2:B21", "A:C"))
     assert all(named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, x) for x in ("B", "B4, B9", "B2:B21")) and not named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, "A4, B9")
     assert all(named(sheet, kind, {"sheet": "Orders", "cells": "C3:C21"}, x) for kind in make.NEW_COLUMN for x in ("C", "C1", "C2", "C3", "C3:C21")) and not named(sheet, make.NEW_COLUMN[0], {"sheet": "Orders", "cells": "C3:C21"}, "B3")
     assert all(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B9:B21", "B9:B")) and not any(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B", "B2:B21", "B8:B21", "B9:B20"))
@@ -2015,6 +2018,7 @@ def test_nobody_says_the_at_sign_as_it_is_written(written, said):
 def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
     assert make.formula_in("=TEXT(D2, &quot;mmmm yyyy&quot;)") == '=TEXT(D2, "mmmm yyyy")' and make.formula_in("=A2&B2&GT2") == "=A2&B2&GT2"
+    assert make.formula_in("=LEFT(D2,FIND(@,D2)-1)") == '=LEFT(D2,FIND("@",D2)-1)' and make.formula_in("=LEFT(D2,FIND('@',D2)-1)") == '=LEFT(D2,FIND("@",D2)-1)'
     assert make.formula_in("=AVERAGEIFS(C2:C9,F2:F9,&quot;late&quot;,D2:D9,&gt;3)") == '=AVERAGEIFS(C2:C9,F2:F9,"late",D2:D9,">3")' and make.formula_in("=IF(C2>=1.5,1,0)") == "=IF(C2>=1.5,1,0)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
     assert make.same_value(f, {"formula": "=SUM(B2:B9)"}, "=B2+B3") and not make.same_value(f, {"formula": "=SUM(B2:B9)"}, "the sum")
