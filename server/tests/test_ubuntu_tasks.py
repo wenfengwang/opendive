@@ -1,6 +1,7 @@
 import contextlib
 import csv
 import json
+import pickle
 import random
 import re
 import shutil
@@ -1224,12 +1225,9 @@ def test_an_answer_with_pieces_of_its_form_is_refused():
             contents.checked(good | bad, random.Random(1))
 
 
-def asked(model):
-    return [{"contents": model.name}], []
-
-
-def test_the_models_go_along_to_other_processes(tmp_path):
-    assert make.by_person(tmp_path / "tasks.jsonl", [(asked, Model("8116/qwen"))], 1, "tasks") == [{"contents": "qwen"}]
+def test_a_model_can_go_along_to_another_process():
+    model = pickle.loads(pickle.dumps(Model("8116/qwen", 5, 7)))
+    assert (model.name, model.port, model.priority) == ("qwen", 8116, 5)
 
 
 def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
