@@ -19,10 +19,15 @@ class Model:
     """`path` is a unix socket that has the name of the model, or `port/name`. A server that is asked by several people takes the requests with the lowest `priority` first."""
 
     def __init__(self, path: str | Path, priority: int = 0, at_once: int = 256):
+        self.made = path, priority, at_once
         port, _, name = str(path).partition("/")
         self.path, self.port = str(path), int(port) if port.isdigit() else None
         self.name = name if self.port else Path(path).stem
         self.priority, self.free = priority, BoundedSemaphore(at_once)
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Another process gets one of its own, which counts its own requests."""
+        return type(self), self.made
 
     def ask(self, system: str, user: str, schema: dict[str, Any], *, temperature: float, seed: int, tokens: int = 4000) -> Any:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1800)
