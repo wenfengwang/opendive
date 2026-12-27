@@ -67,8 +67,6 @@ ScaleCUA-Data states no license, so we did not check it. Other datasets were [ru
 
 ### Who produced what
 
-Closed models may not produce training data (rule 5 in #43).
-
 | | Goals | Actions | Written by a closed model |
 | --- | --- | --- | --- |
 | AgentNet | People. The paper counts 634 annotators, and Moonshot AI contributed the Ubuntu part | The same people, logged by a recorder | Observations, thoughts, descriptions of the actions and reflections (Claude 3.7 Sonnet), topics and difficulty (GPT-4o). Our code does not read them. GPT also unified some of the application names, which we only count |
