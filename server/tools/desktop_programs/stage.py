@@ -49,6 +49,16 @@ def differ(before: Row, after: Row, usual: Row = {}) -> Row:
     return {k: [before.get(k, usual.get(k)), after.get(k, usual.get(k))] for k in {**before, **after} if before.get(k) != after.get(k)}
 
 
+def added(before: list[Row], now: list[Row]) -> list[Row]:
+    """The windows that were not there. An old one may have another title or another place by now, and a small one may have closed."""
+    left = [w for w in now if w["role"] != "tool tip"]
+    for old in before:
+        same = next((w for w in left if w["app"] == old["app"] and (w["title"] == old["title"] or w["box"] == old["box"])), None)
+        if same:
+            left.remove(same)
+    return left
+
+
 class Stage:
     def __init__(self, desktop: Desktop, eyes: Eyes, starts: Path, within: str = "/starts"):
         self.desktop, self.eyes, self.starts, self.within = desktop, eyes, starts, within
@@ -58,10 +68,10 @@ class Stage:
         return self.eyes.look()["windows"]
 
     def open(self, command: list[str]) -> None:
-        before = len(self.windows())
+        before = self.windows()
         self.eyes.ask("launch", command=command)
         end = time.monotonic() + OPENS_SECONDS
-        while len(self.windows()) <= before:
+        while not added(before, self.windows()):
             if time.monotonic() > end:
                 raise TimeoutError(f"{command[0]} has opened no window")
             time.sleep(0.1)
