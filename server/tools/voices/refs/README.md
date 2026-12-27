@@ -91,6 +91,27 @@ The test group stays as it is, because results have been measured with it. The
 odd clips are by design-009, design-015 (two), design-016, design-025 and
 design-030.
 
+### When a voice sounds like somebody else
+
+Now and then a request comes out in a voice that doesn't sound like the one the
+speech model was given. `voices.speak` compares every turn that has at least 1.5
+seconds of speech with the reference clip of its voice, before the room is added.
+If a speaker recognition model finds the two less than 0.5 alike, the turn is said
+again. Shorter turns have too little sound for that.
+
+How often this happens was measured on clips recorded before there was this check:
+8,001 without a room, up to 20 for each of the 410 voices.
+
+- 72 clips (0.9%) are under 0.5. The median of all is 0.74.
+- 58 of the 72 have a voice made from a description. That is 2.7% of the clips in
+  such voices, against 14 of 5,866 (0.2%) in the voices of real people.
+- Another speaker recognition model compared the same clips with others in the same
+  voice: CAM++, `campplus.onnx` from `FunAudioLLM/CosyVoice2-0.5B` at revision
+  `eec1ae6c7987`, Apache-2.0. It agrees on 51 of the 58, but only on 2 of the 14, so
+  most clips of real people that are said again were probably fine. It also names 18
+  clips that are over 0.5 here.
+- Nobody has listened to these clips.
+
 ### What the voices misread
 
 Some strings come out wrong when the voices get them as they are written.
@@ -157,8 +178,8 @@ refused before anything is spoken.
 | Rooms | RIRS_NOISES, OpenSLR 28, simulated rooms only | Apache-2.0 |
 | Background noise | DEMAND | CC BY-SA 3.0 |
 
-`speak.py`, `design.py` and `fetch.py` pin the versions, and every clip lists its
-own sources.
+`speak.py`, `likeness.py`, `people.py` and `fetch.py` pin the versions, and every clip
+lists its own sources.
 DEMAND is share-alike: before any recording with this noise is made public, that
 condition has to be dealt with first.
 

@@ -57,10 +57,11 @@ def wait_for_turn() -> None:
     time.sleep(max(0.0, start - time.time()))
 
 
-def later(clip: Clip, rng: random.Random) -> Clip:
-    """The clip after a while of quiet, so that the request can end at any moment of a unit."""
+def later(clip: Clip, rng: random.Random, begins: float | None = None) -> Clip:
+    """The clip after a while of quiet, so that the request can end at any moment of a unit, or so that it begins at the second `begins`."""
     wait = rng.uniform(*BEFORE_SECONDS) - clip.words[0]["t"]
     wait += (rng.random() - (wait + clip.end)) % 1
+    wait = max(begins - clip.words[0]["t"], 0.0) if begins is not None else wait
     hiss = np.random.default_rng(rng.getrandbits(32)).normal(0, 10 ** (HISS_DBFS / 20), round(wait * RATE)).astype(np.float32)
     words = tuple(word | {"t": word["t"] + wait, "end": word["end"] + wait} for word in clip.words)
     return Clip(np.concatenate([hiss, clip.sound]), words)
@@ -182,13 +183,14 @@ def read_catalog() -> Row:
 
 def luck(row: Row, seed: int) -> random.Random:
     """What a recording leaves to chance. It is the same for both halves of a pair, so they begin with the same picture, except for what the request depends on."""
-    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('look') else row['id']}")
+    return random.Random(f"{seed}/{min(row['id'], row['pair']) if row.get('pair') else row['id']}")
 
 
 def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: Codec, catalog: Row, seed: int, **options: Any) -> Row:
     """The folder gets the log and the pictures the model would have been given. `clips` has the request, and then whatever the user says after it.
 
     With `points` in the row, the request and each line only ask for a place in the table, one after the other.
+    With `as_before`, the window is dressed as it was in another recording of this task, and the user begins to speak at the same moment.
     """
     folder.mkdir(parents=True)
     rng = luck(row, seed)
@@ -197,12 +199,12 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
     ended: list[str] = []
     pointer = [rng.randrange(200, SIZE[0] - 200), rng.randrange(200, SIZE[1] - 200)]
     after = rng.randint(*(LONG_AFTER if rng.random() < LONG else AFTER))
-    lines, further, points = said_later(row, rng), [line for line in row.get("lines", ()) if "goal" in line], row.get("points")
+    lines, further, points, before = said_later(row, rng), [line for line in row.get("lines", ()) if "goal" in line], row.get("points"), row.get("as_before", {})
     with Desktop(Ubuntu(for_training=True)) as desktop:
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
-            clothes = row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app else {}
+            clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app else {}
             if clothes:
                 eyes.ask("dress", **clothes)
                 calm(desktop)
@@ -228,7 +230,7 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
             calm(desktop)
             more = tuple(Line(line.get("kind", "ask"), line["text"], None) for line in lines)
             task = Talk(row["id"], row["app"], row["lang"], "", row["request"], desktop.app, lambda obs: True, lambda obs: [], more=more)
-            said = {row["request"]: later(clips[0], rng)} | {line["text"]: clip for line, clip in zip(lines, clips[1:])}
+            said = {row["request"]: later(clips[0], rng, before.get("speaks"))} | {line["text"]: clip for line, clip in zip(lines, clips[1:])}
             episode.play(task, desktop, program, folder / "log.jsonl", clips=said, limit=LIMIT_SECONDS)
             opened = [w["title"] for w in dialogs(eyes.look()) if w["title"] not in begun]
         verdict = started.look()

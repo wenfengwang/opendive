@@ -47,7 +47,9 @@ OPEN_TO_US = f'<item oor:path="/org.openoffice.Setup/Office"><prop oor:name="ooS
 COPIES = {"xlsx": ("xlsx", "Calc MS Excel 2007 XML"), "docx": ("docx", "MS Word 2007 XML"), "pptx": ("odp", "impress8")}
 # What LibreOffice puts next to a file while it is open or being saved.
 PASSING = re.compile(r"\.~lock\.|lu\w+\.tmp$")
-PLAIN = (".txt", ".csv", ".log")
+PLAIN = (".txt", ".csv", ".log", ".sh")
+# Longer texts count as a whole.
+SHORT_TEXT = 20_000
 ALERTS = HOME / ".local/share/sounds/__custom"
 WAIT_SECONDS = 40.0
 BROWSER = HOME / ".config/google-chrome"
@@ -204,14 +206,20 @@ def office(ask):
     return {}
 
 
-def digest(name, data):
-    # The text editor ends the last line when it saves.
-    return hashlib.sha256(data.rstrip(b"\n") if name.endswith(PLAIN) else data).hexdigest()[:16]
+def told(name, data):
+    """The lines of a short text, and of everything else what tells whether it is still the same."""
+    if (name.endswith(PLAIN) or "." not in name) and len(data) < SHORT_TEXT:
+        try:
+            # The text editor ends the last line when it saves.
+            return {"text": data.decode().rstrip("\n").split("\n")}
+        except UnicodeDecodeError:
+            pass
+    return hashlib.sha256(data).hexdigest()[:16]
 
 
 def inside_zip(path):
     with zipfile.ZipFile(path) as z:
-        return {i.filename: digest(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir()}
+        return {i.filename: told(Path(i.filename).name, z.read(i)) for i in z.infolist() if not i.is_dir()}
 
 
 def content(path):
@@ -224,7 +232,8 @@ def content(path):
             return inside_zip(path)
         except zipfile.BadZipFile:
             pass
-    return digest(path.name, path.read_bytes())
+    there = told(path.name, path.read_bytes())
+    return {"runs": there} if os.access(path, os.X_OK) else there
 
 
 def starred():
@@ -367,7 +376,8 @@ def preferences(names):
     """What the web browser has written down of these, and None for the ones that nobody has touched. It writes for certain when it ends."""
     running = lambda: [int(p.name) for p in Path("/proc").iterdir() if p.name.isdigit() and b"--remote-debugging-port" in (line := command(p)) and b"--type=" not in line]
     for pid in running():
-        os.kill(pid, signal.SIGTERM)
+        # With SIGTERM it does not write down which downloads were taken off the list just before.
+        os.kill(pid, signal.SIGINT)
     end = time.monotonic() + WAIT_SECONDS
     while running() and time.monotonic() < end:
         time.sleep(0.1)

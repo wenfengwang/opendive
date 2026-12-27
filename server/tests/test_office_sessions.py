@@ -190,6 +190,18 @@ def test_a_row_many_screens_away_is_searched_for_by_a_name_that_somebody_has_sai
         assert marked(office, "Italic") == {"C251"} and moves[:5] == ["open the search", "write what to look for", "look for it", "look for it", "close the search"]
 
 
+def test_the_wheel_is_not_turned_up_to_a_row_that_nobody_can_know_to_be_there():
+    for seed in range(10):
+        for row, begins, scrolls in ((30, 60, False), (12, 40, False), (45, 40, False), (2, 40, True)):
+            office = SmallOffice(used=(3, 80))
+            office.words["One", 0, row], office.top = "Ora Ford", begins
+            wanted = task(step("Italic", {"cells": f"C{row + 1}"}), request="make the price of ora ford italic")
+            wanted["changes"][0]["place"]["says"] = f"cell C{row + 1}, column “price” of the row “Ora Ford”, in the tab “One”"
+            moves = work(office, wanted, seed)
+            up = [move for move, _ in moves if isinstance(move.action, Scroll) and move.action.delta > 0]
+            assert marked(office, "Italic") == {f"C{row + 1}"} and bool(up) == scrolls and ("look for it" in what(moves)) == (row < begins and not scrolls)
+
+
 def test_a_long_part_that_begins_far_down_is_reached_by_the_number_of_its_first_row():
     for seed in range(10):
         for request in ("Italic for column B from row two hundred and fifty-one down to the end", "把 B 列从第二百五十一行到最后都变成斜体", "everything from cell b251 down to the last one in italics"):
@@ -224,13 +236,82 @@ def test_what_is_written_stays_as_it_is_unless_it_is_meant_to_become_a_number_or
     assert [a.text if isinstance(a, TypeText) else a.keys for a in moves[-1 - len(keys) :]] == [*keys, "enter"]
 
 
-def test_nobody_writes_the_last_row_into_a_formula_before_having_seen_it():
+def typed(name, value, cells):
+    return {"at": {"sheet": "One", "cells": cells}, "name": name, "args": {"words" if name == "typed" else name: value}}
+
+
+def before_writing(office, row, seed):
+    """What has been done before anything is written into a cell, with what is selected after each move and the last row in view."""
+    seen, person = [], Person(office, KNOWN, random.Random(seed))
+    hurry(office, person, person.task(row), seen=lambda move, look, right: seen.append((move.what, look["chosen"]["cells"][0].partition(":")[0], look["chosen"]["seen"][3])))
+    return seen[: [name for name, *_ in seen].index("write into the cell")]
+
+
+def test_nobody_writes_a_formula_before_having_seen_its_columns_and_its_last_row():
+    keys = Counter()
     for seed in range(20):
-        office, seen = SmallOffice(used=(3, 80)), []
-        person = Person(office, KNOWN, random.Random(seed))
-        row = task({"at": {"sheet": "One", "cells": "F2"}, "name": "formula", "args": {"formula": "=SUM(B2:B81)"}})
-        hurry(office, person, person.task(row), seen=lambda move, look, right: seen.append((move.what, look["chosen"]["seen"][3])))
-        assert office.words["One", 5, 1] == "=SUM(B2:B81)" and max(row for _, row in seen[: [what for what, _ in seen].index("write into the cell")]) >= 80
+        for gap in (False, True):
+            office = SmallOffice(used=(3, 80))
+            office.words = {place: text for place, text in office.words.items() if not gap or place != ("One", 3, 40)}
+            seen = before_writing(office, task(typed("formula", '=SUMIF(B2:B81,"B7",D2:D81)', "F2")), seed)
+            assert office.words["One", 5, 1] == '=SUMIF(B2:B81,"B7",D2:D81)' and max(row for *_, row in seen) > 80
+            assert [cell for name, cell, _ in seen if name == "click on the first cell of the column"] == ["B2", "D2"] and seen[-1][:2] == ("click on the cell", "F2")
+            keys[gap] += "go down to the last row" in [name for name, *_ in seen]
+    assert 4 < keys[False] < 16 and not keys[True]
+
+
+def test_a_cell_that_is_selected_from_the_start_stays_selected_while_somebody_looks_for_the_last_row():
+    for seed in range(20):
+        office = SmallOffice(used=(3, 80))
+        office.chosen = [(5, 1, 5, 1)]
+        seen = before_writing(office, task(typed("formula", "=SUM(B2:B81)", "F2"), begins="selected"), seed)
+        assert {cell for _, cell, _ in seen} == {"F2"} and max(row for *_, row in seen) > 80 and seen[-1][2] < 60
+
+
+def test_nobody_goes_back_to_a_last_row_that_was_on_the_screen_at_the_beginning():
+    for seed in range(20):
+        office = SmallOffice(used=(3, 80))
+        office.chosen, office.top = [(5, 1, 5, 1)], 60
+        rows = [row for *_, row in before_writing(office, task(typed("formula", "=SUM(B2:B81)", "F2"), begins="selected"), seed)]
+        assert rows == sorted(rows, reverse=True) and office.top == 0
+
+
+def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
+    for seed in range(20):
+        office = SmallOffice(used=(3, 120))
+        office.chosen, office.top = [(5, 1, 5, 1)], 50
+        rows = [row for *_, row in before_writing(office, task(typed("formula", "=SUM(B2:B121)", "F2"), begins="selected"), seed)]
+        highest = rows.index(max(rows))
+        assert max(rows) > 120 and rows[: highest + 1] == sorted(rows[: highest + 1]) and rows[highest:] == sorted(rows[highest:], reverse=True) and office.top == 0
+
+
+def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
+    monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
+    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "front": False, "t": t} | more
+    person.now |= {"manager": {"title": "Home", "front": True}}
+    opened, own = lambda: next(person.open("Documents/List.xlsx")).until, {"title": "List.xlsx - LibreOffice Calc", "open": ["List.xlsx"]}
+    first, behind = opened(), opened()
+    assert opened()(look(1, front=True, **own)) and [first(look(0)), first(look(1, **own)), first(look(2, **own))] == [False, False, True]
+    assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
+
+
+def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
+    for seed in range(10):
+        moves = what(work(SmallOffice(), task(typed("value", "Double", "E1"), typed("formula", "=B2*2", "E2:E8")), seed))
+        assert moves[:6] == ["click on the first cell of the column", "click on the cell", "write into the cell", "take it", "write into the cell", "take it"]
+
+
+def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():
+    for name, value in (("value", 42), ("formula", "=B2*2"), ("typed", "2026-03-01")):
+        moves = lambda request: what(work(SmallOffice(), task(typed(name, value, "F6"), request=request)))
+        assert "go there" in moves("Put it into F6") and "click on the cell" not in moves("Put it into F6")
+        assert "go there" not in moves("Put it into the 6th row") and "click on the cell" in moves("Put it into the 6th row")
+
+
+def test_a_row_is_selected_at_its_head_to_freeze_those_above_it():
+    office = SmallOffice()
+    moves = work(office, task(step("FreezePanes", {"cells": "A4"})))
+    assert moves[0][0].what == "select it at its head" and office.chosen == [(0, 3, 1023, 3)] and office.given == ["FreezePanes"]
 
 
 FILLED = {"at": {"sheet": "One", "cells": "E2:E8"}, "name": "formula", "args": {"formula": "=B2*2"}}
@@ -329,6 +410,33 @@ def test_it_only_writes_what_has_been_said_or_can_be_seen():
         assert any(isinstance(move.action, Scroll) for move, _ in moves) == scrolls and what(moves).index("open the search") == (0 if not scrolls else len(moves) - 5) and writer.bold() == {n: words}
 
 
+PARTS = ("Costs", "We order green bags in spring.", *[f"Line {n} is only here to fill the page." for n in range(24)], "Dates", *[f"Day {n} begins at nine." for n in range(12)], "We order green bags in autumn.", *[f"Note {n} is only here to fill the page." for n in range(30)])
+
+
+def test_the_heading_is_in_view_before_one_of_several_places_is_taken():
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [39, 39], "words": "green bags"}, request="under dates, make green bags bold", seed=seed, text=PARTS, headings=(0, 26))
+        search = what(moves)[: what(moves).index("close the search")]
+        assert search[:4] == ["open the search", "write what to look for", "look for it", "look for it"] and {*search[4:]} == {"point at what has to move", "scroll up to the heading"}
+        assert all(right for _, right in moves) and writer.bold() == {39: "green bags"} and {"26", "39"} <= writer.place()["shown"].keys()
+
+
+@pytest.mark.parametrize("top, up", [(0, False), (22, False), (32, True)])
+def test_the_heading_above_a_paragraph_has_been_in_view_before_somebody_clicks_there(top, up):
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [39, 39]}, seed=seed, text=PARTS, headings=(0, 26), top=top)
+        assert ("scroll up to the heading" in what(moves)) == up and all(right for _, right in moves) and writer.bold() == {39: PARTS[39]}
+
+
+def test_it_goes_on_from_a_cell_of_a_table_to_a_paragraph():
+    writer = SmallWriter(*PARTS)
+    writer.headings = (0, 26)
+    person = Person(writer, KNOWN, random.Random(1))
+    person.now["chosen"]["from"] = person.now["chosen"]["to"] = ["Table1", "A3"]
+    hurry(writer, person, person.reach({"paragraphs": [39, 39]}, "Bold"))
+    assert person.now["chosen"]["words"] == PARTS[39]
+
+
 def test_a_single_word_is_clicked_on_twice_about_half_of_the_time():
     done = [in_writer({"paragraphs": [2, 2], "words": "gloves"}, request="make gloves bold", seed=seed) for seed in range(30)]
     assert all(writer.bold() == {2: "gloves"} for writer, _ in done) and 8 < sum(what(moves)[0] == "select the word" for _, moves in done) < 22
@@ -356,6 +464,14 @@ def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, requ
     for seed in range(12):
         writer, moves = in_writer({"paragraphs": [2, 2], "words": words}, request=request_, seed=seed, page=NARROW)
         assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
+
+
+@pytest.mark.parametrize("reach", ["reach_first_line", "reach_last_line"])
+def test_if_no_letter_of_a_line_can_be_seen_it_says_so(monkeypatch, reach):
+    monkeypatch.setattr(person_module, "visible", lambda box, page: False)
+    person = Person(office := SmallWriter(*TEXT), KNOWN, random.Random(1))
+    with pytest.raises(Stuck, match="no letter of the line can be seen"):
+        hurry(office, person, getattr(person, reach)(2))
 
 
 def test_the_click_before_everything_is_selected_is_beside_the_side_bar():
@@ -775,6 +891,37 @@ def test_a_number_from_another_file_is_read_there_first_when_somebody_may_say_mo
     assert went[:4] == ["Table.xlsx", "News.docx", 3, "Table.xlsx"] and office.words["One", 1, 1] == "7" and marked(office, "Bold") == {"D4"}
 
 
+def test_a_number_that_another_file_needs_is_selected_where_it_stands():
+    office = SmallOffice(used=(3, 80))
+    ask = office.ask
+    office.ask = lambda what, **more: {"sheet": "One", "cells": "C60", "holds": "42"} if what == "entry" else ask(what, **more)
+    person, moves = Person(office, KNOWN, random.Random(1)), []
+    hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, "cell B2, column “Price” of the row “Boat”"), seen=lambda move, look, right: moves.append(move.what))
+    assert office.chosen == [(2, 59, 2, 59)] and moves[-1] == "click on the number" and "scroll to the row" in moves
+
+
+def test_what_stands_at_the_end_of_a_line_is_selected_as_a_whole():
+    ways = Counter()
+    for seed in range(20):
+        for value in ("48", "12.5", "not yet paid"):
+            writer, moves = SmallWriter("Corrections", f"Paint - Price: {value}"), []
+            person = Person(writer, KNOWN, random.Random(seed))
+            hurry(writer, person, person.look_up({"value": value, "what": "number", "line": 1}, "cell B2, column “Price” of the row “Paint”"), seen=lambda move, look, right: moves.append(move.what))
+            assert writer.look()["chosen"]["words"] == value
+            ways[value, *moves] += 1
+    by_key = ("click in front of it", "select up to the end of the line")
+    assert 5 < ways["48", "select the number"] < 18 and ways["12.5", *by_key] == ways["not yet paid", *by_key] == 20
+
+
+def test_a_number_behind_the_side_bar_is_looked_at_before_it_is_selected():
+    for seed in range(12):
+        writer, moves = SmallWriter("Corrections", "Paint for the shed and for the old bridge - Price: 12.5"), []
+        writer.page = NARROW
+        person = Person(writer, KNOWN, random.Random(seed))
+        hurry(writer, person, person.look_up({"value": "12.5", "what": "number", "line": 1}, "cell B2, column “Price” of the row “Paint”"), seen=lambda move, look, right: moves.append(move.what))
+        assert writer.look()["chosen"]["words"] == "12.5" and "scroll to the side" in moves[: moves.index("click in front of it")]
+
+
 def test_a_formula_with_a_heading_is_one_change_in_two_steps():
     heading, formula = {"at": {"sheet": "One", "cells": "F1"}, "name": "value", "args": {}}, {"at": {"sheet": "One", "cells": "F2:F9"}, "name": "formula", "args": {}}
     row = task(heading, formula, FIRST, lines=[{"kind": "drop", "when": {"done": 1, "into": False}}, {"kind": "drop", "when": {"done": 1, "into": True}}]) | {"changes": [{}, {}]}
@@ -962,7 +1109,7 @@ def test_a_mistake_is_only_planned_where_it_can_happen():
 
 
 def test_both_halves_of_a_pair_begin_alike():
-    half, first = {"id": "t-b", "pair": "t-a", "look": {"decides": "what"}}, lambda row: luck(row, 1).random()
+    half, first = {"id": "t-b", "pair": "t-a"}, lambda row: luck(row, 1).random()
     assert first(half) == first(half | {"id": "t-a", "pair": "t-b"}) != first({"id": "t-b"})
 
 
@@ -976,6 +1123,7 @@ def test_the_request_can_end_at_any_moment_of_a_second():
     clip = Clip(np.zeros(16000, np.float32), ({"t": 0.1, "end": 0.4, "text": "Go"}, {"t": 0.5, "end": 0.9, "text": "on"}))
     ends = [later(clip, random.Random(seed)).words[-1]["end"] % 1 for seed in range(400)]
     assert all(70 <= count <= 130 for count in Counter(int(end * 4) for end in ends).values()) and 1 <= later(clip, random.Random(1)).words[0]["t"] <= 4
+    assert [later(clip, random.Random(seed), 2.35).words[0]["t"] for seed in range(3)] == [pytest.approx(2.35)] * 3
 
 
 def test_the_survey_tells_what_a_command_has_done():

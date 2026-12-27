@@ -150,13 +150,11 @@ def hear_itself(sound: np.ndarray, says: Iterable[Mapping[str, Any]], user: floa
     return out, sources
 
 
-def right_to_wait(stored: Sequence[StoredUnit], says: Iterable[Mapping[str, Any]], answered: float, broken_off: bool) -> range:
-    """The units in which waiting is all that can be done: until the answer if the question came before any action, and after a request that breaks off until the first sign of the computer."""
+def right_to_wait(stored: Sequence[StoredUnit], says: Iterable[Mapping[str, Any]], answered: float) -> range:
+    """The units in which waiting is all that can be done: until the answer if the question came before any action."""
     asked = next((say["unit"] for say in says if say["what"] == "question"), None)
     first = next((number for number, unit in enumerate(stored) if unit.reply.action or unit.reply.speech), 0)
-    if asked is None:
-        return range(0)
-    return range(int(answered)) if first == asked and not stored[asked].reply.action else range(first if broken_off else 0)
+    return range(int(answered)) if asked is not None and first == asked and not stored[asked].reply.action else range(0)
 
 
 def made_by(task: str, made: Mapping[str, Any]) -> list[Source]:
@@ -196,9 +194,8 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             lines.append([word | ({"text": ""} if other else {}) for word, other in zip(words, aside)])
     ends = [max(word["end"] for word in line if word["text"]) for line in lines]
     says, itself, voice = row.get("says", []), [], []
-    broken_off = bool(made and "asks" in made and made["asks"]["broken off"])
     held = {number for number, unit in enumerate(stored) if unit.info.get("held")}
-    late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0, broken_off)} - held
+    late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0)} - held
     if own and says and (rng := random.Random(f"own/{name}")).random() < OWN:
         itself, voice = hear_itself(sound, says, loudness(read_clip(clips, (row.get("clips") or [*map(clip_id, row["lines"])])[0])[1]), own, rng)
     places = [unit.info["place"] for unit in stored if "place" in unit.info]
@@ -219,7 +216,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
             **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"twin": made["twin"]} if made and "twin" in made else {}),
-            **({"looks": len(made["looks"]["places"]) if "asks" in made else max(places, default=0)} if made and "looks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
+            **({"looks": len(made["looks"]["places"]) if "asks" in made else max(places, default=0)} if made and "looks" in made else {}), **({"broken off": True} if made and "asks" in made and made["asks"]["broken off"] else {}), **({"hears itself": itself} if itself else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),

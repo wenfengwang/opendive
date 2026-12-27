@@ -15,7 +15,7 @@ LAST = (1023, 1048575)
 SWITCHES = ("Bold", "Italic", "Strikeout", "WrapText")
 WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height"}
 MENUS = {
-    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
+    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom", "FreezePanes"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
     "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
 }
 LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
@@ -39,7 +39,7 @@ def items(some):
 
 def catalog():
     elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}, "popupmenu/text": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
-    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "InsertTable", "DeleteRows", "FillDown"}
+    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "InsertTable", "DeleteRows", "FillDown"}
     both = {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}
     more = {"textobjectbar": elements["toolbar/formatobjectbar"]} | {bar: {"name": bar, "items": []} for bar in ("tableobjectbar", "numobjectbar")}
     return {"scalc": both, "swriter": both | {"elements": elements | {f"toolbar/{bar}": some for bar, some in more.items()}}}
@@ -252,9 +252,9 @@ class SmallOffice:
 
 
 class SmallWriter(SmallOffice):
-    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar."""
+    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar. `headings` are the numbers of the paragraphs that are headings."""
 
-    page = PAGE
+    page, headings = PAGE, ()
 
     def __init__(self, *paragraphs):
         super().__init__()
@@ -284,7 +284,7 @@ class SmallWriter(SmallOffice):
         boxes = {str(n): [*self.box(n, 0)[:2], self.box(n, 0)[0] + min(IN_LINE, len(text)) * LETTER, self.box(n, max(0, len(text) - 1))[3]] for n, text in enumerate(self.text)}
         out = {"page": self.page, "count": len(self.text), "tables": [], "shown": {n: box for n, box in boxes.items() if box[3] > PAGE[1] and box[1] < PAGE[3]}}
         out["found"] = {name: [n for n, text in enumerate(self.text) if name.casefold() in text.casefold()] for name in find}
-        return out | ({"text": self.text[block], "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
+        return out | ({"text": self.text[block], "heading": max((n for n in self.headings if n <= block), default=None), "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
 
     def click(self, command):
         (x, y), count = command["at"], command.get("count", 1)

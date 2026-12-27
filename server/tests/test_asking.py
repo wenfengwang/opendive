@@ -94,11 +94,12 @@ def test_it_does_what_is_clear_in_the_second_in_which_it_asks_and_after_it(codec
     assert wrote[1][1] and model.says[0]["meanwhile"] == "acts"
 
 
-def test_after_a_request_that_breaks_off_it_does_nothing_for_three_seconds(codec):
-    page = dialogue([[[ONE], [THREE], []]] * 2, [[ONE], [THREE], []], 2, heard=(1,))
-    model, wrote = play(page, codec, 5, WHAT | {"broken off": True})
-    assert wrote[:3] == [(WAIT, "")] * 3
-    assert wrote[3][0] == at("app.one") and wrote[3][1]
+@pytest.mark.parametrize("clear", (0, 1, 2, 5))
+def test_after_a_request_that_breaks_off_it_does_what_is_clear_and_asks_after_three_seconds(codec, clear):
+    page = dialogue([[[ONE]] * clear + [[]]] * 2, [[ONE]] * clear + [[THREE], []], clear + 1, heard=(1,))
+    model, wrote = play(page, codec, 6, WHAT | {"broken off": True})
+    assert [action for action, _ in wrote] == [at("app.one")] * clear + [WAIT] * (6 - clear)
+    assert [number for number, (_, speech) in enumerate(wrote) if speech][0] == model.says[0]["unit"] == 3
 
 
 def test_its_words_stop_as_soon_as_the_user_speaks(codec):
@@ -177,13 +178,13 @@ def unit(action=None, speech=""):
     return StoredUnit(reply=Reply(action=action, speech=speech))
 
 
-def test_waiting_for_the_answer_and_after_a_request_that_breaks_off_is_right():
+def test_waiting_for_the_answer_is_right_if_nothing_was_clear_before_the_question():
     quiet, asks, acts = unit(), unit(speech="Which one?"), unit(Status("finish"))
     question = [{"what": "question", "unit": 2}]
-    assert right_to_wait([quiet, quiet, asks, quiet, quiet, acts], question, 4.6, False) == range(4)
-    assert right_to_wait([quiet, quiet, acts, quiet, quiet, acts], question, 4.6, False) == range(0)
-    assert right_to_wait([quiet, quiet, acts, quiet, quiet, acts], question, 4.6, True) == range(2)
-    assert right_to_wait([quiet, quiet, acts], [{"what": "done", "unit": 2}], 0.0, False) == range(0)
+    assert right_to_wait([quiet, quiet, asks, quiet, quiet, acts], question, 4.6) == range(4)
+    assert right_to_wait([quiet, quiet, acts, quiet, quiet, acts], question, 4.6) == range(0)
+    assert right_to_wait([quiet, acts, asks, quiet, quiet, acts], question, 4.6) == range(0)
+    assert right_to_wait([quiet, quiet, acts], [{"what": "done", "unit": 2}], 0.0) == range(0)
 
 
 @pytest.fixture

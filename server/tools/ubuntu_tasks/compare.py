@@ -126,6 +126,12 @@ def same(name: str, a: Any, b: Any) -> bool:
     if isinstance(b, dict) and "anywhere" in b:
         # What has come into a folder of bookmarks may stand between any two of the others.
         return isinstance(a, list) and sorted(a) == sorted(b["others"] + b["anywhere"]) and [x for x in a if x not in b["anywhere"]] == b["others"]
+    if isinstance(b, dict) and "names" in b:
+        # A list of files may have their paths in it, and any order.
+        listed = lambda some: sorted(norm(line.rstrip("/").rpartition("/")[2]) for line in some if line.strip())
+        return isinstance(a, dict) and listed(a.get("text", ())) == listed(b["names"])
+    if isinstance(a, dict) and isinstance(b, dict) and "text" in a and "text" in b:
+        return [norm(line) for line in a["text"]] == [norm(line) for line in b["text"]]
     if isinstance(b, dict) and "about" in b:
         return number(a) and abs(a - b["about"]) <= ABOUT * b["about"]
     if name.endswith((".Name", ".LinkDisplayName")) and all(isinstance(x, str) and PLACEHOLDER.fullmatch(x) for x in (a, b)):

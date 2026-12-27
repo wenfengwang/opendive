@@ -341,8 +341,9 @@ def chosen(doc, kind):
     if kind == "scalc":
         sheet, now = view.ActiveSheet, doc.CurrentSelection
         ranges = [range_name(a) for a in now.RangeAddresses] if hasattr(now, "RangeAddresses") else [range_name(now.RangeAddress)] if hasattr(now, "RangeAddress") else []
+        # Its last column and its last row can be seen as a whole. `seen` ends with the first ones that cannot.
         seen = view.VisibleRange
-        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn, seen.EndRow], "editing": False, "things": drawn(now)}
+        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn + 1, seen.EndRow + 1], "editing": False, "things": drawn(now)}
     if kind == "swriter":
         cursor = getattr(view, "ViewCursor", None)
         now = doc.CurrentSelection
@@ -460,7 +461,7 @@ def in_sheet(at, doc, root, down):
     fixed = [shown[0][k + 2] + 1 if view.hasFrozenPanes() and len({r[k] for r in shown}) > 1 else 0 for k in (0, 1)]
     out = {"tabs": tabs(root, down), "names": list(doc.Sheets.ElementNames), "active": sheet.Name, "fixed": fixed}
     panes = sorted(((box(p, down), kids(p)[0]) for p in found(root, {"document spreadsheet"}, 6, CLOSED - {"document spreadsheet"})), key=lambda p: p[0][:2])
-    out["seen"], out["grid"] = shown[-1], panes[-1][0]
+    out["seen"], out["grid"] = [*shown[-1][:2], shown[-1][2] + 1, shown[-1][3] + 1], panes[-1][0]
     left, top = panes[0][0][:2]
     size = lambda lines, n, side: int(getattr(lines.getByIndex(n), side) * 96 / 2540 * view.ZoomValue / 100) * lines.getByIndex(n).IsVisible
     if new := len(panes) < len(shown):
@@ -511,8 +512,8 @@ def letters_box(paragraph, start, end, down):
 def in_text(at, doc, root, down):
     """The paragraphs and tables of the text that are on the screen, by their number. `letters` asks for places inside one of them."""
     pane = first(root, {"document text"}, 6, CLOSED - {"document text"})
-    page, parts = box(pane, down), []
-    texts = [b.String if b.supportsService("com.sun.star.text.Paragraph") else None for b in blocks(doc)]
+    page, parts, every = box(pane, down), [], [*blocks(doc)]
+    texts = [b.String if b.supportsService("com.sun.star.text.Paragraph") else None for b in every]
     whole, tables = [text for text in texts if text], any(a is None and b is None for a, b in zip(texts, texts[1:]))
     ends = lambda said, least, most: any(least <= len(said) - len(text) <= most and said.endswith(text) for text in whole)
     for part in kids(pane):
@@ -547,6 +548,7 @@ def in_text(at, doc, root, down):
     n = at.get("block")
     if n is not None:
         out["text"] = texts[n]
+        out["heading"] = next((k for k in range(n, -1, -1) if texts[k] and every[k].OutlineLevel), None)
     if "find" in at:
         out["found"] = {name: [n for n, text in enumerate(texts) if text and name.casefold() in text.casefold()] for name in at["find"]}
     if n in shown and shown[n][1] is not None:

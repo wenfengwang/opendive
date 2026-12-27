@@ -10,7 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from copy import deepcopy
 from difflib import SequenceMatcher
-from itertools import product
+from itertools import product, takewhile
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +18,14 @@ from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
+from . import browsing, switches, terminal
 from . import home as files
-from . import switches
-from .compare import differences, norm, settled
+from .compare import differences, norm, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
-from .desk import Office, Window
+from .desk import Office, Shell, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
-from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, without_number
+from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, few_words, found, hundredths, phrases, standing, without_number
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 NAMES = json.loads((Path(__file__).parent / "names.json").read_text(encoding="utf-8"))
@@ -35,7 +35,7 @@ MENUS = {tuple(line.split("\t")[:2]): tuple(line.split("\t")[2:4]) for line in (
 SHARES = [(1, 0.15), (3, 0.35), (8, 0.4), (99, 0.1)]
 FUNCTIONS = {(f.app, f.id): f for f in (*CALC, *FORMULAS, *WRITER, *IMPRESS, *AWAY)}
 # How often a task is about which program, and how often about two of them.
-PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "several": 0.12}
+PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "browsing": 0.07, "terminal": 0.07, "several": 0.12}
 # The programs in which something is switched or chosen.
 SWITCHED = ("settings", "browser")
 # In which program the second of two changes is, after which first one.
@@ -71,6 +71,13 @@ SIZES = {"large": 0.6, "middle": 0.28, "small": 0.12}
 SCREEN = 1920 * 1080
 # With fewer points than that, nobody sees what has changed.
 SEEN = 12
+# What is done with a few words that have to be found, how often it is a single word, how often it stands in other places too, how often people say which one it is by counting, and how often there are two.
+FEW_WORDS = ("Bold", "UnderlineSingle", "Strikeout", "FontDialog color", "InsertAnnotation", "InsertFootnote")
+ONE_WORD, IN_SEVERAL, COUNTED, TWICE = 0.35, 0.3, 0.35, 0.3
+# How many of them get a comment and a footnote.
+NOTED = 16
+# Which of several places is meant: the first, the second, the third or a later one.
+NTH_OF_THEM = (0.3, 0.3, 0.3, 0.1)
 # How often a request is about what is selected or where the cursor stands, how often it gets a second one that sounds like it but asks for something else, and how often it does without the words of the program.
 HERE, PAIRED, OUTCOME = 0.1, 0.2, 0.75
 # Functions that leave everything else where it is, besides formulas and those for the looks.
@@ -85,11 +92,32 @@ LEFT = ((10_000, 0, 0), (25, 4, 8), (8, 2, 3))
 # Words without which nobody knows that this is meant, for what the reading model finds in too many requests.
 NEEDS = {
     "Strikeout": r"\b(strik|cross)\w*|\bline through\b|删除线|划掉|划去|划线|横线|划一?[道条]",
+    "InsertFootnote": r"\bfoot ?note|\b(bottom|foot) of the page\b|脚注|注脚|页面?的?最?(底|下|末)",
     "InsertGraphic": r"(?=.*(\b(picture|photo|image|pic)|图|照片|相片|[这那一]张(?!幻灯片|PPT)))(?=.*(\b(insert|add|put|place|drop|include|paste|attach|set|show|want|need|have)|[插加放贴添摆配]))",
     "SpacePara115": r"one point one five|一点一五",
     "SpacePara15": r"one and a half|one point five|half|一点五|[倍行]半",
+    **dict.fromkeys(("FontDialog color", "FormatCellDialog color"), r"\b(text|font|letters?|lettering|words?|writing|characters?|ink|type(face)?|print)\b|字"),
+    **dict.fromkeys(("FormatArea", "FormatCellDialog background"), r"\b(back ?ground|fill(ed|ing)?|shad(e|ed|ing)|cells?|behind|highlight\w*|box(es)?|area)\b|[底格框填涂铺]|背景|高亮|标[成为记]"),
+    **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
+    "FillShadow": r"\b(box|shape|frame)|框|形状",
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
+    "formula ROUND": r"\bround|\bnearest\b|四舍五入",
+    "ToggleSheetGrid": r"^(?!.*(边框|\bborders?\b))",
+    **dict.fromkeys(("CommonAlignJustified", "JustifyPara"), r"^(?!.*分散)"),
+    **dict.fromkeys(("SortAscending", "SortDescending"), r"\b(\w+est|most|least|first|last|top|bottom)\b|\b(ascend|descend|revers|alphabet|backward)\w*|\ba\W+((to|through)\W+)?z\b|\bz\W+((to|through)\W+)?a\b|最[大小高低早晚近远新旧多少长短先后贵]|从.{1,6}[到往]|[升降正倒逆]序|[倒反]|字母|拼音|[大小高低早晚新旧多少远近先后][面边]?(?=[的到在排往])"),
+    "DeleteCell": r"\bup(ward\w*)?\b|\bclos(e|es|ed|ing) (the|up)\b|上[移挪]|[往向朝]上|[补顶]上",
+    **dict.fromkeys(("DeleteRows", "DeleteColumns"), r"^(?!.*内容[^，。；]{0,5}(去掉|删|清))"),
+    # Not a row, and not below the cell.
+    "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部|(插[入一个空]|空出|加|腾出|留出|添)[^，。；]{0,4}行|(格|那里|位置)的?(下[面方边]|底下)[^，。；]{0,4}[插加添空留腾]|\b(insert|add|put|need|create)\b[^.,;]{0,24}\b(row|line)\b|\b(insert|add|put|need|create)\b[^.,;]{0,30}\b(cell|space|gap|room)\b[^.,;]{0,8}\b(below|under|beneath)\b)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
+    "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出))(?!\W*((please|could you|can you|um|i (want|need) (you )?to|just),? )*print\b(?!.*\b(set|make|so|when|if)\b))(?!\W*(请|帮我|麻烦|能|可以|我[想要])*[只仅就]?打印(?!的?时)(?!.*[设让])).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
 }
+# How a line through some words and a line under them are never described.
+OTHER_LINE = {"Strikeout": r"(下面|底下|下方)[给它]*[划画加]一?[条道]?横?线|下划线|\bunderlin", "UnderlineSingle": r"删除线|划掉|划去|中间[给它]*[划画加]|\bstrike ?through\b|\bcross(ing)? (it|them|this|that) out\b"}
+# How people say that something is not to be in the trash either.
+FOR_GOOD = r"\b(permanent\w*|for good|for ?ever|completely|entirely|wip(e|ed|ing)|skip\w*|bypass\w*)\b|\b(not|no|never|without|instead of|rather than|\w+n't)\b.{0,40}\b(trash|bin)\b|彻底|永久|永远|完全|抹掉|抹除|(不|别|无需|跳过).{0,8}回收站|[不别]留"
+# What goes with a folder that is deleted.
+WITH_ALL = r"\b(everything|all|whole|entire|contents)\b|里面|整个|所有|全部|连同|内容"
+NEEDS |= dict.fromkeys((*files.FOR_GOOD.values(), "rm", "rm several"), FOR_GOOD) | {"rm folder": rf"(?=.*({FOR_GOOD})).*({WITH_ALL})"}
 # How people say that something is to stand there exactly like this, by what could become of it otherwise.
 AS_IT_IS = {
     "zeros": r"\b(zeros?|exactly|just like|as (it )?is|digits)\b|零|原样|完整|一字不差",
@@ -99,12 +127,44 @@ AS_IT_IS = {
     "place": r"\b(just|only|nothing|single|no more|nothing (else|more))\b|只|就|仅|别|不要",
 }
 # What says that everything from one thing to the other is meant, and what people say about something that they have selected.
+A_ROW = r"\b(rows?|lines?|entry|entries|records?|whole|entire|everything|across)\b|行|[这那整一][条排]|记录|整|全部"
 UP_TO = r"\b(to|through|thru|down|until|till|up|between|end\w*)\b|[到至~～—-]|开始|之间"
 SELECTED = r"\b(this|these|those|that|here|selected|highlighted|marked)\b|[这那]|选中|选定|所选"
+# How people leave out one of several things, and what takes away how letters look.
+ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|before|above|from|rest|remaining|others?|\w+, \w+,? and)\b|除|以外|之外|不包括|别|不[要动用必改]|跳过|留着|其[他它余]|从|开始|上[面边]|以上|第.[点条项]?[、，和]"
+PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
+OTHER_END = {"largest": r"\b(lowest|smallest|least|fewest|minimum|cheapest|shortest)\b|最[小少低短]", "smallest": r"\b(largest|highest|biggest|greatest|most|top|best|maximum|longest)\b|最[大多高长]"}
+TRASH = r"\b(trash|bin|rubbish|recycl\w*)\b|回收站|垃圾[桶箱]|废纸篓"
+NEXT_TO = r"{0}[^，。；：、]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
+# How people say that something is to go as far as it can, and which of the sizes they want, not only a larger one.
+MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
+A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
+SORTED = {"Documents": r"\bdocuments\b|文档", "Downloads": r"\bdownloads?\b|下载", "Pictures": r"\bpictures\b|图片"}
+# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one.
+HEADED = {
+    "zh": r"(标题|题目|叫|名|表头|抬头|写|称|标[上注为成])[^。；！？]{{0,14}}?{0}|{0}[^。；！？]{{0,8}}(标题|表头|抬头|名)|[加新建插添][^，。；！？]{{0,16}}?{0}\W*[这那]?一?[列栏]|[列栏][^。；！？，]{{0,3}}{0}",
+    "en": r"\b(head|titl|call|nam|label)\w*\b[^.;?!]{{0,40}}?\b{0}|\b{0}\b[^.;?!]{{0,30}}\b((head|titl|label)\w*|name|top)\b|\b(says?|saying|top|write|type|put|enter)\b[^.;?!]{{0,16}}\b{0}|\b(an?|another|new|one( more)?|extra)( new| extra| more)? {0}\W*column|\b(add|insert|create|make|include) (\w+ ){{0,2}}{0}\W*column|\bcolumn (for|of|with)( the)? {0}",
+}
+FIRST_COLUMN = r"(^|[，。；：、])[^，。；：、右旁后空新末]*第一[列栏](?![^，。；]{0,6}空)|\bfirst column\b(?![^.,;]{0,20}\b(right|after|next|beside|past|outside|free|empty|blank)\b)"
 # The first and the last of several rows or columns, as the place names them.
 FIRST_AND_LAST = r"from (?:the )?(?:row )?(?:\d+, )?“([^”]+)”,? down to (?:the )?(?:row )?(?:\d+, )?“([^”]+)”", r"columns [^“]*“([^”]+)” to “([^”]+)”"
+# Which words for an order go with which kind of column.
+ORDERS = {
+    "days": r"从早到晚|从晚到早|从[新近旧远]到[旧远新近]|最[早晚新近旧]|\b(earliest|latest|oldest|newest|most recent)\b|\bfrom (old|new)\w* to\b",
+    "numbers": r"从[大小高低多少]到[小大低高少多]|最[大小高低多少]|\b(smallest|largest|biggest|highest|lowest|greatest)\b",
+    "words": r"\ba\W+((to|through)\W+)?z\b|\bz\W+((to|through)\W+)?a\b|字母|拼音|\balphabet\w*",
+}
+# What stands in headings and names to save room, and what people say for it. A day has to be all of the heading.
+IN_FULL = {m[:3]: m for m in spoken.MONTHS if m != "May"} | {"Sept": "September", "Qty": "quantity", "Amt": "amount", "Dept": "department", "Acct": "account", "Avg": "average", "Pct": "percent", "Mgr": "manager", "Qtr": "quarter", "Hrs": "hours", "Yrs": "years", "Mth": "month", "Pcs": "pieces"}
+DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur": "Thursday", "Thurs": "Thursday"}
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
+# The numbers below a hundred million as they are said in Chinese.
+DIGIT = "[一二两三四五六七八九]"
+TENS = f"({DIGIT}?十{DIGIT}?|{DIGIT})"
+HUNDREDS = f"({DIGIT}百(零{DIGIT}|{TENS})?|{TENS})"
+THOUSANDS = f"({DIGIT}千(零{TENS}|{HUNDREDS})?|{HUNDREDS})"
+A_NUMBER = f"{THOUSANDS}(万(零?{THOUSANDS})?)?"
 # How people name what is around a few words, and that it is about something.
 AROUND = {"zh": (r"[”’\"，, ]*的?(那|这|所在)?的?[一整]?(行|段|条|部分|内容|句子)", r"(关于|提到|讲到|说到|谈到|有关|涉及|写到|包含|含有|讲|说|带有|里有)[^，。]{0,6}$", r"[^，。]{0,4}(那?一?(句话?|行|段|条)|句子|部分|内容|地方)"),
           "en": (r"\W*(sentence|line|paragraph|section|part|bullet|point)\b", r"\b(sentences?|lines?|paragraphs?|sections?|bullets?|points?|part|bit|passage|text|one)\s+(\w+\s+){0,3}(about|where|mention\w*|regarding|contain\w*|talk\w*|saying|says|starting|reading)\b[^.,;]*$", r"")}
@@ -115,19 +175,33 @@ A_DIALOG = r"对话框|弹窗|\bdialog(ue)?s?\b|\bpop-?ups?\b"
 WIDE = {
     "the whole document": ("whole document", "entire document", "all the text", "all text", "全文", "整篇", "整个文", "全部文字", "所有文字", "通篇"),
     "all slides": ("all slides", "all the slides", "every slide", "each slide", "所有幻灯片", "全部幻灯片", "每一页", "每页", "每张", "每一张", "所有页"),
+    "the title of the document": ("the title", "document title", "标题"),
     "with the headings in": ("header row", "heading row", "headings", "headers", "top row", "表头", "标题行", "标题那", "首行"),
 }
 # How people count rows and columns.
 ONE_OF_SEVERAL = r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|(row|column) (one|two|three|four|five|six|seven|eight|nine|ten|\d+))\b|第[一二三四五六七八九十\d]|最后|首[行列]|末[行列]|最[上下左右]"
+# How people count paragraphs, and what they call a heading with everything below it.
+ONE_PARAGRAPH = r"\b(first|second|third|fourth|fifth|last|opening|closing|final|top|bottom|(paragraph|number) (one|two|three|four|five|\d+))\b|第[一二三四五六七八九十\d]|[首末头尾]一?个?段|开头|开篇|结尾|最[后前]|段落?[一二三四五六七八九十]"
+A_PART = r"\W*(section|part)\b|[”’\"]*的?[这那]?一?(部分|[段节块])(?!落)|[”’\"]*的?(下面|下方|后面)"
+# How people count the places where the same words stand.
+COUNTED_FROM_THE_TOP = {
+    False: r"\b(first|second|third|fourth|fifth|last|final)\b(?= (time|mention|occurrence|instance|appearance|spot|place|one\b))|\b(first|last)\b(?= (appear|come|show|occur|mention|stand|pop))",
+    True: r"(?:第([一二两三四五1-5])|(首|最后)一?|(头)一)(?:次|处|回|个(?!部分|段|章|节|标题|要点|小节))",
+}
+# How people number the paragraphs and the parts of a text.
+NUMBERED = {
+    "paragraph": {False: r"\b({nth}) paragraph\b|\bparagraph (?:number )?({n})\b", True: r"第({n})个?(?:自然|小)?段"},
+    "part": {False: r"\b({nth}) (?:section|part|chapter)\b|\b(?:section|part|chapter) (?:number )?({n})\b(?! (?:place|position|spot|step|line|row)\b)", True: r"第({n})个?(?:大?部分|章|节(?!课)|[大小]?标题)"},
+}
 # How much of two requests that sound alike is the same.
 ALIKE_WORDS = 0.5
 # How many changes there are in the first and in the second of two files.
 SPREAD = ((1, 1), (2, 1), (1, 2), (2, 2))
 # In tasks about ranges, formulas and two files, no file comes up more often.
 EACH_FILE = 5
-# What somebody could take for a place of which a file may have only one.
 # LibreOffice changes these only for the kind of page that the cursor is on.
 PAGED = {"InsertPageHeader", "InsertPageFooter", "InsertPageNumberField", "FormatColumns", "PageDialog"}
+# What somebody could take for a place of which a file may have only one.
 ALIKE = {"numbers": "column", "large numbers": "column", "fractions": "column", "headings and above": "cell", "results": "column", "results that are numbers": "column", "results that are shares": "column", "rest of a column": "column", "rest of the numbers": "column"}
 RESULTS = ("results", "results that are numbers", "results that are shares")
 # The formulas for a column that give something to add up, and those that give a part of one.
@@ -340,7 +414,11 @@ def screen(known: Row, start: Row, changes: list[Row]) -> str:
     page = lambda app, at: next(s.page for s in switches.SWITCHES if s.app == app and s.at == at)
     if "panel" in start:
         out.append(say["settings"].format(page=page("settings", start["panel"])))
-    if "browser" in start:
+    if "terminal" in start:
+        out.append(say["terminal behind" if start.get("open") else "terminal"].format(folder=start["terminal"] or "Home"))
+    if "browser" in start and "web" in start:
+        out.append(say["web"].format(page=browsing.shown(start["browser"], start["web"])))
+    elif "browser" in start:
         out.append(say["empty page"] if start["browser"] == "about:blank" else say["browser"].format(page=page("browser", start["browser"])))
     if start.get("selected"):
         out.append(say["selected"].format(what=changes[0]["place"]["says"][0].upper() + changes[0]["place"]["says"][1:]))
@@ -355,12 +433,14 @@ def screen(known: Row, start: Row, changes: list[Row]) -> str:
 class Picker:
     """Picks tasks for the computer of one person. `kept_out` names, for each program, the functions that are only for testing. No task for training needs one of them, and half of the tasks of an exam do."""
 
-    def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training", window: Window | None = None):
-        self.folder, self.office, self.rng, self.kept_out, self.use, self.window = folder, office, rng, kept_out, use, window
+    def __init__(self, folder: Path, office: Office, rng: random.Random, kept_out: dict[str, set[str]], use: str = "training", window: Window | None = None, shell: Shell | None = None):
+        self.folder, self.office, self.rng, self.kept_out, self.use, self.window, self.shell = folder, office, rng, kept_out, use, window, shell
         self.tried: Counter[tuple[str, str]] = Counter()
         self.done: Counter[Any] = Counter()
         self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
+        if (folder / "web.json").exists():
+            self.known["web"] = json.loads((folder / "web.json").read_text(encoding="utf-8"))
         for path, file in self.known["files"].items():
             if file["kind"] == "zip":
                 with zipfile.ZipFile(folder / "home" / path) as z:
@@ -370,6 +450,7 @@ class Picker:
                 t["below"] = []
                 while len(t["rows"]) > 3 and any(TOTAL.fullmatch(str(v)) for v in t["rows"][-1][:2]):
                     t["below"].insert(0, t["rows"].pop())
+        self.marked: dict[str, Row] = {}
         self.places: dict[str, list[Row]] = {}
         self.before: dict[str, Row] = {}
         odd = lambda file: {t["name"] for t in file.get("tabs", ()) if "source" not in file and (any(FORM_WORDS.fullmatch(str(h)) for h in t["headings"]) or any(LOST.search(str(v)) for row in [t["headings"], *t["rows"]] for v in row))}
@@ -420,6 +501,9 @@ class Picker:
 
     def too_much(self, path: str, change: Row, at: Row) -> bool:
         file = self.known["files"][path]
+        if change["place"].get("but"):
+            # With all but one of something, a title, the headings or the totals may come to look like the others, but nobody wants to lose them.
+            return change["function"] in ("DeleteRows", "Delete") and cells_of(file, at) != cells_of(file, change["place"]["at"][0])
         return FUNCTIONS[APPS[file["kind"]], change["function"]].looks and spills(file, at)
 
     def steps_for(self, path: str, change: Row) -> list[Row]:
@@ -448,7 +532,7 @@ class Picker:
                 raise Bad("a formula that gives nothing")
             options.append([steps for _, steps in found])
             last, before = found[0][0], [*before, *found[0][1]]
-        return [[s for steps in way for s in steps] for way in product(*options)]
+        return [moved([s for steps in way for s in steps]) for way in product(*options)]
 
     def wrong(self, path: str, changes: list[Row], ways: list[list[Row]]) -> int:
         """Makes plausible mistakes and sees that none of them would pass: the same in another place, another value, and something else in the same place."""
@@ -480,6 +564,8 @@ class Picker:
         if c["function"] == "type as it is":
             # LibreOffice does not go on with a word by itself here, so that one is only a mistake for whoever is at the keyboard.
             tries.append(f.steps(at, {"value": f"{c['value']['value']} 2"}) if c["value"]["kind"] == "place" else [{"at": at, "name": "typed", "args": {"words": c["value"]["value"]}}])
+        if "words" in at:
+            tries += [f.steps(other, c["value"]) for other in elsewhere_too(file, at)]
         if c["function"] == "fill the empty cells":
             tries.append(f.steps(at, c["value"] | {"cells": c["value"]["cells"][1:]}))
         elif f.looks or kind in RANGED["block"]:
@@ -562,6 +648,50 @@ class Picker:
         task = {"what": "range", "range": which, "app": app, "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"file": path}} | ({"together": True} if which == "two places" else {})
         task = self.started(task, wanted, THIS)
         goal, tested = self.judged(app, path, changes)
+        return task | {"goal": goal, "refused": tested}
+
+    def words_task(self, wanted: int) -> Row:
+        """A change of a few words, or of one, that have to be found in a text first, and sometimes a second one like it. Some of them stand in other places too."""
+        rng = self.rng
+        several, single, twice = rng.random() < IN_SEVERAL, self.known["lang"] == "en" and rng.random() < ONE_WORD, self.use == "training" and rng.random() < TWICE
+        nth = lambda p: min(p["found"][0], len(NTH_OF_THEM))
+
+        def least_tried() -> Any:
+            f = min((FUNCTIONS["swriter", id] for id in FEW_WORDS), key=lambda f: (self.tried["swriter", f.id], rng.random()))
+            self.tried["swriter", f.id] += 1
+            return f
+
+        def there(path: str, f: Any) -> list[Row]:
+            return few_words(self.known["files"][path], [w for w, notes in self.marked.get(path, {}).items() if not f.typed or f.id in notes])
+
+        def change(path: str, f: Any, place: Row) -> Row:
+            words = place["at"][0]["words"]
+            return {"function": f.id, "place": place, "value": self.marked[path][words][f.id] if f.typed else f.value(rng, self.known, self.known["files"][path], place) if f.value else None}
+
+        f, which = least_tried(), rng.choices(range(1, len(NTH_OF_THEM) + 1), NTH_OF_THEM)[0]
+        some = {path: places for path in self.free("swriter") if (places := [p for p in there(path, f) if (p["found"][1] > 1) == several and ("the word “" in p["says"]) == single])}
+        some = {path: right for path, places in some.items() if (right := [p for p in places if nth(p) == which])} or some
+        if not some:
+            raise Bad("no such words")
+        path = rng.choice(sorted(some))
+        place = rng.choice(some[path])
+        file, here, words = self.known["files"][path], *place["at"][0]["paragraphs"][:1], place["at"][0]["words"]
+        changes, alone = [], {}
+        if twice:
+            g = f if not f.typed and rng.random() < 0.5 else least_tried()
+            others = [p for p in there(path, g) if p["at"][0]["paragraphs"][0] != here and words not in p["at"][0]["words"] and p["at"][0]["words"] not in words]
+            if not others:
+                raise Bad("no second place")
+            changes = [change(path, f, place), change(path, g, rng.choice(others))]
+            if f is g:
+                changes[1]["value"], alone = changes[0]["value"], {"together": True}
+        elif 1 < len(every := standing(file, words)) == place["found"][1] and rng.random() < COUNTED:
+            place = place | {"counted": every.index(here) + 1}
+        changes = changes or [change(path, f, place)]
+        # A search is opened and closed, and goes on as often as it comes across something else.
+        clicks = sum(FUNCTIONS["swriter", c["function"]].clicks + 3 + c["place"]["found"][0] for c in changes)
+        task = self.started({"what": "few words", "app": "swriter", "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"file": path}} | alone, None, THIS, clicks=clicks)
+        goal, tested = self.judged("swriter", path, changes)
         return task | {"goal": goal, "refused": tested}
 
     def formula_task(self, wanted: int) -> Row:
@@ -775,6 +905,9 @@ class Picker:
         last = pair if len(changes) - 1 in pair else [len(changes) - 1]
         c = changes[last[0]]
         app, path = about(task, c)
+        if app == "files" and len(changes) == 1 and (id := files.OTHER_WAY.get(c["function"])):
+            other = files.BY_ID[id]
+            return task | {"functions": [id], "changes": [c | {"function": id}], "steps": task["steps"] - files.BY_ID[c["function"]].clicks + other.clicks, "goal": {"ways": [files.outcome(self.known, other, c["place"], None)]}}
         if app not in APPS.values():
             raise Bad("only LibreOffice has functions that are so close")
         f, file = FUNCTIONS[app, c["function"]], self.known["files"][path]
@@ -912,20 +1045,99 @@ class Picker:
         task = {"app": "files", "functions": [c["function"] for c in changes], "changes": changes, "goal": {"ways": ways} | ({"typed": typed} if typed else {}), "refused": 1, "trash": known["trash"]}
         return self.started(task, wanted, () if belong or count == 1 else THIS)
 
+    def delete_task(self, wanted: int) -> Row:
+        """Something goes to the trash or is gone for good. `near` asks for the other one."""
+        known = self.known | {"trash": []}
+        action = files.BY_ID[self.rng.choice(("view.move-to-trash", "view.delete-permanently-menu-item")) + self.rng.choices(("", " folder", " several"), (3, 1, 1.5))[0]]
+        change = self.at_home(known, action)
+        task = {"app": "files", "functions": [action.id], "changes": [change], "goal": {"ways": [files.outcome(known, action, change["place"], None)]}, "refused": 1}
+        return self.started(task, wanted)
+
     def switch_task(self, app: str, wanted: int) -> Row:
         picked, start = switches.pick(self.rng, app, self.rng.choice(((1,), (1,), (1, 2, 2), (3, 4))[wanted]))
         changes = [{"function": s.id, "place": s.place, "value": value} for s, value in picked]
         kept = {"settings": switches.LIGHT | start} if app == "settings" else {"preferences": start} if start else {}
         return self.started({"app": app, "asked": self.rng.choice(("name", "state")), "functions": [s.id for s, _ in picked], "changes": changes, "goal": {"ways": [switches.goal(picked)]}, "refused": 1, "start": kept}, wanted)
 
-    def started(self, task: Row, wanted: int, but: tuple[str, ...] = (), clicks: int | None = None) -> Row:
-        """The task with a beginning from which it takes as many steps as wanted. `clicks` is how many it takes from where the first change can be made, if that is known."""
+    def web_task(self, wanted: int) -> Row:
+        """One to three things with the bookmarks, the history or the downloads of the web browser."""
+        rng, known = self.rng, self.known
+        if not wanted or "web" not in known:
+            raise Bad("hardly anything there takes only one step, and there has to be something to remember")
+        web, changes = browsing.remembered(rng, known), []
+        for _ in range(rng.choice(((1,), (1,), (1, 2, 2), (2, 3, 3))[wanted])):
+            fresh = changes and changes[-1]["function"] == "Bookmarks: Add new folder" and rng.random() < 0.6
+            some = [a for a in browsing.ACTIONS if a.id in ("Bookmarks: Add new bookmark", "Bookmarks: Copy")] if fresh else browsing.ACTIONS
+            action = rng.choices(some, [a.weight for a in some])[0]
+            here = [p for p in browsing.places(web, known["lang"]) if p["kind"] == action.what]
+            if fresh and action.what == "folder":
+                here = [browsing.just_made(changes[-1])]
+            if not here:
+                raise Bad("no place")
+            place = rng.choice(here)
+            value = browsing.path_of(changes[-1]) if fresh and action.what != "folder" else action.value(rng, known, web, place) if action.value else None
+            if action.value and value is None:
+                raise Bad("no value")
+            changes.append({"function": action.id, "place": place, "value": value})
+        if browsing.clash(web, changes):
+            raise Bad("the changes get in each other's way")
+        typed = [w for c in changes for w in browsing.typed(c, known["lang"])]
+        if len({*typed}) < len(typed):
+            raise Bad("the same words twice")
+        goal = {"ways": browsing.goals(web, changes)} | ({"typed": typed} if typed else {})
+        return self.started({"app": "browsing", "functions": [c["function"] for c in changes], "changes": changes, "goal": goal, "refused": 1, "start": {"web": web}}, wanted)
+
+    def terminal_task(self, wanted: int) -> Row:
+        """One to three things that are done by typing commands."""
+        rng, known = self.rng, self.known
+        if wanted < 2 or "texts" not in known:
+            raise Bad("a command, a look at what has come of it and the Enter key after each of them are four steps, and there have to be texts")
+        places, changes = terminal.places(known), []
+        some = lambda place, action: action.value(rng, known, place)
+        for _ in range(1 if wanted == 2 else rng.choice((1, 2, 3))):
+            action = rng.choices(terminal.ACTIONS, [a.weight for a in terminal.ACTIONS])[0]
+            here = [p for p in places if p["kind"] == action.what]
+            if not here or (value := some(place := rng.choice(here), action)) is None:
+                raise Bad("no place or no value")
+            changes.append({"function": action.id, "place": place, "value": value})
+        typed = [w for c in changes for w in terminal.words(c)]
+        if len({*typed}) < len(typed):
+            raise Bad("the same words twice")
+        first = [terminal.ways([c])[0][0] for c in changes]
+        try:
+            steps = self.shell.after(self.folder / "home", [first[: n + 1] for n in range(len(first))])
+            found = self.shell.after(self.folder / "home", terminal.ways(changes))
+        except ValueError as problem:
+            raise Bad(str(problem)) from None
+        if terminal.clash(changes, steps):
+            raise Bad("the changes get in each other's way")
+        goals = terminal.goals(changes, found)
+        near = [changes[:n] + [c | {"place": p, "value": v}] + changes[n + 1 :] for n, c in enumerate(changes) for action in [terminal.BY_ID[c["function"]]] for p in [rng.choice([p for p in places if p["kind"] == action.what])] for v in [some(p, action)] if v is not None and (p, v) != (c["place"], c["value"])]
+        refused = 0
+        for wrong in ([], *(changes[:n] + changes[n + 1 :] for n in range(len(changes)) if len(changes) > 1), *near):
+            try:
+                there = self.shell.after(self.folder / "home", [[terminal.ways([c])[0][0] for c in wrong]])[0]
+            except ValueError:
+                continue
+            if any({*there} == {*goal} and all(same(k, there[k], v["is"] if isinstance(v, dict) and "is" in v else v) for k, v in goal.items()) for goal in goals):
+                raise Bad("another way to do it cannot be told from it")
+            refused += 1
+        return self.started({"app": "terminal", "functions": [c["function"] for c in changes], "changes": changes, "goal": {"ways": goals, "typed": typed}, "refused": refused}, wanted)
+
+    def started(self, task: Row, wanted: int | None, but: tuple[str, ...] = (), clicks: int | None = None) -> Row:
+        """The task with a beginning from which it takes as many steps as wanted, if that matters. `clicks` is how many it takes from where the first change can be made, if that is known."""
         changes, trash = task["changes"], task.pop("trash", None) or task.get("start", {}).get("trash", [])
-        kept = {k: v for k, v in task.get("start", {}).items() if k in ("settings", "preferences")} | ({"trash": trash} if trash else {})
+        kept = {k: v for k, v in task.get("start", {}).items() if k in ("settings", "preferences", "web")} | ({"trash": trash} if trash else {})
         if task["app"] in SWITCHED:
             picked = [(switches.BY_ID[task["app"], c["function"]], c["value"]) for c in changes]
             clicks = sum(s.clicks for s, _ in picked) + switches.between(picked)
             options = switches.begin(self.rng, picked, lambda: self.rng.choice(sorted(self.places)))
+        elif task["app"] == "terminal":
+            options = terminal.begin(self.rng, self.known, changes, lambda: self.rng.choice(sorted(self.places)))
+            commands = {how: terminal.commands(self.rng, changes, start) for how, (start, _, _) in options.items()}
+            clicks, options = 0, {how: (start, more + sum(1 + ("type" in c) for c in commands[how]), seen) for how, (start, more, seen) in options.items()}
+        elif task["app"] == "browsing":
+            clicks, options = browsing.further(changes), browsing.begin(self.rng, kept["web"], changes, lambda: self.rng.choice(sorted(self.places)))
         elif task["app"] == "files":
             action = files.BY_ID[changes[0]["function"]]
             clicks, options = action.clicks + files.further(changes), begin_files(self.rng, self.known, action, changes[0]["place"])
@@ -935,16 +1147,17 @@ class Picker:
                 if task.get("together"):
                     clicks = FUNCTIONS[task["app"], changes[0]["function"]].clicks + 1
             options = {how: found for how in BEGINNINGS if (found := begin(self.rng, self.known, task["goal"]["file"], changes, how))}
-        some = sorted(how for how, (_, more, _) in options.items() if how not in but and bucket(more + clicks) == wanted)
+        some = sorted(how for how, (_, more, _) in options.items() if how not in but and wanted in (None, bucket(more + clicks)))
         how = self.beginning(some)
         start, more, seen = options[how]
-        return task | {"steps": more + clicks, "begins": how, "seen": seen, "start": start | kept}
+        typed = {"commands": commands[how]} if task["app"] == "terminal" else {}
+        return task | {"steps": more + clicks, "begins": how, "seen": seen, "start": start | kept} | typed
 
     def again(self, task: Row, wanted: int) -> Row:
         """The same request from another beginning, if it makes sense there: what names no file needs the file in front."""
         if task["app"] == "several":
             raise Bad("one beginning is enough")
-        if task["app"] in SWITCHED:
+        if task["app"] in (*SWITCHED, "browsing", "terminal"):
             return self.started(task, wanted, (task["begins"],)) | {"id": f"{task['id']}-again", "same_request": task["id"]}
         in_front = {"files": ("shown", *THIS)}.get(task["app"], ("shown", "elsewhere", "far", "dialog", *THIS))
         if task["begins"] in THIS or task["app"] == "files" and task["begins"] == "shown":
@@ -972,6 +1185,27 @@ def in_halves(changes: list[Row]) -> list[list[Row]]:
             out[-1].append(c)
         else:
             out.append([c])
+    return out
+
+
+def moved(steps: list[Row]) -> list[Row]:
+    """These steps, with every paragraph counted as it is by then: a picture with a line of its own has moved those below it down by one."""
+    out, pictures = [], []
+    for step in steps:
+        if isinstance(some := step["at"].get("paragraphs"), list):
+            step = step | {"at": step["at"] | {"paragraphs": [n + sum(p < n for p in pictures) for n in some]}}
+            pictures += [some[1]] if step.get("name") == "picture" and step["args"].get("below") else []
+        out.append(step)
+    return out
+
+
+def elsewhere_too(file: Row, at: Row) -> list[Row]:
+    """The same words in other paragraphs, as they are written there."""
+    words, out = at["words"].casefold(), []
+    for n in dict.fromkeys(found(file, words)):
+        text = file["blocks"][n].get("words", "")
+        if n != at["paragraphs"][0] and len(text.casefold()) == len(text) and (k := text.casefold().find(words)) >= 0:
+            out.append({"paragraphs": [n, n], "words": text[k : k + len(words)]})
     return out
 
 
@@ -1133,6 +1367,12 @@ def notes(task: Row) -> str:
             s = switches.BY_ID[app, c["function"]]
             out.append(f"- {c['place']['says']} {s.does(c['value'])}{f' ({s.about})' if s.about else ''}")
             continue
+        if app == "browsing":
+            out.append(f"- {c['place']['says']}: {browsing.told(c)}")
+            continue
+        if app == "terminal":
+            out.append(f"- {c['place']['says']}: {terminal.told(c)}")
+            continue
         f = files.BY_ID[c["function"]] if app == "files" else FUNCTIONS[app, c["function"]]
         where = SAY["in_file"].format(name=Path(path).stem) if task["app"] == "several" and path else ""
         so = f.does.format(value=c["value"]) if app == "files" else SAY["result"]["column" if "heading" in c["value"] else "cell"].format(**c["value"]) if task.get("asked") == "result" and c["function"].startswith("formula") else does(f, c["value"])
@@ -1202,7 +1442,11 @@ def pages(app: str, start: Row) -> str:
 def computer(known: Row, task: Row) -> str:
     if task["app"] in SWITCHED:
         return pages(task["app"], task["start"])
+    if task["app"] == "browsing":
+        return browsing.listing(task["start"]["web"])
     listing = "Files and folders on the computer:\n" + "\n".join(files.paths(known | {"trash": task["start"].get("trash", [])}))
+    if task["app"] == "terminal":
+        return listing + terminal.listing(known, task["changes"])
     if task["app"] == "files":
         return listing + ("\n\nIn the trash:\n" + "\n".join(task["start"]["trash"]) if task["start"].get("trash") else "")
     paths = [p for c in task["changes"] for p in (about(task, c)[1], c["value"]["path"] if c["function"] == "look up" else None) if p]
@@ -1403,9 +1647,9 @@ def only_words(known: Row, a: Row) -> Row:
 def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool]) -> list[str]:
     """Why what the reading model understood is not what was meant. `check` says whether a formula it wrote gives the right thing."""
     # The reading model calls many requests for a formula or for several rows vague, also when it knows exactly what is meant.
-    if answer["sounds"] not in ("clear", "vague" if task.get("what") in ("range", "table work") or any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
+    if answer["sounds"] not in ("clear", "vague" if task.get("what") in ("range", "table work") or any(f.startswith(("formula", "look up")) for f in task["functions"]) or any(c["place"]["kind"] in ("several bookmarks", "several downloads") for c in task["changes"]) else ""):
         return [f"it sounds {answer['sounds']}"]
-    left = [only_words(known, x) for a in answer["changes"] for x in left_out(known, a) if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a["value"].strip().lower()))]
+    left = [only_words(known, x) for a in answer["changes"] for x in left_out(known, a) if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a.get("value", "").strip().lower()))]
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]):
         # Whether the heading is said is checked with all the other words that are typed.
         headings = {norm(c["value"]["heading"]) for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN}
@@ -1419,9 +1663,9 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         there = {*files.paths(known)}
         left = [a | {"file": f} for a in left for some in [re.split(r"\s*[,;]\s*|\s+and\s+", a["file"])] for f in (some if len(some) > 1 and {f.strip("/ ") for f in some} <= there else [a["file"]])]
     problems = []
-    for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else [c])):
+    for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else browsing.apart(c) if about(task, c)[0] == "browsing" else [c])):
         app, path = about(task, c)
-        f = files.BY_ID[c["function"]] if app == "files" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
+        f = files.BY_ID[c["function"]] if app == "files" else browsing.BY_ID[c["function"]] if app == "browsing" else terminal.BY_ID[c["function"]] if app == "terminal" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
 
         def fits(a: Row) -> str:
             looked_up = c["function"] == "look up"
@@ -1430,6 +1674,10 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
                 return f"somebody who hears it does something else ({a['change']})"
             if app in SWITCHED:
                 return "" if norm(a["value"]) == norm(c["value"]) else f"it does not say this clearly: {c['place']['says']} {f.does(c['value'])}"
+            if app == "browsing":
+                return browsing.understood(c, a)
+            if app == "terminal":
+                return terminal.understood(c, a)
             if app == "files":
                 if a["file"].strip("/ ") not in (c["place"]["path"], *c["place"].get("also", ())) and c["place"]["kind"] != "whole trash":
                     return f"it is not clear that this is meant: {c['place']['says']}"
@@ -1478,10 +1726,31 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     return f"these words are not {LANGUAGES[known['lang']]}: {', '.join(foreign)}" if foreign else ""
 
 
+# What sounds as if a column were known, and it is the one that somebody wants to know.
+LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
+
+
+def miscounted(words: str, said: str) -> str:
+    """How many characters somebody says that some words have although they have more or fewer, or nothing."""
+    count = {w: n for n in range(1, 21) for w in (spoken.number(n, "zh"), str(n))} | {"两": 2}
+    m = re.search(rf"{re.escape(words)}[”’'\"」』]?[这那]?({'|'.join(sorted(count, key=len, reverse=True))})个字", said)
+    return m[0] if m and re.fullmatch("[\u4e00-\u9fff]+", words) and count[m[1]] != len(words) else ""
+
+
+def goes_on(typed: str, said: str) -> bool:
+    """Whether something else follows after words that are to be typed, as if it belonged to them."""
+    words = r"\W*".join(map(re.escape, re.findall(r"[\u4e00-\u9fff]|[^\W\u4e00-\u9fff]+", typed)))
+    return bool(re.search(rf"{words}[”’\"']?\s*(\b(and|also|then|plus)\b|还有|然后|另外|接着|同时|以及|顺便|再把|并把|并在)", said, re.IGNORECASE))
+
+
 def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     this = next((k for k in THIS if task.get("start", {}).get(k)), "")
-    if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+", said):
+    if task.get("app") == "browsing" and (why := browsing.slip(task["changes"], said)):
+        return why
+    if task.get("app") == "terminal" and (why := terminal.slip(task["changes"], task["start"], said)):
+        return why
+    if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+|\d{9,}", said):
         return f"nobody can say “{m[0]}” out loud"
     if (m := re.search(r"\b(active|current|open|selected|visible) (tab|sheet)\b", said, re.IGNORECASE)) and any(norm(t["name"]) == m[1].casefold() for f in known.get("files", {}).values() for t in f.get("tabs", ())):
         return f"“{m[0]}” sounds like the one that is open, and not like one with the name “{m[1]}”"
@@ -1493,12 +1762,40 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it says how it is meant to sound"
     if task.get("app") not in SWITCHED and (m := re.search(A_DIALOG, said, re.IGNORECASE)) and not task.get("start", {}).get("keys") and m[0].casefold() not in json.dumps(known, ensure_ascii=False).casefold():
         return f"it speaks of a window that is not there: {m[0]}"
+    if name := next((n for path in known.get("files", {}) if path.endswith((".docx", ".pptx")) and re.search(rf"{re.escape(n := Path(path).stem)}[”’\" ]*((这|那)[个份张])?(电子)?(表(?![示明达情现演])| (spreadsheet|workbook|sheet)\b)", said, re.IGNORECASE)), ""):
+        return f"“{name}” is no spreadsheet"
     if re.search(r"标题栏|\btitle bar\b", said, re.IGNORECASE):
         return "the bar at the top of the window is called that, and not a title in the document or on a slide"
+    if any(c["function"] in ("view.delete-from-trash", "view.restore-from-trash") for c in task["changes"]) and task.get("start", {}).get("folder") != "trash:///" and not re.search(TRASH, said, re.IGNORECASE):
+        return "it does not say that this is in the trash, which nobody sees"
+    if any(c["function"] == "view.delete-from-trash" for c in task["changes"]) and re.search(rf"[连也][^，。]{{0,8}}({TRASH})|({TRASH})[^，。]{{0,6}}(也|一起|一并)|\b({TRASH})[^.,;]{{0,6}}\b(too|as well|also)\b", said, re.IGNORECASE):
+        return "it sounds as if it were to be deleted somewhere else too"
+    if any(c["function"] == "view.new-folder several" for c in task["changes"]) and (m := re.search(r"\b(next to|beside|alongside)\b|旁边?", said, re.IGNORECASE)):
+        return f"the new folder is in the same folder as the files, and not “{m[0]}” something"
+    if any(c["place"].get("says", "").startswith("what is in the zip file now") for c in task["changes"]) and (m := re.search(rf"(?:^|[，。；,.;]|\bthen\b|\band\b|然后|再)((?:(?!\bthen\b|\band\b|然后|再)[^，。；,.;])*?)(?:{TRASH})", said, re.IGNORECASE)) and re.search(r"\b(it|them|that|this)\b|它", m[1], re.IGNORECASE) and not re.search(r"原|源|文件|图|照片|文档|表|\b(original\w*|folders?|files?|pictures?|photos?|documents?|spreadsheets?|pdfs?|ones?)\b", m[1], re.IGNORECASE):
+        return "it could mean the zip file, and not what was packed into it"
     if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):
         return "it speaks of emptying, and this only goes to the trash"
+    if task.get("app") == "files" and (m := re.search(r"(\b(dot|point) |\.|点)(png|jpe?g|docx?|xlsx?|pptx?|pdf|zip|txt|log|csv)(?![a-z])", said, re.IGNORECASE)):
+        return f"nobody says the ending of a file with its dot: {m[0]}"
+    if {c["function"] for c in task["changes"]} <= {*files.FOR_GOOD} and re.search(rf"{FOR_GOOD}|\bgone\b|not just (deleted|removed)", said, re.IGNORECASE):
+        return "it sounds as if this were to be gone for good, and it only goes to the trash"
     if why := garbled(task["changes"], known, said):
         return why
+    if why := cut_short(task, known, said):
+        return why
+    if task.get("start") and not this and any(p.endswith(".xlsx") for p in hidden(task)) and not re.search(spoken.A_TABLE["zh" if chinese(said) else "en"], said, re.IGNORECASE):
+        return "the file is not on the screen, and nothing tells that this stands in a table"
+    if why := out_of_order(task, known, said):
+        return why
+    if (m := re.search(r"第[一二两三四五六七八九十百千零]+个[到至]第?[一二两三四五六七八九十百千零]+个", said)) and any(c["place"]["at"] and "cells" in c["place"]["at"][0] for c in task["changes"]):
+        return f"“{m[0]}” counts what stands there, and the rows have other numbers"
+    if lost := next((w for c in task["changes"] if c["function"] == "SearchDialog" for w in (c["value"]["find"], c["value"]["replace"]) if norm(w) not in norm(said)), ""):
+        return f"the words are “{lost}”, and nothing less"
+    if any(c["function"] in ("SuperScript", "SubScript") for c in task["changes"]) and (m := re.search(r"字号|字体大小|\bfont size\b", said, re.IGNORECASE)):
+        return f"“{m[0]}” is one more thing that nobody asked for"
+    if by := next((c["value"]["replace"] for c in task["changes"] if c["function"] == "SearchDialog" and re.search(rf"\b{re.escape(c['value']['replace'])}(?=[a-z])", said, re.IGNORECASE)), ""):
+        return f"the new words are “{by}”, without another letter"
     codes = [c["value"] for c in task["changes"] if c["function"] == "type as it is"]
     if any(norm(v["said"]) not in norm(said) for v in codes):
         return f"these words are missing: {', '.join(v['said'] for v in codes)}"
@@ -1512,8 +1809,30 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it is too short to say what is to be done" + " and with what, such as these rows or this heading" * bool(this)
     if odd := next((w for w in re.findall(r"\b[a-z]{3,}[A-Z][a-z]+", said) if w.casefold() not in json.dumps(known, ensure_ascii=False).casefold()), ""):
         return f"“{odd}” is no word"
+    if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
+        return "to highlight something is to color what is behind it, and only the letters are meant"
+    if (m := re.search(r"第[一二三四五六七八九十]+(?=出现)", said)) and not any(m[0] in str(c["place"].get("at")) for c in task["changes"]):
+        return f"it says “{m[0]}”, but not the first or second what"
+    if len(lines := {c["function"] for c in task["changes"] if re.match("Underline|Strikeout", c["function"])}) == 1 and lines <= {*OTHER_LINE} and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
+        return f"“{m[0]}” means another line"
+    if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, re.sub("|".join(re.escape(w) for c in task["changes"] for w in re.findall("“(.+?)”", c["place"].get("says", ""))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE)):
+        return f"“{m[0]}” takes away what is to be there"
+    if any(c["function"] in ("formula LARGE", "formula SMALL") for c in task["changes"]) and (m := re.search(r"(?<!second[ -])(?<!third[ -])(?<!2nd )(?<!3rd )\b(largest|highest|biggest|greatest|maximum|smallest|lowest|minimum)\b(?! (two|three)\b)|(?<!第[二三]个)(?<!第[二三])最[大小高低多少](?!的[两三]个)", said, re.IGNORECASE)):
+        return f"“{m[0]}” is not the second or third one"
+    if m := next((m for c in task["changes"] if c["function"] == "formula INDEX" for end, other in OTHER_END.items() if f"the {end} number" in c["value"]["words"] and (m := re.search(other, said, re.IGNORECASE))), None):
+        return f"“{m[0]}” is the other end of what is meant"
+    if any(c["function"] == "formula IF average" for c in task["changes"]) and (m := re.search(r"[列栏]的?(总数|总和|总计)|\b(total|sum) of (the|that|this) (\w+ ){0,3}column\b", said, re.IGNORECASE)):
+        return f"“{m[0]}” is one number for all rows, and each row has one of its own"
+    if this == "cursor" and (m := re.search(r"\b(selection|selected|highlighted)\b|选中|选定|所选|选区", said, re.IGNORECASE)):
+        return f"the cursor stands there, but nothing is selected: “{m[0]}”"
+    if m := re.search(r"光标(停|放|移|留|定位|落)|\b(leave|put|place|move|keep) (the |my )?cursor\b", said, re.IGNORECASE):
+        return f"nobody has asked where the cursor goes: “{m[0]}”"
+    if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):
+        return f"it says “{m}”, and these are more or fewer"
+    if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
+        return f"nobody can hear that “{words}” is over there"
     if part := next((c["function"] for c in task["changes"] if c["function"] in NEEDS and not re.search(NEEDS[c["function"]], said, re.IGNORECASE | re.DOTALL)), ""):
-        return f"it is not clear that this is meant: {called(part)}"
+        return f"it is not clear that this is meant: {terminal.BY_ID[part].does if part in terminal.BY_ID else called(part)}"
     written = {(int(m), int(d)) for c in task["changes"] for m, d in re.findall(r"\d{4}-(\d\d)-(\d\d)", f"{c['place'].get('says')} {c.get('value')}")}
     if written and spoken.days(said, known["lang"]) - written:
         return "it names another day than the one that is meant"
@@ -1521,32 +1840,73 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it asks for things in another order than the one above"
     if task.get("asked") in ("formula", "result") and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
         return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
+    if (top := next((m for c in task["changes"] if c["function"].startswith("FreezePanes") and (m := re.match(r"row (\d+) with the headings and the \d+ rows? above", c["place"].get("says", "")))), None)) and not (this or spoken.says(said, int(top[1]), known["lang"]) or re.search(r"表头|标题|列名|抬头|\b(head(er|ing)s?|titles?)\b", said, re.IGNORECASE)):
+        return f"it does not say that row {top[1]} with the headings is to stay too"
+    if any(c["function"].endswith(": Blank Screen Delay") for c in task["changes"]) and re.search(r"\block|锁", said, re.IGNORECASE) and not re.search(r"\b(blank|off|dark|black|dim|sleep)|熄|黑|关|息屏|休眠", said, re.IGNORECASE):
+        return "the screen goes black after this time, and whether it is locked is another matter"
+    if any(c["function"].endswith(": Blank Screen Delay") for c in task["changes"]) and re.search(r"锁[^，。；]{0,10}后[^，。；]{0,6}[黑熄关]|\bafter (the screen|it) (is |gets )?lock", said, re.IGNORECASE):
+        return "the screen goes black after this time without being used, and not after it is locked"
+    if far := next((c["value"] for c in task["changes"] if re.fullmatch(r"as \w+ as possible", str(c.get("value"))) and not re.search(MOST, said, re.IGNORECASE)), ""):
+        return f"it does not say that it is to be {far}"
+    if set_here := {c["function"].partition(": ")[2] for c in task["changes"]} - {""}:
+        if "Position on screen" not in set_here and (m := re.search(r"底部?的?(栏|停靠|程序坞)|\bbottom (bar|dock|panel)\b|\b(bar|dock|panel) at the bottom\b", said, re.IGNORECASE)):
+            return f"the dock is not at the bottom of the screen: “{m[0]}”"
+        if m := re.search(r"(保留|保持|维持)[^，。；]{0,14}(设置|不变|现状|原样)|\b(keep|leave)\b[^.,;]{0,30}\b(settings?|as (it|they) (is|are)|unchanged|alone)\b", said, re.IGNORECASE):
+            return f"“{m[0]}” sounds as if it were like that already"
+    if any(c["function"].endswith(": Cursor Size") for c in task["changes"]) and not any(re.search(A_SIZE, x, re.IGNORECASE) for x in re.split(r"[，。；,.;]", said) if re.search(r"光标|指针|鼠标|\b(cursor|pointer|mouse)\b", x, re.IGNORECASE)):
+        return "it does not say which of the sizes the cursor gets"
+    if sorts := {c["function"].rpartition(" ")[2]: c["value"] for c in task["changes"] if ": Sort the folder " in c["function"]}:
+        if wrong := next((f for f, words in SORTED.items() if (f in sorts) != bool(re.search(words, said, re.IGNORECASE))), ""):
+            return f"it does not say that the folder {wrong} is sorted" if wrong in sorts else f"it names the folder {wrong}, and that is not the one whose files are sorted"
+        if "Z-A" in sorts.values() and not re.search(r"z|倒|反|降序|\b(revers|descend|backward)", said, re.IGNORECASE):
+            return "it does not say that the names go from Z to A"
+    if any(c["function"].endswith(": Auto-hide the Dock") and c["value"] == "off" for c in task["changes"]) and not re.search(r"关|停|不|别|取消|一直|始终|\b(off|stop|disable|always|don't|do not|never|no longer|keep|stay)\b", said, re.IGNORECASE):
+        return "it sounds as if the dock were to be hidden, and it is to stay"
     if task.get("asked") == "state" and (names := [s.name for c in task["changes"] if " " in (s := switches.BY_ID[task["app"], c["function"]]).name and norm(s.name) in norm(said)]):
         return f"it says “{names[0]}”, and this person does not know that it is called that"
     if task.get("words") == "outcome" and (name := next((n for n in names_of(task, known["lang"]) if (n in said if chinese(n) else re.search(rf"\b{re.escape(n)}", said, re.IGNORECASE))), "")):
         return f"it says “{name}”, and this person does not know that it is called that"
+    if any(isinstance(c.get("value"), dict) and (m := re.match("what stands in the column “(.+?)” for “", c["value"].get("words", ""))) and re.search(LOOKED_FOR.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
+        return "it takes what is wanted for what is looked for"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
         return "it does not say that every row of the table gets one"
-    if any(not re.search(rf"\b(call|name|title|titling|head|label|say)|\btop\b|标题|题目|叫|名|表头|抬头|写|{re.escape(c['value']['heading'])}\W*(column|[这那一]?[列栏])", said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
-        return "it does not say what stands above the new column"
+    if any(not re.search(HEADED["zh" if chinese(said) else "en"].format(re.escape(c["value"]["heading"])), said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
+        return "it does not say what is to be written above the new column"
+    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and re.search(FIRST_COLUMN, said, re.IGNORECASE):
+        return "the first column is not the first empty one"
+    if m := next((m for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN for h in c["place"].get("holds", "").split(", ")[:-1] if h and (m := re.search(NEXT_TO.format(re.escape(h)), said, re.IGNORECASE))), None):
+        return f"“{m[0]}” is not the empty column to the right of the table"
     if any(not spoken.says(said, r, known["lang"]) and not re.search(rf"(?<!\d){r}(?!\d)", said) for r in far_down(task, known)):
         return "it does not say the number of the row, which is far down in the table"
     if chinese(said) and (strange := {*re.findall(f"[{TRADITIONAL}]", said)} - {*json.dumps(known, ensure_ascii=False)}):
         return f"these are not the characters of Chinese (Simplified): {', '.join(sorted(strange))}"
     if why := next((why for n, c in enumerate(task["changes"]) if n or not this if (why := widened(c["place"], said))), ""):
         return why
+    if why := misnumbered(task, known, said):
+        return why
     for n, c in enumerate(task["changes"]):
         place = c["place"]
         if why := incomplete(place, known, said, bool(this) and n == 0):
             return why
+        if not (this and n == 0) and "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and (why := one_of_them(place, file, said)):
+            return why
+        if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and (why := of_several(place, file, c["function"], said, bool(this) and n == 0)):
+            return why
+        if " except " in place.get("says", "") and not re.search(ALL_BUT, said, re.IGNORECASE) and not (this and n == 0 and re.search(SELECTED, said, re.IGNORECASE)):
+            return "it does not say that one of them stays as it is"
+        names = [Path(path).stem for path in known.get("files", {})] + [t["name"] for f in known.get("files", {}).values() for t in f.get("tabs", ())]
+        if place["kind"] == "row" and c["function"] != "DeleteRows" and not (this and n == 0) and not re.search(A_ROW, re.sub("|".join(map(re.escape, sorted(names, key=len, reverse=True))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE):
+            return "it does not say that the whole row is meant, and not only the cell with this name"
+        if place.get("says", "").startswith("what is in the zip file now") and re.search(r"原[来始先]?的?那?个?压缩|旧的?压缩|\b(original|old|previous) (zip|archive|compressed)", said, re.IGNORECASE):
+            return "what is to go is not the zip file, but what was packed into it"
         if place["kind"] == "under a column" and re.search(r"\b(under|below|beneath|underneath)\b[^.,;]{0,24}\b(header|heading)s?\b|(标题|表头|列名)的?正?(下面|下方|底下|下边)", said, re.IGNORECASE):
             return "the empty cell is under the last one of the column, and not under its heading"
         if place["kind"] == "under a column" and not re.search(r"\b(under|below|beneath|bottom|end|foot|last|empty|blank|total\w*|row|cell|here|[A-Z]{1,2}\d+)\b|下|底|末|最后|空|[合总]计|行|格|这里|[A-Z]\d", said, re.IGNORECASE):
             return "it does not say where the result is to stand"
-        if "paragraph" in place["kind"] and all("table" not in o["place"]["says"] for o in task["changes"]) and re.search(r"第[一二三四五六七八九十]+行", said):
-            return "a paragraph is more than one line"
+        if ("paragraph" in place["kind"] or "words" in place.get("at", [{}])[0]) and all("table" not in o["place"]["says"] for o in task["changes"]) and re.search(r"第[一二三四五六七八九十]+行", said):
+            return "a paragraph is more than one line, and nobody knows on which one of them something stands"
         if place["kind"] == "heading" and (name := re.escape(without_number(re.findall("“(.*)”", place["says"])[0]))) and not any(re.search(name, o["place"]["says"]) for o in task["changes"] if o["place"]["kind"] != "heading") \
                 and re.search(rf"{name}\W*([这那]?一?(段|部分|节)|(section|part|paragraph|passage)\b)", said, re.IGNORECASE):
             return "a heading is one line, and not the text below it"
@@ -1564,6 +1924,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "it does not say that the box only goes up or down"
         if c["function"] == "InsertTable" and re.search(r"[这那该新]个?表|\b(this|that|the new) table\b", said, re.IGNORECASE) and any("table" in o["place"]["says"] for o in task["changes"] if o is not c):
             return "it is not clear which of the two tables is meant, the new one or the one that is there"
+        if c["function"] == "MoveUp" and re.search(r"一级|级别|\blevels?\b", said, re.IGNORECASE):
+            return "the point only changes its place in the list, and not its level"
         if c["function"].startswith("MoveSlide") and re.search(r"文字|\btexts?\b", said, re.IGNORECASE):
             return "the whole slide moves, and not only what is written on it"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
@@ -1582,6 +1944,8 @@ def garbled(changes: list[Row], known: Row, said: str) -> str:
     for digits in re.findall(f"[{spoken.DIGITS}〇幺]{{4,}}", said):
         if "".join(str(spoken.DIGITS.index(c)) for c in digits.replace("〇", "零").replace("幺", "一")) not in re.sub(r"(?<=\d)\D(?=\d)", "", here):
             return f"the number {digits} is nowhere on the computer"
+    if number := next((n for n in re.findall("[零〇一二两三四五六七八九十百千万]{4,}", said) if re.search("[十百千万]", n) and not re.fullmatch(A_NUMBER, n)), ""):
+        return f"“{number}” is no number"
     for name in dict.fromkeys(re.findall(r"“([\u4e00-\u9fff]{4,})(?:\.\w+)?”", about)):
         # One character too many, too few or wrong. People do leave out or put in the little ones.
         near = "|".join(f"{name[:k]}(?:[^\\W{little}]{name[k]}?{'|' * (name[k] not in little)}){name[k + 1 :]}" for k in range(1, len(name) - 1))
@@ -1618,6 +1982,76 @@ def incomplete(place: Row, known: Row, said: str, selected: bool) -> str:
         first = next(iter(re.findall("from row \\d+, “(.*?)”", says)), "")
         if not (spoken.says(said, rows[0], known["lang"]) or re.search(rf"(?<!\d){rows[0]}(?!\d)", said) or first and any(name(w) for w in (re.findall(r"[^\W\d_]{4,}", first) if not chinese(first) else [first, first[:4], first[-4:]]))):
             return "it does not say from which row on, and only a part of the column is meant"
+    return ""
+
+
+def of_several(place: Row, file: Row, function: str, said: str, this: bool) -> str:
+    """Why a request does not tell which of the paragraphs below a heading is meant, or nothing."""
+    part = re.search("^paragraph \\d+ in the part “(.+)”$", place.get("says", ""))
+    if place["kind"] not in ("paragraph", "end of a paragraph") or not part or not (name := re.search(re.escape(without_number(part[1])), said, re.IGNORECASE)):
+        return ""
+    if function.startswith("no ") or this and re.search(SELECTED, said, re.IGNORECASE) or re.search(ONE_PARAGRAPH, said, re.IGNORECASE) or any(norm(p) in norm(said[: name.start()] + " " + said[name.end() :]) for p in phrases(place["holds"])):
+        return ""
+    n = place["at"][0]["paragraphs"][0]
+    below = [*takewhile(lambda b: "style" not in b, file["blocks"][n + 1 :])]
+    above = [*takewhile(lambda b: "style" not in b, reversed(file["blocks"][:n]))]
+    if any(b.get("words", "").strip() and "list" not in b for b in above + below):
+        return "it does not say which of the paragraphs below this heading is meant"
+    if below and function in ("InsertGraphic", "InsertTable") and re.match(A_PART, said[name.end() :], re.IGNORECASE):
+        return "it sounds like the end of everything below this heading, and not of its paragraph"
+    return ""
+
+
+def one_of_them(place: Row, file: Row, said: str) -> str:
+    """Why a request does not tell in which of several places these few words are meant, or nothing."""
+    at = place.get("at", [{}])[0]
+    if "words" not in at or len(every := standing(file, at["words"])) < 2:
+        return ""
+    here, words = at["paragraphs"][0], at["words"]
+    k = said.casefold().find(words.casefold())
+    rest, part = (said[:k] + " , " + said[k + len(words) :] if k >= 0 else said).casefold(), part_of(file, here)
+    parts = [part_of(file, n) for n in every]
+    # What of a heading can be told from the words themselves.
+    cut_up = lambda x: {x[i : i + 2] for i in range(len(x) - 1)} if chinese(x) else {w for w in re.findall(r"[^\W\d_]{4,}", x.casefold()) if w not in SMALL_WORDS}
+    pieces = lambda n: cut_up(without_number(file["blocks"][n]["words"])) if n >= 0 else set()
+    if m := re.search(COUNTED_FROM_THE_TOP[chinese(said)], said, re.IGNORECASE) or re.search(rf"\b(first|second|third|fourth|fifth|last|final)\b(?= (?:words? )?\W?{re.escape(words)})", said, re.IGNORECASE):
+        nth = next((x for x in m.groups() if x), "").casefold()
+        number = len(every) if nth in ("last", "final", "最后") else 1 if nth in ("首", "头") else next((n for n in range(1, 10) if nth in (nth_one(n), spoken.number(n, "zh"), str(n), "两" * (n == 2))), 0)
+        if number > len(every) or every[number - 1] != here:
+            return f"it counts these words wrongly: this is number {every.index(here) + 1} of {len(every)}"
+        return "it counts from the top of the document, so it does not name a part as well" if any(x in rest for n in parts for x in pieces(n)) else ""
+    if parts.count(part) < len(parts):
+        others = set().union(*(pieces(n) for n in parts if n != part))
+        if not any(x in rest for x in pieces(part) - others):
+            return f"it does not say in which part of the document this is, and “{words}” stands in {len(every)} places"
+    same = [file["blocks"][n] for n in every if part_of(file, n) == part]
+    alone = sum("words" in b and not {"style", "list"} & b.keys() for b in same) == 1 and re.search(r"\b(paragraph|text)\b|段|正文", rest, re.IGNORECASE)
+    if len(same) > 1 and not alone and not re.search(ONE_PARAGRAPH, rest, re.IGNORECASE):
+        return f"it does not say which paragraph of this part is meant, and “{words}” stands in {len(same)} places there"
+    return ""
+
+
+def misnumbered(task: Row, known: Row, said: str) -> str:
+    """What number a request gives to a paragraph or to a part of a text although it is another one, or nothing."""
+    places = [(c["place"], file) for c in task["changes"] if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and c["place"].get("at")]
+    here, right = chinese(said), {"paragraph": {int(n) for p, _ in places for n in re.findall(r"\bparagraph (\d+)", p.get("says", ""))}, "part": set()}
+    for place, file in places:
+        headings, at = [n for n, b in enumerate(file["blocks"]) if b.get("style", "").startswith("Heading")], place["at"][0]
+        first = next(n for n, b in enumerate(file["blocks"]) if "table" in b) if "table" in at else at["paragraphs"][0] if "paragraphs" in at and at["paragraphs"] != "all" else -1
+        if (n := part_of(file, first)) >= 0:
+            heading = file["blocks"][n]["words"]
+            said = re.sub(re.escape(without_number(heading)) or "^$", " , ", said, flags=re.IGNORECASE)
+            own = re.match(r"\W*第?([一二三四五六七八九十]+|\d+)", heading) if without_number(heading) != heading.strip() else None
+            right["part"].add(own[1] if own else str(headings.index(n) + 1))
+    if places and (m := re.search(r"\b(?:section|part) of (?:the )?(?:\w+ paragraph|paragraph \w+)\b", said, re.IGNORECASE)):
+        return f"it says “{m[0]}”, but the paragraph is the one that stands in the part"
+    count, nth = {w: n for n in range(1, 21) for w in (spoken.number(n, "zh" if here else "en"), str(n))}, {nth_one(n): n for n in range(1, 21)}
+    either = lambda some: "|".join(sorted(some, key=len, reverse=True))
+    for what, some in right.items():
+        some = {count.get(str(x), x) for x in some}
+        for m in re.finditer(NUMBERED[what][here].format(n=either(count), nth=either(nth)), said, re.IGNORECASE) if some else ():
+            if (count | nth)[next(filter(None, m.groups())).casefold()] not in some:
+                return f"it says “{m[0]}”, and that is another {what} than the one that is meant"
     return ""
 
 
@@ -1695,6 +2129,48 @@ def recognized(known: Row, path: str, said: str) -> bool:
     return len(found) >= (1 if chinese(Path(path).stem) else min(2, len(mine))) and not any(found <= x for x in others)
 
 
+def out_of_order(task: Row, known: Row, said: str) -> str:
+    """What is wrong with how an order is said, or nothing: only days are early or late, only numbers are large or small, and only words go by the alphabet."""
+    for c in (c for c in task["changes"] if c["function"] in ("SortAscending", "SortDescending") and known.get("files")):
+        at = c["place"]["at"][0]
+        t = next(t for t in known["files"][about(task, c)[1]]["tabs"] if t["name"] == at["sheet"])
+        nth = column(re.match("[A-Z]+", at["cells"])[0])
+        values = [str(row[nth]) for row in t["rows"] if row[nth] != ""]
+        # Numbers that are written as words, such as 3/6, have a size as well.
+        kinds = {"days"} if all(re.fullmatch(r"\d{4}-\d\d-\d\d", v) for v in values) else {"numbers"} if all(re.match(r"-?[\d.,/%]+$", v) for v in values) else {"words", "numbers"} if values[0][:1].isdigit() else {"words"}
+        rest = re.sub(re.escape(str(t["headings"][nth])), " ", said, flags=re.IGNORECASE)
+        found = {kind: m[0] for kind, words in ORDERS.items() if (m := re.search(words, rest, re.IGNORECASE))}
+        if found and not kinds & {*found} and not (kinds == {"days"} and {*found} == {"numbers"}):
+            return f"“{next(iter(found.values()))}” does not fit what stands in this column"
+    return ""
+
+
+def headings(task: Row, known: Row) -> list[str]:
+    """The names of the files that a task is about, of their tabs and of the columns of their tables, and what tells the places."""
+    files = {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+    said = [n for c in task["changes"] for n in re.findall("“(.+?)”", c["place"].get("says", ""))]
+    return said + [str(n).strip() for p, f in files.items() for n in (Path(p).stem, *(x for t in f.get("tabs", ()) for x in (t["name"], *t.get("headings", ()))), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+
+
+def shortened(names: list[str]) -> dict[str, str]:
+    """What is cut short in these names, and what people say for it."""
+    parts, whole = {w.casefold() for n in names for w in re.findall(r"[A-Za-z]+", n)}, {n.casefold() for n in names}
+    return {s: full for s, full in IN_FULL.items() if s.casefold() in parts} | {s: full for s, full in DAY_IN_FULL.items() if s.casefold() in whole}
+
+
+def cut_short(task: Row, known: Row, said: str) -> str:
+    """What is wrong with how a heading is said that is written in short, or nothing."""
+    for words in task.get("goal", {}).get("typed", ()):
+        said = re.sub(re.escape(str(words)), " ", said, flags=re.IGNORECASE)
+    cut = shortened(names := headings(task, known)) if known.get("lang") == "en" else {}
+    if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
+        return f"“{short}” is only written like that, and people say “{cut[short]}”"
+    months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
+    if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
+        return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
+    return ""
+
+
 def hidden(task: Row) -> list[str]:
     """The files that a request has to name, because the screen does not show them: the one that is changed, and the one in which a number is looked up."""
     front = [one["file"] for one in task["start"].get("open", ())][-1:]
@@ -1719,6 +2195,9 @@ def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[
     form = record(sounds=SOUNDS, changes=listed(one, 0, 6))
     prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=where)
     why = misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
+    for name in terminal.away(task) if task["app"] == "terminal" and not why else ():
+        if ask(reader, SAY["reader"], SAY["into"].format(request=request, name=name), record(said={"enum": ["yes", "no"]}), 0.0, 0)["said"] == "no":
+            return [f"it does not say into which folder the new file “{name}” goes"]
     if why and why[0].startswith("it sounds "):
         # Asked for right away, the reason makes the reading model find fault with more requests.
         why[0] += ": " + ask(reader, SAY["reader"], prompt + SAY["reason"].format(sounds=why[0].split()[-1]), record(reason=text(160)), 0.0, 0)["reason"]
@@ -1734,8 +2213,16 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     if task["app"] in SWITCHED:
         names = [s.id for s in switches.SWITCHES if s.app == task["app"]]
         return "\n".join([SAY["switch"], SAY["open"], SAY["other"]]), record(change={"enum": [*names, "open", "other"]}, value=text(80)), SAY["where"]["switched"]
+    if task["app"] == "browsing":
+        some = [a for a in browsing.ACTIONS if a.what in browsing.SORTS]
+        listing = [f"{a.id} = {browsing.SORTS[a.what]}: {a.does}" + (f" ({a.given})" if a.given else "") for a in some]
+        return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*(a.id for a in some), "open", "other"]}, what=text(160), where=text(60), value=text(160)), SAY["where"]["browsing"]
+    if task["app"] == "terminal":
+        listing = [f"{a.id} = {terminal.SORTS[a.what]}: {a.does} ({a.given})" for a in terminal.ACTIONS]
+        ends = {"enum": ["", *files.SORTS]}
+        return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*terminal.BY_ID, "open", "other"]}, path=text(200), ending=ends, name=text(80), to=text(200), line=text(160), word=text(60), number={"type": "integer", "minimum": 0, "maximum": 999}), SAY["where"]["terminal"]
     apps, either = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])], task.get("what") == "either"
-    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places)])}
+    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places or task.get("what") == "few words" and f.id in FEW_WORDS)])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
     names = [*options, *(["formula"] if "scalc" in apps else []), "open", "other"]
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]
@@ -1750,20 +2237,49 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     return listing, one, " ".join(SAY["where"][x] for x in (*apps, *(["all_but"] if but else [])))
 
 
+def which_one(file: Row, place: Row) -> str:
+    """How a request tells which of several places in a text is meant, where the same words stand, or nothing if there is only one."""
+    at = place["at"][0]
+    if "words" not in at or len(every := standing(file, at["words"])) < 2:
+        return ""
+    if nth := place.get("counted"):
+        return SAY["by_count"].format(words=at["words"], many=len(every), nth="last" if nth == len(every) else nth_one(nth))
+    here = part_of(file, at["paragraphs"][0])
+    return SAY["by_paragraph" if [part_of(file, n) for n in every].count(here) > 1 else "by_part"].format(words=at["words"], many=len(every))
+
+
+def nth_one(n: int) -> str:
+    return spoken.ORDINAL.get(word := spoken.number(n, "en"), f"{word}th")
+
+
+def part_of(file: Row, block: int) -> int:
+    """The block with the heading above this one, or -1."""
+    return next((n for n in range(block, -1, -1) if file["blocks"][n].get("style", "").startswith("Heading")), -1)
+
+
 def made_clear(task: Row, known: Row) -> list[str]:
     """What the words have to make clear, so that somebody who does not see these notes finds the file and the place."""
     changes = task["changes"]
     looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
     rules = [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
+    if any(p.endswith(".xlsx") for p in hidden(task)):
+        rules.append(SAY["table_said"])
+    if known["lang"] == "en" and (cut := shortened(headings(task, known))):
+        rules.append(SAY["in_full"].format(words=", ".join(f"“{full}” for “{short}”" for short, full in cut.items())))
     for n, place in ((n, c["place"]) for n, c in enumerate(changes) if c["function"].startswith("formula")):
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if n == 0 and task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
     rules += [SAY["read_out"].format(words=c["value"]["said"]) + SAY["kept"][c["value"]["kind"]] for c in changes if c["function"] == "type as it is"]
+    rules += [rule for n, c in enumerate(changes) if (path := about(task, c)[1]) and (n or not any(task["start"].get(k) for k in THIS)) and (rule := which_one(known["files"][path], c["place"]))]
     if any(c["place"].get("but") and "points of the list" in c["place"]["says"] for c in changes):
         rules.append(SAY["points_only"])
     if any(known["files"][path].get("names") for c in changes if (path := about(task, c)[1])):
         rules.append(SAY["no_people"])
     if part_of_one(task):
         rules.append(SAY["part_of_one"])
+    if any(c["function"].startswith("Downloads: ") for c in changes):
+        rules.append(SAY["downloads_said"])
+    if task["app"] == "terminal":
+        rules.append(SAY["terminal_said" if terminal.seen(task["start"]) else "terminal_named"])
     return [*dict.fromkeys([*rules, *(SAY["far_down"].format(row=r) for r in far_down(task, known))])]
 
 
@@ -1773,7 +2289,7 @@ def names_of(task: Row, lang: str) -> list[str]:
 
 
 def worded(task: Row, lang: str) -> list[str]:
-    names = names_of(task, lang)
+    names = names_of(task, lang) if task.get("words") != "name" else [*dict.fromkeys(NAMES[id][lang][0] for c in task["changes"] if NAMES.get(id := f"{about(task, c)[0]} {c['function']}", {}).get(lang))]
     return [SAY["worded"][task["words"]].format(names=", ".join(names))] if task.get("words") and names else []
 
 
@@ -1840,6 +2356,30 @@ def pointless(task: Row, known: Row, *models: Model) -> str:
     return ""
 
 
+def marked(file: Row, model: Model, seed: int) -> Row:
+    """The few words and the single words of a text that a model thinks its owner could want to mark, some of them in more than one place, and some with a comment and a footnote if there is a good one."""
+    zh = chinese(texts := "\n".join(b["words"] for b in file["blocks"] if "words" in b))
+    lang, clean = "zh" if zh else "en", lambda w: w.strip(" .,;:!?，。；：、！？“”\"")
+    form = record(words=listed(text(40), 1, 16), again=listed(text(40), 0, 8), **({} if zh else {"single": listed(text(24), 0, 12)}))
+    listing = [ask(model, SAY["marked"]["who"], SAY["marked"][lang].format(text=texts), form, 0.6, seed + n) for n in range(2)]
+    out: Row = {w: {} for some in listing for group in some.values() for x in group if (w := clean(x)) in texts}
+    noted = random.Random(seed).sample([*out], min(len(out), NOTED))
+    asked = SAY["marked"]["notes"].format(text=texts, language=LANGUAGES[lang], words="\n".join(f"- {w}" for w in noted))
+    for note in ask(model, SAY["marked"]["who"], asked, record(notes=listed(record(words=text(40), comment=text(60), footnote=text(60)), 1, NOTED)), 0.6, seed, 2000)["notes"] if noted else ():
+        said = {id: clean(note[kind]) for id, kind in (("InsertAnnotation", "comment"), ("InsertFootnote", "footnote"))}
+        out |= {w: {id: x for id, x in said.items() if re.fullmatch("[\u4e00-\u9fff]{4,16}" if zh else r"[A-Za-z][a-z']*( [A-Za-z][a-z']*){1,8}", x)} for w in noted if w == clean(note["words"])}
+    return out
+
+
+def cut_out(task: Row, model: Model) -> str:
+    """The few words that nobody would pick out, because a model finds that they are a piece of something longer or mean nothing by themselves."""
+    for place in (c["place"] for c in task["changes"]) if task.get("what") == "few words" else ():
+        words = place["at"][0]["words"]
+        if (judged := ask(model, SAY["sense"]["judge"], SAY["sense"]["whole"].format(text=place["holds"], words=words), record(judged={"enum": ["whole", "cut", "empty"]}), 0.0, 1)["judged"]) != "whole":
+            return f"“{words}” ({judged})"
+    return ""
+
+
 def senseless(task: Row, known: Row, *models: Model) -> str:
     """Why nobody would want this with such files, if all of the models think so, or that nothing is asked for."""
     if any(ask(model, SAY["sense"]["judge"], SAY["sense"]["asks"].format(request=task["request"]), record(answer={"enum": ["ask", "tell"]}), 0.0, 1)["answer"] == "tell" for model in models):
@@ -1859,11 +2399,11 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
     for n in range(count):
         wanted = some_length()
         # Only the programs of LibreOffice have functions that are kept for testing.
-        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else True)]
+        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted > 0 and "web" in picker.known if a == "browsing" else wanted > 0 and "texts" in picker.known if a == "terminal" else True)]
         app = rng.choices(apps, [PROGRAMS[a] for a in apps])[0]
         for _ in range(60):
             try:
-                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
+                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.web_task(wanted) if app == "browsing" else picker.terminal_task(wanted) if app == "terminal" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
             except Bad as problem:
                 given_up[str(problem)[:200]] += 1
                 continue
@@ -1887,17 +2427,21 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
 
 
 # What only some lists are made of.
-KINDS = {"ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task, "table-work": Picker.work_task, "page-work": Picker.page_task}
+KINDS = {"few-words": Picker.words_task, "deleting": Picker.delete_task, "ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task, "table-work": Picker.work_task, "page-work": Picker.page_task, "browsing": Picker.web_task, "terminal": Picker.terminal_task}
 
 
-def tasks(folder: Path, office: Office, window: Window, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:
+def tasks(folder: Path, office: Office, window: Window, shell: Shell, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:
     """Tasks for one person with their requests, and the reasons why others have none."""
-    picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use, window)
+    picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use, window, shell)
+    if "few-words" in what:
+        picker.marked = {path: marked(picker.known["files"][path], writer, 10 * seed) for path in picker.free("swriter")}
     picked, given_up = pick(picker, count, seed, what)
 
     def one(task: Row, like: str = "") -> Row | str:
         known = picker.known | {"trash": task["start"].get("trash", [])}
         try:
+            if why := cut_out(task, reader):
+                raise Bad(f"nobody would pick this out: {why}")
             if why := pointless(task, known, reader, writer):
                 raise Bad(f"it is good for nothing: {why}")
             said = task | say(task, known, writer, reader, random.Random(task["id"]), lambda change, formula: picker.right_formula(task, change, formula), like)
@@ -1920,7 +2464,8 @@ def tasks(folder: Path, office: Office, window: Window, writer: Model, reader: M
             return None
         try:
             other = picker.again(task, random.Random(task["id"]).choices(range(len(SHARES)), [share for _, share in SHARES])[0])
-            return None if listen(other, picker.known, other["request"], reader, lambda change, formula: picker.right_formula(other, change, formula)) else other
+            unclear = slip(other, picker.known, other["request"]) or listen(other, picker.known, other["request"], reader, lambda change, formula: picker.right_formula(other, change, formula))
+            return None if unclear else other
         except Bad:
             return None
 
@@ -1955,8 +2500,8 @@ def by_person(out: Path, jobs: list[tuple[Any, ...]], at_once: int, what: str) -
 
 
 def for_one(folder: Path, *more: Any) -> tuple[list[Row], list[str]]:
-    with Office() as office, Window() as window:
-        return tasks(folder, office, window, *more)
+    with Office() as office, Window() as window, Shell() as shell:
+        return tasks(folder, office, window, shell, *more)
 
 
 def write(homes: Path, out: Path, each: int, seed: int, writer: Model, reader: Model, kept_out: dict[str, set[str]], kept_homes: set[str], use: str, at_once: int, what: tuple[str, ...] = ()) -> None:

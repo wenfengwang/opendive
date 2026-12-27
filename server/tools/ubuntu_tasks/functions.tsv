@@ -776,3 +776,72 @@ scalc	FVSCHEDULE	Insert > Function	Returns the future value of the initial princ
 scalc	WEEKS	Insert > Function	Calculates the number of weeks in a specific period	not made yet
 scalc	MONTHS	Insert > Function	Determines the number of months in a specific period.	not made yet
 scalc	YEARS	Insert > Function	Calculates the number of years in a specific period.	not made yet
+browsing	Bookmarks: Add new bookmark	chrome://bookmarks	Add new bookmark	
+browsing	Bookmarks: Add new folder	chrome://bookmarks	Add new folder	
+browsing	Bookmarks: Copy	chrome://bookmarks	Copy	
+browsing	Bookmarks: Delete	chrome://bookmarks	Delete	
+browsing	Bookmarks: Edit	chrome://bookmarks	Edit	
+browsing	Bookmarks: Open all	chrome://bookmarks	Open all	it only goes or selects somewhere
+browsing	Bookmarks: Open in Incognito window	chrome://bookmarks	Open in Incognito window	only the view changes
+browsing	Bookmarks: Open in new tab	chrome://bookmarks	Open in new tab	only the view changes
+browsing	Bookmarks: Open in new window	chrome://bookmarks	Open in new window	only the view changes
+browsing	Bookmarks: Paste	chrome://bookmarks	Paste	half a step of something else
+browsing	Bookmarks: Undo	chrome://bookmarks	Undo	half a step of something else
+browsing	History: Delete browsing data	chrome://history	Delete browsing data	
+browsing	History: Open	chrome://history	Open	it only goes or selects somewhere
+browsing	History: Tabs from other devices	chrome://history	Tabs from other devices	it needs something outside this computer
+browsing	History: Delete all from history	chrome://history	Delete all from history	the same as another one, or nothing changes
+browsing	History: Delete bookmark	chrome://history	Delete bookmark	the same as another one, or nothing changes
+browsing	History: Delete from history	chrome://history	Delete from history	
+browsing	History: Delete selected items	chrome://history	Delete selected items	
+browsing	Downloads: Clear all	chrome://downloads	Clear all	
+browsing	Downloads: Cancel	chrome://downloads	Cancel	it needs something outside this computer
+browsing	Downloads: Delete from history	chrome://downloads	Delete from history	
+browsing	Downloads: Open anyway	chrome://downloads	Open anyway	whole files are saved, printed or opened
+browsing	Downloads: Open now	chrome://downloads	Open now	whole files are saved, printed or opened
+browsing	Downloads: Pause	chrome://downloads	Pause	it needs something outside this computer
+browsing	Downloads: Resume	chrome://downloads	Resume	it needs something outside this computer
+browsing	Downloads: Open downloads folder	chrome://downloads	Open downloads folder	it only goes or selects somewhere
+browsing	Downloads: Undo	chrome://downloads	Undo	half a step of something else
+terminal	.	terminal	.	the same as another one, or nothing changes
+terminal	apt	terminal	apt	it needs something outside this computer
+terminal	apt-get	terminal	apt-get	it needs something outside this computer
+terminal	bash	terminal	bash	
+terminal	cat	terminal	cat	
+terminal	cd	terminal	cd	it only goes or selects somewhere
+terminal	chmod	terminal	chmod	
+terminal	clear	terminal	clear	only the view changes
+terminal	cp	terminal	cp	
+terminal	date	terminal	date	it depends on the clock
+terminal	du	terminal	du	only the view changes
+terminal	echo	terminal	echo	
+terminal	exit	terminal	exit	only the view changes
+terminal	gedit	terminal	gedit	the same as another one, or nothing changes
+terminal	google-chrome	terminal	google-chrome	it opens a program that has a list of its own
+terminal	grep	terminal	grep	
+terminal	head	terminal	head	
+terminal	history	terminal	history	only the view changes
+terminal	kill	terminal	kill	it ends a program or the whole computer
+terminal	less	terminal	less	only the view changes
+terminal	ls	terminal	ls	
+terminal	mkdir	terminal	mkdir	
+terminal	more	terminal	more	only the view changes
+terminal	mv	terminal	mv	
+terminal	nano	terminal	nano	
+terminal	poweroff	terminal	poweroff	it ends a program or the whole computer
+terminal	pwd	terminal	pwd	only the view changes
+terminal	python	terminal	python	not made yet
+terminal	python3	terminal	python3	not made yet
+terminal	reboot	terminal	reboot	it ends a program or the whole computer
+terminal	rm	terminal	rm	
+terminal	rmdir	terminal	rmdir	the files have nothing of the kind at the start
+terminal	shutdown	terminal	shutdown	it ends a program or the whole computer
+terminal	tail	terminal	tail	
+terminal	touch	terminal	touch	
+terminal	true	terminal	true	the same as another one, or nothing changes
+terminal	unzip	terminal	unzip	
+terminal	uptime	terminal	uptime	only the view changes
+terminal	vi	terminal	vi	the same as another one, or nothing changes
+terminal	vim	terminal	vim	the same as another one, or nothing changes
+terminal	wget	terminal	wget	it needs something outside this computer
+terminal	which	terminal	which	only the view changes
