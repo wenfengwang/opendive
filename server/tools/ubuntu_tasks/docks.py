@@ -31,8 +31,11 @@ def needed(value: Any) -> Iterator[str]:
 
 
 def with_dock(row: Row, called: Mapping[str, str], seed: int) -> Row:
-    """Both tasks of a pair get the same dock, because only the screen of the program may tell them apart."""
-    rng = random.Random(f"{seed}/{min(row['id'], row.get('pair', row['id']))}/dock")
+    """Both tasks of a pair get the same dock, because only the screen of the program may tell them apart. For a task of desktop_programs, `dock` says by what chance its dock is drawn once its program is open."""
+    chance = f"{seed}/{min(row['id'], row.get('pair', row['id']))}/dock"
+    if "program" in row:
+        return row | {"dock": chance}
+    rng = random.Random(chance)
     return row | {"start": row["start"] | {"dock": dock.draw(called, rng, sorted({*needed(row)}))}}
 
 

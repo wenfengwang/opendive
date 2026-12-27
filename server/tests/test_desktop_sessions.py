@@ -902,8 +902,9 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
     assert convert("a-1", *ran, tmp_path, codec, {}).split == "test"
     assert convert("a-1", *ran, tmp_path, codec, {"made-2": {"request": "Click.", "sources": [model]}}).split == "test"
     made = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model]}})
-    dock = {"start": {"dock": ["org.gnome.Nautilus.desktop"]}}
-    assert "dock" not in made.info and convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model]} | dock}).info["dock"] == dock["start"]["dock"]
+    assert "dock" not in made.info
+    for start in ({"dock": ["mail", "chat"]}, {"bar": "mail,chat"}):
+        assert convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [model], "start": start}}).info["dock"] == ["mail", "chat"]
     assert made.split == "train" and [source.name for source in made.sources] == ["OpenDive desktop applications", "Writer", "Voices"]
     with pytest.raises(ValueError, match="another request for made-1"):
         convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click twice.", "sources": [model]}})

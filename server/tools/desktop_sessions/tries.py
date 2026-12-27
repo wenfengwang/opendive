@@ -36,7 +36,7 @@ from sd_server.native.realtime import Sampling
 from sd_server.native.session_file import Session, Source
 from sd_server.native.stream import Step
 
-from .convert import made_by, read_clip, units
+from .convert import dock, made_by, read_clip, units
 from .record import later
 
 APART_SECONDS = 1.0
@@ -193,7 +193,7 @@ def session(folder: Path, name: str, clips: Path, out: Path, listed: Mapping[str
         sources=tuple(dict.fromkeys([*made_by(row["task"], made), *(Source(**each) for each in clip["sources"]), source])),
         info={
             "language": made["lang"], "request": row["request"], "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in log.all("user.word")],
-            "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "way": row["way"], "try": row["number"], "end": row["stop"], "done": row["success"],
-            **{key: row[key] for key in ("missing", "unasked", "taken back", "lost", "actions") if key in row}, **{key: made[key] for key in ("app", "program", "functions", "begins") if key in made}, "pointer": False, "slips": [],
+            "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "way": row["way"], "try": row["number"], "end": row["stop"], "done": row["success"], **dock(made),
+            **{key: row[key] for key in ("missing", "unasked", "taken back", "lost", "actions", "dock") if key in row}, **{key: made[key] for key in ("app", "program", "functions", "begins") if key in made}, "pointer": False, "slips": [],
         },
     )

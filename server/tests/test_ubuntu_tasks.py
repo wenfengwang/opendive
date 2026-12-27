@@ -2249,6 +2249,7 @@ def test_both_tasks_of_a_pair_have_the_same_dock_with_what_they_need():
     [first, second, third] = [docks.with_dock(one | names, called, 1)["start"] for names in ({}, {"id": "a-near", "pair": "a"}, {"id": "b"})]
     assert first == second != third and first["folder"] == "Documents" and one["start"] == {"folder": "Documents"}
     assert {docks.PROGRAMS[app] for app in ("files", "swriter", "settings")} <= {*first["dock"]} <= {*called}
+    assert docks.with_dock(program := {"id": "c", "program": "gedit", "start": "gedit-1"}, called, 1) == program | {"dock": "1/c/dock"}
 
 
 @container
