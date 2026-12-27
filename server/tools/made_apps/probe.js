@@ -400,6 +400,9 @@ const Probe = (() => {
         try { next = after(app, state, step, c.el); } catch (error) { faulty.add(name); note('error', `${step.op} on ${shown(c.el)}: ${RT.tell(error)}`, where); tally.works++; continue; }
         if (kept(next) === kept(state)) continue;
         tally.works++;
+        if (c.op === 'select') {
+          try { if (RT.html(app, next) === RT.html(app, state)) note('choice', `nothing shows what has been chosen, the option needs \`selected\` when the state says so: ${shown(c.el)}`); } catch { /* noted when the page is drawn */ }
+        }
         if (c.op === 'type') {
           try {
             const was = c.el.defaultValue, now = [...draw(app, next).querySelectorAll('[data-oninput], [data-onchange]')].filter(el => (el.dataset.oninput ?? el.dataset.onchange) === c.call).map(el => el.defaultValue);

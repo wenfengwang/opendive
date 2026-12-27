@@ -28,6 +28,8 @@ AT_FIRST, STRAYS = 0.7, 30
 # How often the pointer rests on a button without words before it is clicked, and how often on the one beside it before that.
 HINTS, BESIDE = 0.2, 0.5
 FAR, LOOKED = 0.25, 60
+# How many tasks may begin with something open that only has to be closed.
+SHUT = 0.08
 # How many tasks are about an entry that is easily mixed up with another one.
 MIXED = 0.3
 BUSY = 0.12
@@ -221,6 +223,7 @@ class Player:
                 return {"problem": f"not on the screen: {plan[0]['op']} {plan[0]['call']}", "log": log}
             if begun is not plan[0]:
                 begun, sort = plan[0], self.sort(plan, made)
+                words = plan[0]["op"] == "select" and self.js("Probe.words()")
             if what["kind"] == "scroll" and not (pointed and what["over"]):
                 what = {"kind": "move", "grid": what["grid"], "at": what["at"], "box": what["box"]}
             if plan[0].get("bare") and what["kind"] == "click" and hinted is not plan[0]:
@@ -254,6 +257,8 @@ class Player:
                     return {"problem": "it uses something open that has nothing to do with the request", "log": log}
                 foreign = False
             if what.get("last"):
+                if words and self.js("Probe.words()") == words:
+                    return {"problem": "nothing shows what has been chosen", "log": log}
                 plan = plan[1:]
         left = self.call("end => end && Object.keys(Plan.differences(end.ui, RT.get().ui)).filter(path => !/(^|[.])([xy]|drag\\w*|hover\\w*|toast\\w*)$/i.test(path))", end)
         if left is None or left:
@@ -356,7 +361,7 @@ def main() -> None:
     every = [case for each in cases.values() for case in rng.sample(each, min(len(each), LOOKED))]
     far = [case for case, scrolled in zip(every, player.call(FAR_CASES, goals, [[case["goal"], case["p"]] for case in every])) if scrolled]
     twins = [case for case in every if case["near"]]
-    distant, mixed = 0, 0
+    distant, mixed, shut = 0, 0, 0
     done, played, failed, worked = 0, 0, Counter(), set()
 
     def failure(why: str, picked: list[dict]) -> None:
@@ -401,11 +406,15 @@ def main() -> None:
                 lost["the request does not say which one to open"] += 1
                 used.update({case["goal"]: 0.3 for case in picked})
                 continue
+            kind = player.sort(plan, made)
+            if kind == "close" and shut >= SHUT * (done + 1):
+                lost["something has to be closed first"] += 1
+                continue
             length = player.call("plan => plan.reduce((sum, c) => sum + Plan.inputs(c), 0)", plan)
             if left[group(length)] <= 0:
                 lost["enough of this length"] += 1
                 continue
-            slip, screen, kind = player.slip(plan), player.js("Probe.words()"), player.sort(plan, made)
+            slip, screen = player.slip(plan), player.js("Probe.words()")
             hidden = not player.call("step => Hand.visible(step)", plan[-1])
             run = player.play(made, plan, slip)
             played += 1
@@ -430,6 +439,7 @@ def main() -> None:
             distant += any(line["kind"] == "scroll" for line in run["log"])
             near = any(case["near"] for case in picked)
             mixed += near
+            shut += kind == "close"
             same = [c["result"] for case in picked for c in rng.sample(cases[case["goal"]], len(cases[case["goal"]])) if c["p"] != case["p"]]
             same = sorted(same, key=lambda text: -max(SequenceMatcher(None, text, asked).ratio() for asked in made["asked"]))[:LIKEST] + same
             others = [rng.choice(each)["result"] for name, each in cases.items() if name not in {case["goal"] for case in picked}]

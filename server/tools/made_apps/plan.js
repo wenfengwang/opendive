@@ -54,6 +54,8 @@ const Plan = (() => {
   const now = words => new RegExp(`\\b(?:is|are|now|been|turned|switched|set to)\\s+(?:${words})\\b(?!\\s+(?:the|an?|page|tab|in|at)\\b)`, 'i');
   const either = (a, b) => new RegExp(`${a.source}|${b.source}`, 'i'), INVERSE = /collaps|hid|mute|(?<![bc])lock|disab|clos|paus|fold(?!er)|off(?!s)|minimi|\bun(?!i)|\bno(?!t)/i;
   const ON = either(now('on|open|opened|shown|visible|enabled|expanded|checked'), /已(?:经)?(?:开启|打开|启用|显示|展开|勾选)/), OFF = either(now('off|closed|hidden|disabled|collapsed|unchecked'), /已(?:经)?(?:关闭|关掉|隐藏|停用|禁用|收起|折叠|取消勾选)/);
+  // A goal that only looks at something, and the words that say that it can be seen then.
+  const READS = /^(?:view|see|look|show|open|read|inspect|check)(?![a-z])/, SEEN = /\b(?:now|set|show(?:s|n|ing)?|open(?:s|ed)?|select(?:s|ed|ion)?|display(?:s|ed|ing)?|visible|view(?:s|ed|ing)?|switched|sorted|filter(?:s|ed|ing)?|updated|cancelled|closed|collapsed|expanded|highlighted|active|current(?:ly)?|page|tab|list(?:s|ed)?)\b|显示|打开|选中|选择|选定|展开|收起|可见|查看|看到|列出|筛选|排序|高亮|当前|界面|页面|标签|切换|已/i;
   const COUNTED = /\b(show\w*|display\w*|list\w*|find\w*|found|contain\w*|only)\s+(only\s+|the\s+|all\s+|exactly\s+)*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(\w+\s+){0,3}(entries|items|results|records|rows|matches|\w+s)\b/i;
   const plainly = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const literals = call => [...call.matchAll(/'([^']*)'|"([^"]*)"|\b(\d+(?:\.\d+)?)\b/g)].map(m => m[1] ?? m[2] ?? m[3]);
@@ -533,6 +535,7 @@ const Plan = (() => {
     const flags = swapped.length === 1 && paths.every(path => path.startsWith(`${swapped[0][0]}`)) && swapped[0][1].came.length + swapped[0][1].went.length === 1 ? [[swapped[0][0], swapped[0][1].came.length === 1]] : Object.entries(look ? seen : changed).filter(([path]) => !ASIDE.test(path));
     const stated = result.replace(/"[^"]*"|“[^”]*”/g, '');
     if (flags.length === 1 && typeof flags[0][1] === 'boolean' && !INVERSE.test(flags[0][0]) && (flags[0][1] ? OFF : ON).test(stated) && !(flags[0][1] ? ON : OFF).test(stated)) return { problem: `result says "${result.slice(0, 120)}", but ${flags[0][0]} is ${flags[0][1]} at the end` };
+    if (look && READS.test(g.id) && !SEEN.test(stated)) return { problem: `goal only shows something, but result says how it has been all the time (${result.slice(0, 120)}), so that the user would ask for nothing. Say what is open, shown or selected at the end` };
     const wrong = belied(state, done.state, paths.filter(path => !ASIDE.test(path)), look, result);
     if (wrong) return { problem: `${wrong}, for ${copy(p).slice(0, 120)}. Say in the sentence what is there at the end, or change goal and steps so that it comes true` };
     const known = copy(state.data), entered = new Set(done.way.map(c => low(c.value))), own = [];
