@@ -702,6 +702,7 @@ def test_the_parts_of_a_text_without_numbers_are_counted():
     task = lambda at, says: {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": {"kind": "words", "at": [at], "says": says}, "value": None}]}
     why = lambda n, said: make.misnumbered(task({"paragraphs": [n, n], "words": "filter"}, "the word “filter” in paragraph 1 in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, said)
     assert not any((why(5, "Make filter bold in the first paragraph of the second section."), why(5, "In part two, make filter bold."), why(5, "Move filter in the costs per month section one place up.")))
+    assert "stands in the part" in why(5, "In the costs per month section of the first paragraph, make filter bold.") and not why(5, "In the first paragraph of the costs per month section, make filter bold.")
     assert "another part" in why(5, "Make filter bold in the first section.") and "another paragraph" in why(5, "Make filter bold in paragraph two under costs per month.")
     assert not make.misnumbered(task({"table": 0, "cells": "A2"}, "row 2 of the table in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, "In the second section, make the first row of the table bold.")
 
@@ -793,6 +794,8 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert make.slides_in("把第三张移到第十二张前面，第二十一页不动", "zh", 25) == {2, 11, 20} and make.slides_in("Slide twenty-one goes before the first slide", "en", 25) == {20, 0}
     text = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "Bold", "place": {"kind": "slide body", "at": [{"slide": 1, "shape": 1}]}}]}
     assert make.slip(text, known, "make this text bold") == "" and "more than one line" in make.slip(text, known, "make this line bold") and make.slip(text, known, "把这行字加粗")
+    letters = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "FontDialog color", "value": "yellow", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}]}}]}
+    assert "behind it" in make.slip(letters, known, "highlight the title of slide two yellow") and not make.slip(letters, known, "make the highlighted title of slide two yellow")
     assert "too short" in make.slip(text, known, "Year") and "too short" in make.slip(text, known, "加粗吧")
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")

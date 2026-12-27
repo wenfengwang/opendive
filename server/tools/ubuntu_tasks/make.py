@@ -1734,6 +1734,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it is too short to say what is to be done" + " and with what, such as these rows or this heading" * bool(this)
     if odd := next((w for w in re.findall(r"\b[a-z]{3,}[A-Z][a-z]+", said) if w.casefold() not in json.dumps(known, ensure_ascii=False).casefold()), ""):
         return f"“{odd}” is no word"
+    if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
+        return "to highlight something is to color what is behind it, and only the letters are meant"
     if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
         return f"nobody can hear that “{words}” is over there"
     if part := next((c["function"] for c in task["changes"] if c["function"] in NEEDS and not re.search(NEEDS[c["function"]], said, re.IGNORECASE | re.DOTALL)), ""):
@@ -1916,6 +1918,8 @@ def misnumbered(task: Row, known: Row, said: str) -> str:
             said = re.sub(re.escape(without_number(heading)) or "^$", " , ", said, flags=re.IGNORECASE)
             own = re.match(r"\W*第?([一二三四五六七八九十]+|\d+)", heading) if without_number(heading) != heading.strip() else None
             right["part"].add(own[1] if own else str(headings.index(n) + 1))
+    if places and (m := re.search(r"\b(?:section|part) of (?:the )?(?:\w+ paragraph|paragraph \w+)\b", said, re.IGNORECASE)):
+        return f"it says “{m[0]}”, but the paragraph is the one that stands in the part"
     count, nth = {w: n for n in range(1, 21) for w in (spoken.number(n, "zh" if here else "en"), str(n))}, {nth_one(n): n for n in range(1, 21)}
     either = lambda some: "|".join(sorted(some, key=len, reverse=True))
     for what, some in right.items():
