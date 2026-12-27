@@ -1607,7 +1607,7 @@ def test_a_new_formula_gives_something_in_every_cell():
 
 def test_a_date_is_no_number_to_add_up():
     tab = lambda heading: {"top": 1, "headings": ["Who", heading], "rows": [["a", 45210], ["b", 45300]]}
-    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期", "Longitude (°E)", "区站号", "月", "代码"))
+    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期", "Longitude (°E)", "区站号", "月", "代码", "Wind direction", "日最大风速的风向", "Sorting Field"))
 
 
 def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows():

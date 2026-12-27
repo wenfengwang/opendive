@@ -469,8 +469,8 @@ def spread(some: list[int], most: int) -> list[int]:
 
 # The headings of numbers that count nothing.
 ONLY_NAMES = re.compile(
-    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|round|block)$"
-    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
+    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|direction|bearing|azimuth|sorting|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|round|block)$"
+    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|风向|方位|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
     re.IGNORECASE,
 )
 
