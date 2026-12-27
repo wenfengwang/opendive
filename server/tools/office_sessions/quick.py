@@ -55,7 +55,7 @@ def astray(person: Person, step: Row, kind: str, rng: random.Random) -> Moves:
     """A few moves of the kind that a model makes when it does not do a step right. Nothing in the end tells it that."""
     name, at, app = step.get("command") or step["name"], step["at"], person.now["app"]
     yield from person.show(at)
-    other = person.mistaken(at, name)
+    other = person.mistaken(at)
     if kind == "another place" and other:
         yield from person.step(step | {"at": other})
     elif kind == "another value" and (args := another(step["args"], rng)) != step["args"]:

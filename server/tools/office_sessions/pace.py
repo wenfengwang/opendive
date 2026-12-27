@@ -27,6 +27,8 @@ from .person import SIZE, Move, Moves, Person, Stuck, steps_in
 DELAY = (0.18, 0.44)
 QUIET_SECONDS = 0.15
 CARET_PIXELS, CARET_WIDTH, CARET_HEIGHT, DARK = 80, 6, 8, 100
+# The label with the name of the thing under the pointer has white letters on black. It is drawn this far below the pointer, and in a side bar more to the left than to the right.
+LABEL_BELOW, LABEL_ASIDE, LABEL_WIDTH, LABEL_DARK, LABEL_LIGHT = (24, 60), 150, 30, 90, 200
 SMALL = 8000
 # What still moves after so many units blinks for ever.
 LONGEST = 6
@@ -83,6 +85,14 @@ def lit(picture: np.ndarray, box: Sequence[float]) -> bool:
     return bool((dark.sum(axis=0) >= CARET_HEIGHT).any())
 
 
+def named(before: np.ndarray, picture: np.ndarray, point: Point) -> bool:
+    """Whether a label has come up below a point that says what is there."""
+    x, y = to_pixel(point[0], picture.shape[1]), to_pixel(point[1], picture.shape[0])
+    old, new = (image[y + LABEL_BELOW[0] : y + LABEL_BELOW[1], max(0, x - LABEL_ASIDE) : x + LABEL_ASIDE] for image in (before, picture))
+    columns = np.nonzero(((new.max(axis=2) < LABEL_DARK) & (old != new).any(axis=2)).mean(axis=0) > 0.5)[0]
+    return len(columns) > LABEL_WIDTH and bool((new[:, columns[0] : columns[-1]].min(axis=2) > LABEL_LIGHT).any())
+
+
 def same(before: Row, after: Row) -> bool:
     """Whether LibreOffice is as it was: the cursor, what is selected, the menus and the dialogs."""
     return all(before[k] == after[k] for k in ("title", "chosen", "undo")) and all(len(before[k]) == len(after[k]) for k in ("menus", "windows"))
@@ -121,7 +131,7 @@ class Pace:
         self.move: Move | None = None
         self.left: list[Action] = []
         self.whole, self.part = False, None
-        self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0
+        self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit, self.unnamed = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0, 0
         self.moves_at = self.blinks_at = np.False_
         self.heard, self.called, self.clear = 0, 0, math.inf
         self.speaking, self.off, self.through, self.leaves = False, False, False, math.inf
@@ -154,7 +164,7 @@ class Pace:
             send(Hover(self.at) if self.notes.get(self.unit, {}).get("slip") == "ignored" else action)
             self.at = action.point if isinstance(action, Click | Hover) else action.end if isinstance(action, Drag) else self.at
             self.over, self.open, self.shown = isinstance(action, Status), not isinstance(action, Status), self.screen
-            self.moving, self.waited, self.held, self.unlit, self.ended = 0, 0, 0, 0, self.unit
+            self.moving, self.waited, self.held, self.unlit, self.unnamed, self.ended = 0, 0, 0, 0, 0, self.unit
             self.waits, self.late = self.rng.choices([*WAITS], [*WAITS.values()])[0], self.lateness(LATE_LATER)
             if isinstance(action, Hover) or isinstance(action, Press) and action.keys in SILENT:
                 self.waits = 0
@@ -247,6 +257,11 @@ class Pace:
                 self.unlit, self.late = self.unlit + 1, 0
                 self.notes[self.unit] = {"late": True, "learn": False}
                 return None
+            if self.move.named and not named(self.shown, self.screen, self.move.action.point):
+                if self.unnamed < LONGEST:
+                    self.unnamed += 1
+                    return None
+                self.missed.append(self.move.what)
             if not right and not self.move.slip and self.move.what not in self.missed:
                 self.missed.append(self.move.what)
             if isinstance(self.move.action, Click) and not changed.any() and same(self.person.now, look):

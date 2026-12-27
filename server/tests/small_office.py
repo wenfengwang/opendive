@@ -19,7 +19,8 @@ MENUS = {
     "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
 }
 LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
-BARS = {"standardbar": ("Standard", ["Undo"]), "formatobjectbar": ("Formatting", ["Bold", "Italic", "WrapText"])}
+BARS = {"standardbar": ("Standard", ["Undo"]), "formatobjectbar": ("Formatting", ["Bold", "Italic", "WrapText", "BackgroundColor"])}
+PALETTE = ("Yellow", "Gold", "Orange", "Brick", "Red", "Magenta", "Purple", "Indigo", "Blue", "Teal", "Green", "Lime")
 POPUP = ["Bold", "FormatCellDialog"]
 DECKS = ("Properties", "Styles")
 PAGE, LETTER, LINE, IN_LINE = [300, 200, 1300, 920], 10, 24, 60
@@ -39,7 +40,7 @@ def items(some):
 
 def catalog():
     elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}, "popupmenu/text": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
-    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "FreezePanesRow", "InsertTable", "DeleteRows", "FillDown"}
+    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "FreezePanesRow", "InsertTable", "DeleteRows", "FillDown", "BackgroundColor"}
     both = {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}
     more = {"textobjectbar": elements["toolbar/formatobjectbar"]} | {bar: {"name": bar, "items": []} for bar in ("tableobjectbar", "numobjectbar")}
     return {"scalc": both, "swriter": both | {"elements": elements | {f"toolbar/{bar}": some for bar, some in more.items()}}}
@@ -54,7 +55,7 @@ class SmallOffice:
         self.looks, self.undo, self.given = {}, [], []
         self.sheet, self.chosen, self.top, self.left = "One", [(0, 0, 0, 0)], 0, 0
         self.menus, self.window, self.deck, self.typed, self.field, self.sought, self.more, self.sticky = [], None, "Properties", "", None, None, False, False
-        self.pointer, self.commands, self.height = (0, 0), [], "0.45 cm"
+        self.pointer, self.commands, self.height, self.colors = (0, 0), [], "0.45 cm", []
 
     def screen(self):
         seen = [self.sheet, self.chosen, self.top, self.left, self.menus, self.window, self.deck, self.typed, self.height, sorted(self.looks.items()), self.words]
@@ -72,8 +73,9 @@ class SmallOffice:
         side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
         items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
         items += [{"role": "text", "name": "Height", "box": [700, 500, 900, 524], "on": True, "text": self.height}] if self.window == "Row Height" else []
+        windows = [{"role": "dialog", "title": self.window, "box": [600, 300, 1200, 760], "modal": True, "items": items}] if self.window else []
         return {
-            "windows": [{"role": "dialog", "title": self.window, "box": [600, 300, 1200, 760], "modal": True, "items": items}] if self.window else [], "menus": menus, "bar": bar, "tools": tools, "side": side, "edge": 1880,
+            "windows": windows + ([{"role": "window", "title": "", "box": [250, 160, 540, 360], "modal": False, "items": self.colors}] if self.colors else []), "menus": menus, "bar": bar, "tools": tools, "side": side, "edge": 1880,
             "title": "Table.xlsx - LibreOffice Calc", "app": "scalc", "front": True, "open": ["Table.xlsx"], "manager": None, "busy": False, "undo": [self.undo[-1][0], len(self.undo)] if self.undo else [0],
             "chosen": {"sheet": self.sheet, "cells": names, "seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "editing": bool(self.typed), "things": []},
         }
@@ -138,6 +140,12 @@ class SmallOffice:
         (x, y), look = command["at"], self.look()
         self.pointer = (x, y)
         inside = lambda box: box[0] <= x <= box[2] and box[1] <= y <= box[3]
+        if self.colors:
+            if color := next((i["name"] for i in self.colors if inside(i["box"])), None):
+                self.change("Attributes")
+                self.looks |= {(*cell, "BackgroundColor"): color for cell in self.cells()}
+            self.colors = []
+            return
         if self.window:
             button = next((i["name"] for i in look["windows"][0]["items"] if i["role"] == "push button" and inside(i["box"])), "Cancel" if x > 1160 and y < 330 else None)
             if button == "OK" and self.window == "Row Height":
@@ -160,6 +168,8 @@ class SmallOffice:
         elif tool := next((t for t in (*look["tools"], *look["side"]) if inside(t["box"])), None):
             if tool.get("text") is not None:
                 self.field = tool["text"]
+            elif tool["name"] == "BackgroundColor":
+                self.colors = [{"role": "list item", "name": name.format(color), "box": [270 + 20 * n, 200 + 40 * line, 288 + 20 * n, 218 + 40 * line]} for line, name in enumerate(("{}", "Light {} 4")) for n, color in enumerate(PALETTE)]
             elif tool["on"]:
                 self.run(next(c for c in (*SWITCHES, "Undo") if shown(c) == tool["name"]))
         elif deck := next((name for name, d in self.ask("decks")["decks"].items() if inside(d["box"])), None):
