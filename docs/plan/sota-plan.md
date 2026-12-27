@@ -37,7 +37,7 @@ Measure everything on the same test bench. Report sample sizes and GPU condition
 
 - **I coordinate and review only; subagents do the hands-on work.** Each subagent works in its own git worktree and branch (`worktrees/<name>`, branched from `sd-server`, no `git stash`). When the work is ready, I review it and merge it into `sd-server`. Commit promptly. The owner has authorized upstream pushes: after merging a milestone into `sd-server`, push to `origin sd-server` and open a PR against `main` as needed (merge a PR only after CI passes and I have reviewed it myself). Scan for secrets and internal identifiers before pushing. Leave prod untouched.
 - **GPUs:** Always name the cloud project explicitly instead of relying on the default. Shut machines down immediately after use. Start them before a batch of experiments and shut them down as soon as the batch finishes.
-- **Open source only:** Use closed-source models only as baselines or judges, never in the final solution. Include calls to cloud-hosted closed-source models in the cost figures.
+- **Open source only:** The final solution has no closed-source model in it. Include calls to cloud-hosted closed-source models in the cost figures.
 - **Reporting:** Report to the owner at each milestone (in Chinese, with verification results). When the loop wakes up, report only if there's substantive progress or a blocker.
 - **Every experiment:** Document sample sizes, GPU conditions and versions in full. Keep figures from different experiments separate. Record failures as they happened.
 - **Stopping conditions:** We reach G3, the owner calls a halt, or we make no progress for three consecutive cycles. In the last case, I'll report back and ask the owner to set the direction.

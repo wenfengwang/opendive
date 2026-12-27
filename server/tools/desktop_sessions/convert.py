@@ -182,7 +182,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     """`folder` has the log, the pictures and the result of one run. The files of the session go into `out`. `own` has what the computer says as sound.
 
     `training` has the tasks that were made for training. A run of any other task becomes a test session, because the tasks of
-    closed_loop measure models and a closed model wrote them.
+    closed_loop measure models.
     """
     log, row = eventlog.load(folder / "log.jsonl"), json.loads((folder / "result.json").read_text(encoding="utf-8"))
     made = training.get(row["task"])

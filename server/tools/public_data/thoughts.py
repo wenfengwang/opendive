@@ -1,7 +1,7 @@
 """Lets an open vision model write one short thought before every action of an AgentNet task.
 
 For each step the model sees the request, what was done so far with its own earlier thoughts, the next action, and the screen
-before that action with a ring around the recorded point. Nothing that a closed model wrote is used.
+before that action with a ring around the recorded point.
 """
 
 import json
