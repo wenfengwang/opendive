@@ -507,6 +507,8 @@ class Picker:
             raise Bad("no value")
         if f.id == "NumberFormatCurrency" and not money(file, place):
             raise Bad("these numbers are no money")
+        if f.id == "FillDown" and not one_for_all(file, place):
+            raise Bad("nobody wants the same in all of these cells")
         if f.id in PAGED and len({k.split(".")[0] for k in self.before[path] if k.startswith("page ")}) > 1:
             raise Bad("the pages are of several kinds")
         return {"function": f.id, "place": place, "value": value}
@@ -1261,6 +1263,15 @@ def money(file: Row, place: Row) -> bool:
     heads = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])["headings"]
     names = [heads[c] for c in {c for _, c in cells_of(file, place["at"][0]) or ()} if c < len(heads)]
     return bool(names) and all(MONEY.search(name) and not NO_MONEY.search(name) for name in names)
+
+
+def one_for_all(file: Row, place: Row) -> bool:
+    """Whether somebody could want the same in all of these cells: the others are still empty, or it is one of a few words that come again and again in their column. Names and numbers would be lost."""
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    cells = sorted(cells_of(file, place["at"][0]))
+    here, c = [t["rows"][r - t["top"] - 1][c] for r, c in cells], cells[0][1]
+    words = [row[c] for row in t["rows"] if row[c] != ""]
+    return all(v in ("", here[0]) for v in here) or c > 0 and all(isinstance(w, str) for w in words) and 2 * len({*words}) <= len(words)
 
 
 def spills(file: Row, at: Row) -> bool:

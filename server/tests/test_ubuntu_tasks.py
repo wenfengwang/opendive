@@ -1184,6 +1184,12 @@ def test_only_columns_with_amounts_are_shown_as_money():
     assert [make.money(file, {"at": [{"sheet": "Sales 2027", "columns": some}]}) for some in (["B", "B"], ["C", "C"], ["B", "D"], ["D", "D"], ["F", "F"])] == [True, False, False, True, False]
 
 
+def test_one_cell_is_only_copied_down_where_nothing_is_lost():
+    rows = [["Ada", 14, "Paid", "By card"], ["Ben", 3, "Open", ""], ["Cora", 27, "Paid", ""], ["Dan", 24, "Open", ""]]
+    file = {"tabs": [{"name": "Sales", "top": 1, "headings": ["Who", "Boxes", "Status", "Note"], "rows": rows}]}
+    assert [make.one_for_all(file, {"at": [{"sheet": "Sales", "cells": f"{c}2:{c}5"}]}) for c in "ABCD"] == [False, False, True, True]
+
+
 class Says:
     """A model that gives these answers, one after the other."""
 
