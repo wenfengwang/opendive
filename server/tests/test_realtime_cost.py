@@ -26,6 +26,7 @@ from test_native_format import ByteTokenizer
 from voices.acoustics import SPEECH_DBFS
 from voices.audio import write_wav
 
+from desktops.desktop import CutOff
 from desktops.voice import RATE, SILENT, Clip
 from desktops.voice import load as spoken
 from process_scoring.pool import CLEAR, END, FREE, SMALL, apart
@@ -668,6 +669,26 @@ def test_a_minute_without_a_user_needs_no_recording_and_says_what_it_was(option,
     monkeypatch.setattr(sys, "argv", ["realtime_cost", "tasks", "socket", str(tmp_path), "--condition", "live-trained", "--clips", str(tmp_path), option, "--task", name])
     main()
     assert heard == [SILENT] and json.loads((tmp_path / f"{name}-live-trained" / "result.json").read_text())["suite"] == suite
+
+
+def test_a_run_that_the_machine_cuts_off_does_not_count_and_starts_again(tmp_path, monkeypatch, capsys):
+    begun = []
+
+    def trained(task, *_):
+        begun.append(task.id)
+        if len(begun) == 1:
+            raise CutOff("a command of podman has not ended after 600 s")
+        return {"stop": "limit"}
+
+    monkeypatch.setattr("native_eval.link.Remote", lambda socket: SimpleNamespace(name="model"))
+    monkeypatch.setattr("realtime_cost.episodes.trained", trained)
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "tasks", "socket", str(tmp_path), "--condition", "live-trained", "--clips", str(tmp_path), "--nobody", "--task", "mail_star_en", "--task", "mail_star_zh"])
+    with pytest.raises(SystemExit, match="cut off: 1"):
+        main()
+    assert [json.loads(line)["stop"] for line in capsys.readouterr().out.splitlines()] == ["cut off by the machine", "limit"]
+    assert [path.parent.name for path in tmp_path.glob("*/result.json")] == ["mail_star_zh-live-trained"]
+    main()
+    assert begun == ["mail_star_en", "mail_star_zh", "mail_star_en"] and len([*tmp_path.glob("*/result.json")]) == 2
 
 
 def test_every_scene_gets_as_many_tasks_as_the_others():

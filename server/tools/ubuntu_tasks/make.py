@@ -14,6 +14,7 @@ from itertools import product, takewhile
 from pathlib import Path
 from typing import Any
 
+from desktops.desktop import CutOff
 from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
@@ -2490,7 +2491,10 @@ def by_person(out: Path, jobs: list[tuple[Any, ...]], at_once: int, what: str) -
     rows: list[Row] = []
     with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
         for job in as_completed([pool.submit(*job) for job in jobs]):
-            made, lost = job.result()
+            try:
+                made, lost = job.result()
+            except CutOff as problem:
+                made, lost = [], [str(problem)]
             rows += made
             file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
             file.flush()

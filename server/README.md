@@ -281,7 +281,7 @@ python -m realtime_cost score runs/base runs/trained
 ```
 
 - [`first_batch.tsv`](tools/realtime_cost/first_batch.tsv) has the tasks in the order they run and the number of actions of the reference solution. A run is over when the model says it has finished, after three times as many actions (at least 6, at most 24), after three answers in a row without an action, or in live after ten seconds without one.
-- `run` starts the desktops first and then the command after `--`, with the socket files it has made in place of `{links}`. If the model dies, everything starts again, at most five times. What is finished stays, and the same command also goes on after a stop. To use several GPUs, start it once for each, all with the same folder.
+- `run` starts the desktops first and then the command after `--`, with the socket files it has made in place of `{links}`. If the model dies, everything starts again, at most five times. So does a run that the machine has cut off, because a command of podman had not ended after ten minutes: it does not count, and the log of its session names it. What is finished stays, and the same command also goes on after a stop. To use several GPUs, start it once for each, all with the same folder.
 - `--sessions` is the number of desktops at once. The model gets one socket file for each, so more than one needs a model process that can serve several.
 - `tasks` and `model` are the two halves of `run`, to start them in two places.
 - `--task` runs other tasks than the first batch, among them those of [`process_scoring`](tools/process_scoring/README.md), in which the user goes on talking while the model works. The table leaves them out.

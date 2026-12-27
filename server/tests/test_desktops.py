@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -11,7 +12,10 @@ import numpy as np
 import pytest
 from closed_loop.apps import EditorApp, FilesApp, Ubuntu, WebApp
 from closed_loop.tasks import TASKS
+from osworld.exam import Exam
 from sd_server import eventlog
+from ubuntu_tasks import desk
+from unseen_programs import tasks as unseen
 
 from desktops import desktop as desktops
 from desktops import hands, isolation, timing
@@ -22,6 +26,18 @@ container = pytest.mark.container
 DOCK = {"Chromium": 65, "Thunderbird": 133, "Home": 201, "VSCodium": 269, "VLC media player": 337, "GNU Image Manipulation Program": 405,
         "LibreOffice Calc": 473, "LibreOffice Writer": 609, "Settings": 677, "user@desktop: ~": 745, "LibreOffice Impress": 541}
 TRAINING_DOCK = {"Chromium": 65, "Home": 133, "LibreOffice Calc": 201, "LibreOffice Writer": 337, "Settings": 405, "user@desktop: ~": 473, "LibreOffice Impress": 269}
+# Stands in for podman. No command ends by itself, except that LibreOffice answers once there is a file `well` beside it. Killing a container works unless there is a file `stuck`.
+PODMAN = r"""#!/bin/bash
+echo "$$ ${*//$'\n'/ }" >> "$0.calls"
+if [ "$1" = kill ] && [ ! -e "${0%/*}/stuck" ]; then exec kill -9 $(grep -e "--name $2 " "$0.calls" | cut -d ' ' -f 1); fi
+if [[ "$*" = *--preserve-fds=1* ]]; then
+  read -ru 3
+  echo '{"state": {}, "t": 0, "vt": 0, "rects": {}, "geom": {}, "unseen": 0, "err": 0}' >&3
+  echo '{"ready": 0}' >&3
+fi
+if [ "$1" = run ] && [ -e "${0%/*}/well" ]; then while read -r; do echo '{"facts": {}}'; done; exit; fi
+exec sleep 60
+"""
 ISOLATED = {"status": "NoNewPrivs:\t1\nSeccomp:\t2\n" + "\n".join(f"{name}:\t0000000000000000" for name in isolation.CAPABILITIES), "interfaces": ["lo"], "read_only": True}
 
 
@@ -48,6 +64,68 @@ def test_a_container_that_lacks_a_restriction_does_not_start(monkeypatch, flag, 
     monkeypatch.setattr(desktops, "ISOLATION", [f for f in desktops.ISOLATION if f != flag])
     with pytest.raises(RuntimeError, match=f"a desktop does not start with {found}\n$"):
         desktops.Desktop(TASKS["form_send_en"].app)
+
+
+@pytest.fixture
+def stand_in(tmp_path, monkeypatch):
+    """A folder with a podman whose commands do not end. At the end of the test none of them runs any more."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "podman").write_text(PODMAN)
+    (folder / "podman").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}:{os.environ['PATH']}")
+    monkeypatch.setattr(desktops, "PODMAN_SECONDS", 0.5)
+    monkeypatch.setattr(desktops, "ANSWER_SECONDS", 0.1)
+    monkeypatch.setattr(desktops, "STOP_SECONDS", 1)
+    yield folder
+    for call in (folder / "podman.calls").read_text().splitlines():
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(call.split()[0]), 0)
+
+
+@pytest.mark.parametrize("wait", [
+    lambda desktop, folder: desk.inside(desktop, "look"),
+    lambda desktop, folder: desk.copy_home(desktop, folder),
+    lambda desktop, folder: unseen.inside(desktop, "look"),
+    lambda desktop, folder: Exam.save_files(SimpleNamespace(desktop=desktop, _log=None), folder / "files.tar"),
+], ids=["inside", "copy_home", "unseen programs", "save_files"])
+def test_a_command_that_does_not_end_cuts_the_run_off(wait, stand_in, tmp_path):
+    with pytest.raises(desktops.CutOff, match="a command of podman has not ended after"):
+        wait(SimpleNamespace(name="a"), tmp_path)
+
+
+def test_an_office_that_hangs_ends_and_the_next_question_gets_a_new_one(stand_in, monkeypatch):
+    with desk.Office() as office:
+        with pytest.raises(desktops.CutOff):
+            office.ask(open="a.docx")
+        (stand_in / "well").touch()
+        monkeypatch.setattr(desktops, "PODMAN_SECONDS", 60)
+        assert office.ask(open="a.docx") == {}
+    assert [call.split()[1] for call in (stand_in / "podman.calls").read_text().splitlines()] == ["run", "kill", "run"]
+
+
+def test_an_examiner_that_hangs_ends_before_its_desktop_does(stand_in, tmp_path):
+    task = SimpleNamespace(spec={}, copies=SimpleNamespace(code="code", files="files"))
+    with pytest.raises(desktops.CutOff), Exam(task, SimpleNamespace(name="a", app=WebApp("form.html")), tmp_path / "log") as exam:
+        exam.score()
+    assert "kill a-examiner" in (stand_in / "podman.calls").read_text()
+
+
+def test_a_desktop_that_cannot_be_killed_cuts_the_run_off(stand_in):
+    desktop = desktops.Desktop(WebApp("form.html"))
+    (stand_in / "stuck").touch()
+    with pytest.raises(desktops.CutOff):
+        desktop.close()
+    assert not desktop._reader.is_alive()
+
+
+def test_a_desktop_ends_although_one_of_its_actions_does_not(stand_in, tmp_path):
+    desktop = desktops.Desktop(WebApp("form.html"))
+    desktop.record(tmp_path / "log.jsonl", episode="1", task="1", agent="nobody")
+    desktop.send(press("a"))
+    with pytest.raises(TimeoutError):
+        desktop.close()
+    assert f"kill {desktop.name}" in (stand_in / "podman.calls").read_text()
 
 
 def press(*keys):

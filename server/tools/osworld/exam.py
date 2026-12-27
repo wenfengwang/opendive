@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from desktops.desktop import ISOLATION, Desktop, image, podman
+from desktops.desktop import ISOLATION, Desktop, image, in_time, podman
 from desktops.episode import LIMIT_SECONDS, Agent, play
 from desktops.voice import Clip
 from sd_server import eventlog
@@ -36,12 +36,12 @@ class Exam:
     """What OSWorld's code reports while it works goes into the file `log`."""
 
     def __init__(self, task: Task, desktop: Desktop, log: str | Path):
-        self.desktop = desktop
+        self.desktop, self.name = desktop, f"{desktop.name}-examiner"
         self._log = open(log, "x", encoding="utf-8")
         alone = [f for f in ISOLATION if not f.startswith("--network")]
         mounts = {task.copies.code: "/osworld", task.copies.files: "/files", Path(__file__).parent / "examiner.py": "/tools/examiner.py"}
         self._process = podman(
-            "run", "--rm", "-i", "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
+            "run", "--rm", "-i", "--name", self.name, "--pull", "never", "--log-driver", "none", f"--network=container:{desktop.name}", *alone, *LIMITS, "--tmpfs", "/tmp:rw,size=2g,mode=1777",
             *(arg for here, there in mounts.items() for arg in ("-v", f"{here}:{there}:ro")), "--workdir", "/osworld", image(IMAGE),
             "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from examiner import main; main()",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
@@ -51,7 +51,8 @@ class Exam:
         return self
 
     def __exit__(self, *_: Any) -> None:
-        self._process.communicate()
+        with in_time(self._process, self.name):
+            self._process.communicate()
         self._log.close()
 
     def set_up(self, with_answer: bool = False) -> bool:
@@ -68,10 +69,12 @@ class Exam:
     def save_files(self, archive: Path) -> None:
         """What the user has at the end, without the settings of the programs."""
         with archive.open("xb") as file:
-            podman("exec", self.desktop.name, "tar", "-c", "-C", "/home/user", "--exclude=./.*", ".", stdout=file, stderr=self._log).wait()
+            copying = podman("exec", self.desktop.name, "tar", "-c", "-C", "/home/user", "--exclude=./.*", ".", stdout=file, stderr=self._log)
+            with in_time(copying):
+                copying.wait()
 
     def _ask(self, name: str, *arguments: Any) -> Any:
-        with self._server():
+        with self._server(), in_time(self._process, self.name):
             print(json.dumps([name, arguments]), file=self._process.stdin, flush=True)
             answer = json.loads(self._process.stdout.readline())
         if "error" in answer:
@@ -85,7 +88,8 @@ class Exam:
         try:
             yield
         finally:
-            server.communicate()
+            with in_time(server):
+                server.communicate()
 
 
 def run(task: Task, agent: Agent, path: str | Path, *, clips: Mapping[str, Clip] | None = None, limit: float = LIMIT_SECONDS, pointer: bool = False) -> float:

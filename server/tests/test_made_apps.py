@@ -15,6 +15,7 @@ from sd_server.native.session_file import read, read_audio
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
+from desktops.desktop import CutOff  # noqa: E402
 from made_apps import contained as containers  # noqa: E402
 from made_apps import sessions  # noqa: E402
 from made_apps.agree import changes  # noqa: E402
@@ -155,7 +156,7 @@ TASK = {
 
 
 FAKE = """
-import json, pathlib, sys
+import json, pathlib, sys, time
 place, starts = map(pathlib.Path, sys.argv[1:])
 starts.write_text(starts.read_text() + "x")
 print(json.dumps("ready"), flush=True)
@@ -163,6 +164,8 @@ for line in sys.stdin:
     program, seconds, args = json.loads(line)
     if program == "gone.py":
         sys.exit(137)
+    if program == "hangs.py":
+        time.sleep(60)
     (place / "out" / "frames").mkdir()
     (place / "out" / "frames" / args[0]).write_text(",".join(sorted(path.name for path in (place / "work").iterdir())))
     (place / "out" / "link").symlink_to("/etc/hostname")
@@ -199,7 +202,11 @@ def test_a_container_that_ends_is_replaced_by_the_next_one(rooms):
     (root / "one" / "out").mkdir(parents=True)
     assert containers.contained("gone.py", root / "one", root / "one" / "out") == "gone.py: the container ended with 137"
     assert containers.contained("look.py", root / "one", root / "one" / "out", "1.png") == ""
-    assert starts.read_text() == "xx"
+    with pytest.MonkeyPatch.context() as soon, pytest.raises(CutOff):
+        soon.setattr("desktops.desktop.PODMAN_SECONDS", 0.1)
+        containers.contained("hangs.py", root / "one", root / "one" / "out", seconds=0)
+    assert containers.contained("look.py", root / "one", root / "one" / "out", "2.png") == ""
+    assert starts.read_text() == "xxx"
 
 
 @pytest.mark.parametrize("seed", range(30))

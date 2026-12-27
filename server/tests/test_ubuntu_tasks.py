@@ -19,7 +19,7 @@ TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
-from desktops.desktop import Desktop, podman  # noqa: E402
+from desktops.desktop import CutOff, Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
 from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
 
@@ -626,6 +626,17 @@ def test_some_words_of_a_paragraph_are_named_apart_from_its_number():
 
 def test_nothing_for_training_is_made_from_the_homes_that_are_kept():
     assert all(make.is_kept(name, {"en003", "zh012c"}) for name in ("en003", "en003b", "en003d", "zh012c")) and not any(make.is_kept(name, {"en003", "zh012c"}) for name in ("en030", "zh012", "zh012d", "real003"))
+
+
+def for_one(name):
+    if name == "en002":
+        raise CutOff("a command of podman has not ended after 600 s")
+    return [{"contents": name}], []
+
+
+def test_the_tasks_of_everybody_else_stay_when_the_machine_cuts_one_person_off(tmp_path):
+    rows = make.by_person(tmp_path / "tasks.jsonl", [(for_one, name) for name in ("en001", "en002", "en003")], 1, "tasks")
+    assert [row["contents"] for row in rows] == [json.loads(line)["contents"] for line in (tmp_path / "tasks.jsonl").read_text().splitlines()] and {row["contents"] for row in rows} == {"en001", "en003"}
 
 
 def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entry():

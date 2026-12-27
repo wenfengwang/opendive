@@ -39,6 +39,7 @@ with Desktop(task.app) as desktop:
 - `act(command)` waits for the result, which says that the input was delivered. `send(command)` returns at once with an action whose `wait()` gives the result.
 - `cancel()` stops every open action.
 - `reset()` throws the container away and starts a new one.
+- Nobody waits longer than ten minutes for a command of podman. Then `CutOff` is raised and the desktop is closed. Such a run does not count, because nobody knows how it would have gone on. `in_time` does the same for a command of your own.
 - `settle()` returns once the screen has stayed the same for a second, or after 15 seconds if something on it always moves.
 - `observe()` gives the state of the application and the places of its elements, as the application last reported them. It is for checkers and reference solutions. A model must not see it.
 
