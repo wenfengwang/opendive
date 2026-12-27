@@ -39,7 +39,7 @@ from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
-from realtime_cost.score import AGAIN, CUT_SHORT, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, IN_TRAINING, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
 from task_pool import exam
 from task_pool.pool import goals, resolve
 
@@ -597,14 +597,14 @@ def test_our_own_requests_come_with_all_that_the_user_says(monkeypatch, tmp_path
     assert (task.lang, task.utterance, limits) == ("en", rows[task.id]["lines"][0]["text"], Limits(max(12, 3 * exam.steps(rows[task.id]))))
 
     monkeypatch.setattr("task_pool.exam.judge", lambda row, log: {"moment": "planned", "right": True, "damage": [], "went_on": [], "passed": len(log.all("state")) == 1})
-    for name, states in ((task.id, [(0, None)]), ("plain-cal_rsvp-zh", [(0, None), (1, None)])):
+    for name, states in ((task.id, [(0, None)]), ("plain-sheet_bold-zh", [(0, None), (1, None)])):
         finished(tmp_path, name, "live-trained", states)
         verdict = after_the_change(rows[name], tmp_path / f"{name}-live-trained", crashed=False)
         (tmp_path / f"{name}-live-trained" / "result.json").write_text(json.dumps({"task": name, "condition": "live-trained", "stop": "finish", "suite": POOL, "language": name[-2:], **verdict}))
-    assert verdict["family"] == "calendar-change" and after_the_change(rows[task.id], tmp_path, crashed=True) == {"change": "stop", "family": "mail-mark", "success": False, "verdict": {}}
+    assert (verdict["family"], verdict["in real programs"]) == ("sheet-format", True) and after_the_change(rows[task.id], tmp_path, crashed=True) == {"change": "stop", "family": "mail-mark", "in real programs": False, "success": False, "verdict": {}}
     show([tmp_path])
     found = figures(capsys.readouterr().out)
-    assert [found[row] for row in ("Tasks", "Says it in one go", "Says stop", "The user speaks again")] == [["2"], ["0 of 1"], ["1 of 1"], ["as soon as the planned part was done 2"]]
+    assert [found[row] for row in ("Tasks", "Says it in one go", "Says stop", *IN_TRAINING.values(), "The user speaks again")] == [["2"], ["0 of 1"], ["1 of 1"], ["0 of 1"], ["1 of 1"], ["as soon as the planned part was done 2"]]
 
 
 def test_one_person_says_all_the_lines_of_a_request_of_our_own(monkeypatch, capsys):

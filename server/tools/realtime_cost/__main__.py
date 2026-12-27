@@ -298,12 +298,13 @@ def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[s
     from sd_server import eventlog
     from task_maker.exam import judge
     from task_pool import exam
+    from task_pool.pool import in_real_programs
 
     log = None if crashed else eventlog.load(folder / f"{folder.name}.jsonl")
     if "worlds" in row:
         verdict, about = {} if crashed else judge(row, row["worlds"], log), {"change": row["lines"][0]["kind"]}
     else:
-        verdict, about = {} if crashed else exam.judge(row, log), {"change": row["kind"], "family": exam.family(row)}
+        verdict, about = {} if crashed else exam.judge(row, log), {"change": row["kind"], "family": exam.family(row), "in real programs": any(map(in_real_programs, exam.named(row)))}
     return {"success": verdict.get("passed", False), **about, "verdict": verdict}
 
 
