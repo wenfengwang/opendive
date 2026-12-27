@@ -44,24 +44,36 @@ def decided(codec: Codec, spans: Sequence[Span], digits: int) -> list[bool]:
     return out
 
 
-def known(codec: Codec, session: Session) -> tuple[Session, Drawn]:
-    """The try, and for each token to learn the logarithm of its chance in the service and whether it is part of a point. Units that the model wrote in other tokens than a training are left out."""
-    units, drawn = [], []
+def known(codec: Codec, session: Session) -> tuple[Session, Drawn, int]:
+    """The try, for each token to learn the logarithm of its chance in the service and whether it is part of a point, and how many tokens the model drew in the whole try. Units that it wrote in other tokens than a training are left out."""
+    units, drawn, length = [], [], 0
     for unit in session.units:
+        spans = codec.encode_reply(unit.reply)
+        chosen = decided(codec, spans, session.info["digits"])
+        length += sum(chosen)
         if unit.learn:
-            spans = codec.encode_reply(unit.reply)
-            if unit.info["wrote"] == codec.show(spans) and len(unit.info["odds"]) == sum(len(span.ids) for span in spans):
-                drawn += [(odd, not outside) for odd, learned, outside in zip(unit.info["odds"], decided(codec, spans, session.info["digits"]), decided(codec, spans, 0)) if learned]
+            if unit.info["wrote"] == codec.show(spans) and len(unit.info["odds"]) == len(chosen):
+                drawn += [(odd, not outside) for odd, learned, outside in zip(unit.info["odds"], chosen, decided(codec, spans, 0)) if learned]
             else:
                 unit = replace(unit, learn=0)
         units.append(unit)
-    return replace(session, units=tuple(units)), drawn
+    return replace(session, units=tuple(units)), drawn, length
 
 
-def alike(sessions: Sequence[Session], drawn: Sequence[Drawn]) -> list[Session]:
-    """All tries count the same, however long they are. Otherwise a few long ones would decide nearly everything."""
-    usual = sum(map(len, drawn)) / max(1, sum(map(bool, drawn)))
-    return [replace(session, units=tuple(replace(unit, learn=unit.learn * usual / max(1, len(some))) for unit in session.units)) for session, some in zip(sessions, drawn)]
+def alike(sessions: Sequence[Session], lengths: Sequence[int]) -> list[Session]:
+    """All tries count the same, however long they are. Otherwise a few long ones would decide nearly everything.
+
+    The length of a try is all that was drawn in it, also where nothing is learned. If a task always went wrong, only the word that ends the try is learned, and that must not count as much as a whole try.
+    This word keeps its weight, because it is one decision in every try. Divided, it would count most in short tries. Those are more often right, so the model would learn to say sooner that it is finished, whether it is or not.
+    """
+    learning = [length for session, length in zip(sessions, lengths) if any(unit.learn for unit in session.units)]
+    usual = sum(learning) / max(1, len(learning))
+
+    def share(session: Session, length: int) -> Session:
+        *units, end = [replace(unit, learn=unit.learn * usual / length) for unit in session.units]
+        return replace(session, units=(*units, session.units[-1] if session.info["end"] == "finish" else end))
+
+    return [*map(share, sessions, lengths)]
 
 
 def write(session: Session, place: Path, codec: Codec, views: Views) -> Iterator[tuple[Sequence[Span], Sequence[int]]]:
@@ -111,10 +123,10 @@ def practice(args: argparse.Namespace) -> None:
             continue
         began = time.monotonic()
         written, about = load(here / "learn.jsonl", ("train",))
-        sessions, drawn = zip(*(known(model.codec, session) for session in written))
+        sessions, drawn, lengths = zip(*(known(model.codec, session) for session in written))
         other = sum(bool(unit.learn) for session in written for unit in session.units) - sum(bool(unit.learn) for session in sessions for unit in session.units)
         plan, parts = [np.arange(k, min(k + AT_ONCE * cards, len(sessions))) for k in range(0, len(sessions), AT_ONCE * cards)], []
-        updates = Updates(alike(sessions, drawn), here, plan, args.positions, model.codec, model.processor, write, card, cards)
+        updates = Updates(alike(sessions, lengths), here, plan, args.positions, model.codec, model.processor, write, card, cards)
         for some, more in zip(plan, batches(updates, 0, WORKERS)):
             parts += [part | {"sessions": some[part["sessions"]].tolist()} for part in more if len(part["targets"])]
         read = time.monotonic()

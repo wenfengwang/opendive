@@ -120,7 +120,7 @@ def drawn_by(codec, session, digits=2):
     for unit in session.units:
         spans = codec.encode_reply(unit.reply)
         units.append(replace(unit, info={"wrote": codec.show(spans), "odds": [-0.01 * (n + 1) for n in range(sum(len(span.ids) for span in spans))]}))
-    return replace(session, units=tuple(units), info={"digits": digits})
+    return replace(session, units=tuple(units), info={"end": "silent"} | session.info | {"digits": digits})
 
 
 def test_a_unit_in_other_tokens_is_left_out(codec):
@@ -128,19 +128,37 @@ def test_a_unit_in_other_tokens_is_left_out(codec):
     first, second, third, last = session.units
     second = replace(second, info=second.info | {"wrote": second.info["wrote"].replace(",", ", ")})
     third = replace(third, info=third.info | {"odds": third.info["odds"][1:]})
-    kept, drawn = learner.known(codec, replace(session, units=(first, second, third, last)))
+    kept, drawn, length = learner.known(codec, replace(session, units=(first, second, third, last)))
     assert weights(kept) == [0.5, 0, 0, 0.5]
-    assert len(drawn) == len(first.info["odds"]) - 4 + 1 and [odd for odd, _ in drawn][-1] == -0.01
+    assert len(drawn) == len(first.info["odds"]) - 4 + 1 and length == 3 * len(drawn) - 2 and [odd for odd, _ in drawn][-1] == -0.01
     assert [round(-100 * odd) for odd, point in drawn if point] == [len('<{"CLICK":[') + n for n in (1, 2, 5, 6)]
+
+
+def test_the_word_that_ends_a_try_is_one_decision_however_long_the_try_is(codec):
+    long = [CLICK] * 9
+    tries = [
+        tried("a", "finish", True, CLICK), tried("a", "finish", False, *long), tried("a", "silent", False, *long),
+        tried("b", "finish", False, CLICK), tried("b", "finish", False, *long), tried("c", "finish", True, CLICK),
+    ]
+    sessions, _, lengths = zip(*(learner.known(codec, session) for session in weigh([drawn_by(codec, session) for session in tries])))
+    found = learner.alike(sessions, lengths)
+    last = [session.units[-1].learn for session in found if session.info["end"] == "finish"]
+    # One of three is right in the first task, none in the second and all in the third, and of the five that said that they were finished, two were.
+    assert last == pytest.approx([2 / 3 + 0.6, -1 / 3 - 0.4, -0.4, -0.4, 0.6])
+    assert sum(last) == pytest.approx(2 / 3 - 1 / 3)
+    others = [sum(abs(unit.learn) * sum(learner.decided(codec, codec.encode_reply(unit.reply), 2)) for unit in session.units) for session in (found[0], found[2])]
+    first, _, stuck, *always = found
+    assert others[1] == pytest.approx(sum(lengths) / 6 / 3) and first.units[1].learn / stuck.units[1].learn == pytest.approx(-2 * lengths[2] / lengths[0])
+    assert all(weight == 0 for session in always for weight in weights(session)[:-1])
 
 
 def test_every_try_counts_the_same_and_the_service_is_compared_token_by_token(codec, one_view):  # noqa: F811
     long = drawn_by(codec, next(read(EXAMPLES / "train.jsonl")))
     # The model of these tests doesn't draw thoughts.
     long = drawn_by(codec, replace(long, units=tuple(replace(unit, reply=replace(unit.reply, thought=""), learn=0.5) for unit in long.units)))
-    short = replace(long, id="short", units=tuple(replace(unit, learn=-0.25 * (n == 1)) for n, unit in enumerate(long.units)))
-    sessions, drawn = zip(*(learner.known(codec, session) for session in (long, short)))
-    updates = Updates(learner.alike(sessions, drawn), EXAMPLES, [np.arange(2)], 5000, codec, SimpleNamespace(image_processor=None), learner.write)
+    short = replace(long, id="short", units=tuple(replace(unit, learn=-0.25) for unit in long.units[:2]))
+    sessions, drawn, lengths = zip(*(learner.known(codec, session) for session in (long, short)))
+    updates = Updates(learner.alike(sessions, lengths), EXAMPLES, [np.arange(2)], 5000, codec, SimpleNamespace(image_processor=None), learner.write)
     parts = updates[0]
     total = {number: sum(part["weights"][part["rows"] == row].sum() for part in parts for row, one in enumerate(part["sessions"]) if one == number) for number in (0, 1)}
     count = {number: sum((part["rows"] == row).sum() for part in parts for row, one in enumerate(part["sessions"]) if one == number) for number in (0, 1)}
@@ -292,7 +310,7 @@ def test_a_practice_does_learns_and_keeps_what_is_needed_to_go_on(start, tmp_pat
 def test_a_practice_goes_on_in_the_middle_of_a_step(start, tmp_path):
     root = tmp_path / "root"
     with pytest.raises(SystemExit, match="still no new weights"):
-        start(Machine(root, sometimes, learns=False), 1, minutes=0.001)
+        start(Machine(root, sometimes, learns=False), 1, minutes=0.02)
     assert not (root / "log.jsonl").exists() and (root / "step-001" / "learn.jsonl").exists()
     again = Machine(root, sometimes)
     start(again, 1)

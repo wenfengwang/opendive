@@ -42,7 +42,7 @@ To see whether it has helped, let the model before and the model after do tasks 
 1. **It chooses 16 tasks.** Up to 12 of them are tasks that the model did sometimes and sometimes not in its last eight tries, those with the fewest turns first. Only such tasks show what makes the difference. The others are drawn from all that are left, so that the log also shows if something else gets worse.
 2. **The model does each of them eight times,** in real time. It draws at random what it does, when, and the first two digits of each number of a point (`t1d2`). A try is right if the task is done, nothing else has changed, and the model has said that it is finished.
 3. **Every try gets a weight:** one if it was right and zero if not, minus the average of all tries of its task. If the model always gets a task wrong, that is zero, and nothing would tell it to stop saying that it is finished. So where it ends the try by saying so, the weight also has how much better the try was than all others that ended like this. A try that goes on until its last action teaches nothing. It is the longest of all and says the same again and again.
-4. **The model learns once from all of them,** as in any training with [weights](../../../docs/training.md#weights). Every try counts the same, however long it is, or a few long ones would decide nearly everything. Only what was drawn is learned.
+4. **The model learns once from all of them,** as in any training with [weights](../../../docs/training.md#weights). Every try counts the same, however long it is, or a few long ones would decide nearly everything. Only the word that ends a try keeps its own weight, because it is one decision in a long try as in a short one. Only what was drawn is learned.
 
 The practice ends by itself with a step in which
 
@@ -74,7 +74,8 @@ In [our trial](https://github.com/wenfengwang/opendive/issues/53#issuecomment-81
 We have tried the loop on two 96 GB GPUs, with 16 tasks in a step, eight tries of each and eight sessions of the model at once.
 
 - **The first step** took 16 minutes. The tries took 11 of them, including the start of the service, and the learning almost five, with up to 67 GB. The chances in the service and in the training were 1.3% apart on average, and 3.7% in the digits of points.
-- **The second step** had 108 of its 128 tries when we stopped it. With the new weights, 48 of them were right, and before the practice, 18 of 48 tries of the same tasks. So we can't tell whether they went better. But they took longer, with 24 actions on average instead of 17. The 95% interval of the difference goes from 1 to 18, and we don't know yet whether the learning did that.
+- **The second step** had 108 of its 128 tries when we stopped it. With the new weights, 48 of them were right, and before the practice, 18 of 48 tries of the same tasks. So we can't tell whether they went better. But they took longer, with 24 actions on average instead of 17. The 95% interval of the difference goes from 1 to 18.
+- **The weights have changed since this trial.** In its first step, the word that ends a try had 40% of all weight, and it was pushed down 1.8 times as much as up. Most of the push down came from three tasks that always went wrong. With the weights of today, the word would have 12% in the same tries, and be pushed up as much as down. We don't know yet whether the old weights made the tries longer, and nothing has been practiced with the new ones.
 - **Eight sessions were too many for one GPU.** In the first step, 19 of 3,428 answers came more than a second late. In the second one, with its longer tries, 234 of 4,549 did.
 
 An earlier version went through three whole steps. The chances were 1.2% to 1.3% apart in them, and 3.2% to 3.9% in the digits of points.

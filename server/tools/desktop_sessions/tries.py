@@ -131,7 +131,8 @@ def attempt(each: Try, engine: Remote, turn: AbstractContextManager, out: Path, 
         file.writeframes(np.clip(np.round(np.concatenate(model.heard) * 32768), -32768, 32767).astype("<i2").tobytes())
     (folder / "said.json").write_text(json.dumps(model.said(), ensure_ascii=False), encoding="utf-8")
     row = {"run": each.name, "task": task.id, "way": each.way.name, "number": each.number, "request": task.utterance, "model": engine.name, **scored(each)} | row
-    (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    (folder / "result.part").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    (folder / "result.part").rename(folder / "result.json")
     return row
 
 
