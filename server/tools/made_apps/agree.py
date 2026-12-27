@@ -96,7 +96,9 @@ def put(at: Any, path: str, value: Any) -> None:
     """Sets one place in a state, which may be a new one at the end of a list."""
     *way, last = (int(key) if key.isdigit() else key for key in path.split("."))
     for key in way:
-        at = at[key] if isinstance(at, list) else at.setdefault(str(key), {})
+        if isinstance(at, dict) and at.get(str(key)) is None:
+            at[str(key)] = {}
+        at = at[key if isinstance(at, list) else str(key)]
     if isinstance(at, list) and last == len(at):
         at.append(value)
     else:

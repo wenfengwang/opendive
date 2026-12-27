@@ -46,6 +46,12 @@ const RT = (() => {
   } } });
   function mix(text) { let sum = 7; for (let i = 0; i < text.length; i++) sum = Math.imul(sum, 31) + text.charCodeAt(i) | 0; return sum; }
 
+  // Each application asks its questions in a place of its own and with the buttons in an order of its own. Otherwise the right button would be in the same spot in all of them.
+  seed = mix(code);
+  const [ACROSS, DOWN, WIDE, SIDE, TURNED] = Array.from({ length: 5 }, () => Sums.random());
+  const BOX = `left:clamp(240px, ${Math.round(18 + 64 * ACROSS)}%, 100% - 240px);top:clamp(130px, ${Math.round(16 + 60 * DOWN)}%, 100% - 130px);width:${Math.round(300 + 160 * WIDE)}px`;
+  const BUTTONS = `justify-content:${['flex-start', 'center', 'flex-end', 'space-between'][Math.floor(4 * SIDE)]};flex-direction:${TURNED < 0.5 ? 'row' : 'row-reverse'}`;
+
   const known = {};
   function similar(name) {
     if (name in known) return known[name];
@@ -183,7 +189,7 @@ const RT = (() => {
       .replace(HOVERED, tag => (/\sonclick\s*=/.test(tag) ? tag.replace(/\sonmouse(?:enter|over|down)\s*=\s*"[^"]*"/g, '') : tag.replace(/\sonmouse(?:enter|over|down)(\s*=)/, ' onclick$1'))).replace(STOP, '$1data-stop').replace(HANDLER, '$1data-on$2$3').replace(/(<input[^>]*\stype=)(["'])(number|date|time|month|week|datetime-local)\2/g, '$1$2text$2 data-kind="$3"');
     const { rtNote, rtAsk } = state.ui || {};
     if (rtNote !== undefined || rtAsk) {
-      out += `<div class="rt-shade" data-modal><div class="rt-box"><p>${esc(rtAsk ? rtAsk.text : rtNote)}</p><div>${rtAsk ? `<button data-onclick="rtAnswer(false)">${chinese ? '取消' : 'Cancel'}</button>` : ''}<button data-onclick="rtAnswer(true)">${chinese ? '确定' : 'OK'}</button></div></div></div>`;
+      out += `<div class="rt-shade" data-modal><div class="rt-box" style="${BOX}"><p>${esc(rtAsk ? rtAsk.text : rtNote)}</p><div style="${BUTTONS}">${rtAsk ? `<button data-onclick="rtAnswer(false)">${chinese ? '取消' : 'Cancel'}</button>` : ''}<button data-onclick="rtAnswer(true)">${chinese ? '确定' : 'OK'}</button></div></div></div>`;
     }
     return out;
   }
