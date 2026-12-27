@@ -269,8 +269,8 @@ class Watched:
         self.answers.write(json.dumps(row, ensure_ascii=False) + "\n")
         self.ending.count(seen.get("kind"))
         if seen.get("kind") in ("finish", "impossible") or self.ending.half_over:
-            # Some users wait with what they want to add until a part is done. If that takes too long, they say it anyway.
-            desktop.annotate(overdue=True)
+            # Some users wait with what they want to add until a part is done. If that takes too long, they say it anyway. The number tells after which line.
+            desktop.annotate(overdue=self.session.user.last()[0])
         return done
 
 

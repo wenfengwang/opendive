@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clear_moments.early import heard
-from sd_server.native.format import Status, action_to_json
+from sd_server.native.format import Action, Status, action_to_json
 from sd_server.native.session_file import Session, StoredUnit, read
 
 GROUPS = DESKTOPS, SMALL, PEOPLE, REAL = "our own desktops", "small applications", "recorded by people", "other real software"
@@ -87,17 +87,21 @@ def answers(session: Session, request: Request) -> Iterator[tuple[int, str]]:
         yield k, "not learned" if not unit.learn else "acts" if unit.reply.action else "waits for more" if more else "waits after the end"
 
 
+def kind(action: Action) -> str:
+    (name, body), = action_to_json(action).items()
+    if name == "CLICK" and isinstance(body, dict):
+        return "right click" if body.get("button") == "right" else {2: "double click", 3: "triple click"}.get(body.get("count"), "click")
+    return name.lower()
+
+
 def need(session: Session, unit: StoredUnit) -> str:
     """What a step needs: on our own desktops by the control, in small applications as their maker says, and in other sessions by the kind of action."""
-    where, target = origin(session), unit.info.get("target") or ""
-    (name, body), = action_to_json(unit.reply.action).items()
-    if name == "CLICK" and isinstance(body, dict):
-        name = "right click" if body.get("button") == "right" else {2: "double click", 3: "triple click"}.get(body.get("count"), "click")
+    where, target, name = origin(session), unit.info.get("target") or "", kind(unit.reply.action)
     if where == DESKTOPS:
-        if name == "HOVER" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
+        if name == "hover" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
             name = "scroll"
-        return next((what for rule, what in CONTROLS if re.match(rule, target)), name.lower())
-    return session.info.get("first", name.lower()) if where == SMALL else name.lower()
+        return next((what for rule, what in CONTROLS if re.match(rule, target)), name)
+    return session.info.get("first", name) if where == SMALL else name
 
 
 def program(session: Session, k: int) -> str:
