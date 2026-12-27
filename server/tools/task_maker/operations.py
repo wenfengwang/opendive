@@ -213,9 +213,11 @@ class MailMove(Operation):
         return {"set": {f"mail.{m}.folder": None if to == "inbox" else to for m in mails}}
 
     def routes(self, w, mails, to):
-        if to == "inbox":
-            return ["open"]
-        return ["tick"] if len(mails) > 1 else (["hover", "tick", "open"] + ["key"] * (to == "archive") if to != "spam" else ["tick", "open"]) + ["search"]
+        if to == "inbox" or len(mails) > 1:
+            return ["open"] if to == "inbox" else ["tick"]
+        # A mail that is open has a button for the archive only if it is in the inbox.
+        opened = [] if to == "archive" and w.mails[mails[0]]["folder"] != "inbox" else ["open", "search"] + ["key"] * (to == "archive")
+        return ["hover"] * (to != "spam") + ["tick", *opened]
 
     def typed(self, w, route, mails, to):
         return w.mails[mails[0]]["from"]["name"] if route.startswith("search") else None
