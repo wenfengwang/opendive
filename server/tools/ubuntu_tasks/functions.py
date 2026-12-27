@@ -15,6 +15,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import PurePath
 from typing import Any
 
@@ -389,6 +390,24 @@ IMPRESS = [
     Function("simpress", "SearchDialog", ("all slides",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere on the slides “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 1.5),
 ]
 
+
+def another(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    """What somebody may write over what stands in a table: a number of about that size, another word of the column, or a day not far from that one."""
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    letters, row = re.match(r"([A-Z]+)(\d+)", place["at"][0]["cells"]).groups()
+    there = {letter(c): [r[c] for r in t["rows"]] for c in range(len(t["headings"]))}.get(letters, [])
+    n = int(row) - t["top"] - 1
+    now = there[n] if 0 <= n < len(there) else ""
+    if isinstance(now, int | float):
+        some = [v for v in (round(now * rng.uniform(0.45, 1.7), len(str(now).partition(".")[2]) or None) for _ in range(20)) if v not in there]
+        return {"value": some[0], "named": f"the number {some[0]}"} if some else None
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", now):
+        day = str(date.fromisoformat(now) + timedelta(days=rng.choice((-1, 1)) * rng.randint(3, 25)))
+        return {"value": day, "named": f"the date {day}", "day": True}
+    words = sorted({w for w in there if isinstance(w, str) and re.match(r"[^\d\s].{0,23}$", w)} - {now}) if now else []
+    return {"value": (word := rng.choice(words)), "named": f"“{word}”"} if words else None
+
+
 # To take away what something looks like, and to write into a cell that may hold something already. They have no places, because only the pairs of either.py ask for them.
 AWAY = [
     *(Function(app, f"no {id}", (), run(command, **args), so, looks=True) for app in ("scalc", "swriter", "simpress") for id, command, args, so in (
@@ -401,7 +420,7 @@ AWAY = [
     Function("swriter", "no CommonAlignHorizontalCenter", (), run("CommonAlignLeft"), "it is at the left edge of the page", looks=True),
     Function("scalc", "no FormatCellDialog background", (), run("BackgroundColor", BackgroundColor=-1), "the cells have no color behind them any more", looks=True),
     *letters("swriter", "FontDialog", (), 1),
-    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", given="the number or the words that stand there afterwards", clicks=3),
+    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "typed", "args": {"words": v["value"]}} if v.get("day") else {"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", another, "the number or the words that stand there afterwards", 3),
 ]
 
 def does(function: Function, value: Any) -> str:

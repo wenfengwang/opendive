@@ -2291,7 +2291,7 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
         ends = {"enum": ["", *files.SORTS]}
         return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*terminal.BY_ID, "open", "other"]}, path=text(200), ending=ends, name=text(80), to=text(200), line=text(160), word=text(60), number={"type": "integer", "minimum": 0, "maximum": 999}), SAY["where"]["terminal"]
     apps, either = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])], task.get("what") == "either"
-    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places or task.get("what") == "few words" and f.id in FEW_WORDS)])}
+    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places or f.id in task.get("functions", ()) or task.get("what") == "few words" and f.id in FEW_WORDS)])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
     names = [*options, *(["formula"] if "scalc" in apps else []), "open", "other"]
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]
