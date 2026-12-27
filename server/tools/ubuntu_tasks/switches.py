@@ -19,8 +19,8 @@ ON = {"on": "is on", "off": "is off"}
 # These change how the mouse or the screen works, so nothing else can be asked for with them, and nobody begins with them.
 LAST = ("Primary Button", "Zoom")
 WHERE = {"settings": "in the settings of the computer", "nautilus": "in the file manager", "browser": "in the settings of the web browser"}
-# The size of the icons belongs to only one of the two views.
-APART = {"Show files as", "Size of the icons"}
+# The size of the icons belongs to only one of the two views, and the second of each other pair is grayed out while the first one is off.
+APART = ({"Show files as", "Size of the icons"}, {"Search", "Files"}, {"File History", "File History Duration"}, {"Show Volumes and Devices", "Include Unmounted Volumes"}, {"Show Volumes and Devices", "Include Network Volumes"})
 SORT = "Sort the folder "
 
 
@@ -88,7 +88,7 @@ def pick(rng: random.Random, app: str, count: int) -> tuple[list[tuple[Switch, s
         near = [s for s in some if picked and s.page == picked[-1][0].page]
         among = near if near and rng.random() < 0.6 else some
         s = rng.choices(among, [x.weight for x in among])[0]
-        some = [x for x in some if not x.keys & s.keys and {x.name, s.name} != APART]
+        some = [x for x in some if not x.keys & s.keys and {x.name, s.name} not in APART]
         now = rng.choice([o for o in s.options if o != s.default]) if s.name not in LAST and rng.random() < 0.45 else s.default
         if now != s.default:
             start |= s.options[now]

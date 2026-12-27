@@ -44,6 +44,8 @@ MARGIN = 2
 AT_ONCE = 0.15
 LONGEST = 34
 STOP, EARLY = 0.5, 0.7
+# What sounds at first as if the work had to end.
+HALT = {"en": r"\W*(\w+\W+)?(stop|no|wait|hold on|never mind|sorry|cancel|forget|don't)\b", "zh": r".{0,3}(停|不对|不是|不要|不用|别|算了|等等|等一下|错了|取消)"}
 # What sounds as if all of it had to be done once more, what speaks of taking something back, and what speaks against it.
 AGAIN = {"en": r"\b(start(ing)? (it )?(all )?(over|again)|from scratch|redo|(do|doing|try|run)\b.{0,20}\bagain)\b", "zh": r"重来|重新(开始|来|做)|重做|从头|再[来做]一[遍次]"}
 BACK = {"en": r"\b(undo|revert|restore|(put|change|take|switch|bring)\b.{0,40}\bback)\b", "zh": r"撤|恢复|还原|[改退变]回"}
@@ -294,6 +296,8 @@ def written(w: World, row: Row, line: Row, writer: Model, seed: int, tries: list
         raise Bad(f"{said!r}: " + say["all_again"])
     if kind != "add" and not undone and re.search(BACK[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["nothing_back"])
+    if kind == "add" and re.match(HALT[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["like_a_stop"])
     if kind == "switch" and not re.search(OFF[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["one_more"])
     if kind == "switch" and re.search(FIRST[w.lang], said, re.I):
