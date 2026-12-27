@@ -164,6 +164,8 @@ def photos(w: World, change: Row, rng: random.Random) -> Iterator[Start]:
 
 
 STARTS = {f.__name__: f for f in (mail, calendar, shop, sheet, settings, photos)}
+# What a change is about if it can begin on another screen. Opening a folder or a tab can not.
+ABOUT = {"mail": {"mail", "mails"}, "calendar": {"event", "start"}, "shop": {"product", "kind"}, "sheet": {"cell"}, "settings": {"name"}, "photos": {"photo"}}
 
 
 def makes_sense(row: Row, w: World) -> bool:
@@ -179,7 +181,7 @@ def elsewhere(row: Row, w: World, rng: random.Random) -> list[Row]:
     """The task from every such screen. `before` has the inputs that lead there."""
     first, *others = row["changes"]
     app = OPERATIONS[first["op"]].app
-    if app not in STARTS or not makes_sense(row, w):
+    if app not in STARTS or not ABOUT[app] & first["args"].keys() or not makes_sense(row, w):
         return []
     out = []
     for start in STARTS[app](w, first, rng):

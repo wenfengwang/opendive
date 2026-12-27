@@ -188,16 +188,6 @@ class ChatGo(Prepared):
         return chat.to_conv(o, conversation)
 
 
-class ChatDetails(Prepared):
-    app, look = "chat", True
-
-    def holds(self, o, conversation):
-        return bool(o.state.get("chat", {}).get("details"))
-
-    def step(self, w, o, route, conversation):
-        return chat.to_conv(o, conversation) if chat.CH(o)["active"] != conversation else [Click(("chat.ch_info",))]
-
-
 class MailGo(Prepared):
     app, look = "mail", True
 
@@ -226,7 +216,6 @@ FINAL: dict[str, Operation] = {
     "delete_gone": DeleteGone(),
     # Something else that the user asks for instead.
     "chat_go": ChatGo(),
-    "chat_details": ChatDetails(),
     "mail_go": MailGo(),
 }
 

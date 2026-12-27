@@ -26,6 +26,12 @@ RULES = """You operate a desktop computer for a user, with nothing but the mouse
 - What you type into a box of a toolbar or a dialog often takes effect only once you press enter.
 - As soon as the screen shows that the request is done, call finish. If the request is a question, find the answer on the screen and say it in finish."""
 
+ONE, FURTHER = "The user makes one request.", (
+    "The user makes a request, and may say more while you are at work. If several things are asked for, do them in the order in which they were said, one after the other. "
+    "As soon as the user says more, do what is wanted after everything that has been said: "
+    "what is off is not done any more, what is done already although it is off now has to become what it was before, and everything else that was asked for still counts."
+)
+
 SENTENCE = (
     'What you do now and with which thing, as one short sentence, always in English, for example "Open the Extensions menu." or "Type the new title." '
     "Call the thing by the name written on it. No coordinates or other places in numbers. At most 10 words."
@@ -158,10 +164,14 @@ def png(picture: Image.Image) -> bytes:
 
 
 class Talk:
-    """The conversation about one task. Only the last few pictures stay in it."""
+    """The conversation about one task. Only the last few pictures stay in it. With `further` the user may say more."""
 
-    def __init__(self, request: str, hint: str = ""):
-        self.messages: list[dict[str, Any]] = [{"role": "system", "content": RULES}, {"role": "user", "content": f"{request}\n\nHint: {hint}" if hint else request}]
+    def __init__(self, request: str, hint: str = "", further: bool = False):
+        self.messages: list[dict[str, Any]] = [{"role": "system", "content": RULES.replace(ONE, FURTHER) if further else RULES}]
+        self.hear(request, hint)
+
+    def hear(self, said: str, hint: str = "") -> None:
+        self.messages.append({"role": "user", "content": f"{said}\n\nHint: {hint}" if hint else said})
 
     def show(self, picture: bytes) -> None:
         shown = {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(picture).decode()}}

@@ -57,7 +57,7 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
         from .in_turn import LIMITS
 
         rows = made(args.made)
-        return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else ())))
+        return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else (6, 60) if rows[name].get("way") else ())))
                 for name in args.task or rows}
     if args.popups:
         from .popups import popups

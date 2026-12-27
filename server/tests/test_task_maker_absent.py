@@ -289,11 +289,11 @@ class Script:
     """Both models: each question gets the answer that fits its schema."""
 
     def __init__(self, **answers):
-        self.answers = answers
+        self.answers = {"points": lambda user, fields: {"points": ["yes"] * fields["points"]["minItems"], "more": "no"}, "joined": lambda user, fields: dict.fromkeys(fields, "no")} | answers
 
     def ask(self, system, user, schema, **_):
         fields = schema["properties"]
-        name = next(name for name in ("functions", "request", "said", "answer", "changes", "content", "fits", "verdicts", "verdict", "sounds") if name in fields)
+        name = next(name for name in ("functions", "points", "joined", "request", "said", "answer", "changes", "content", "fits", "verdicts", "verdict", "sounds") if name in fields)
         given = self.answers[name]
         given = given(user, fields) if callable(given) else given
         return given if isinstance(given, dict) else {name: given}
