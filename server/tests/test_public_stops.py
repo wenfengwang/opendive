@@ -207,8 +207,13 @@ def test_a_session_that_does_not_stop_is_not_cut(tmp_path):
     assert cut({}) and not cut(late) and cut(late | {1: StoredUnit(reply=Reply("", INTERRUPT))}) and not cut({1: StoredUnit(result=DONE, reply=Reply("", Click((1, 1))))})
 
 
-def test_a_line_without_a_pause_is_not_cut():
+def test_a_line_is_only_cut_at_a_pause_and_where_these_words_are_said():
     assert stops.in_two(with_a_line("Stop it now please."), "Stop it", "now please.") is None
+    session = with_a_line()
+    assert stops.in_two(session, "Stop it", "Make the sky red instead.") and not stops.in_two(session, "Please stop", "make the sky red instead.") and not stops.in_two(session, "Stop it", "Paint the sky red instead.")
+    line = session.info["midway"]["said"][0]
+    late = replace(session, info=session.info | {"midway": {"kind": "switch", "said": [line | {"starts": line["starts"] + 1}]}})
+    assert not stops.in_two(late, "Stop it", "Make the sky red instead.")
 
 
 def test_the_command_writes_a_list_that_passes_the_check(tmp_path):

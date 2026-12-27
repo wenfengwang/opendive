@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from public_data.midway import clips_of, end_of
+from public_data.parts import plain
 from public_data.sample import rank
 from public_data.sessions import PHASE, WRITER, listed
 from public_data.workers import workers
@@ -259,13 +260,13 @@ def build(session: Session, order: Row, clips: Mapping[str, Clip], folder: Path,
 
 
 def in_two(session: Session, first: str, second: str) -> tuple[float, Row, Row] | None:
-    """Where the line that the user says first after the request can be cut into these two parts: the moment between them, and both parts with their times. None if there is no pause."""
+    """Where the line that the user says first after the request can be cut into these two parts: the moment between them, and both parts with their times. None if there is no pause, or if other words are said there."""
     line = session.info["midway"]["said"][0]
     words = [word for word in session.info["words"] if line["starts"] - 0.01 <= word["t"] and word["end"] <= line["ends"] + 0.01]
-    ends = end_of(words, first)
-    following = next((word["t"] for word in words if word["t"] >= ends), None)
-    if following is None or following - ends < PAUSE:
+    count = next((count for count in range(len(words)) if "".join(plain(word["text"]) for word in words[:count]) == plain(first)), 0)
+    if not count or not plain(second).startswith(plain(words[count]["text"])) or words[count]["t"] - words[count - 1]["end"] < PAUSE:
         return None
+    ends, following = words[count - 1]["end"], words[count]["t"]
     parts = {"kind": "stop", "text": first, "starts": line["starts"], "ends": ends, "clear": line["clear"]}, {"kind": line["kind"], "text": second, "starts": following, "ends": line["ends"]}
     return round((ends + following) / 2, 3), *parts
 
