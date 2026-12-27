@@ -131,6 +131,7 @@ def shell():
         patch.syspath_prepend(str(TOOLS / "ubuntu_tasks"))
         here = importlib.import_module("shell")
         patch.setattr(here.inside, "HOME", Path(folder) / "home")
+        patch.setattr(here.inside, "MARKS", Path(folder) / "bookmarks")
         here.inside.HOME.mkdir()
 
         def after(home, ways):
