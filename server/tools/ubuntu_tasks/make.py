@@ -1767,6 +1767,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{m[0]}” means another line"
     if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, said, re.IGNORECASE)):
         return f"“{m[0]}” takes away what is to be there"
+    if this == "cursor" and (m := re.search(r"\b(selection|selected|highlighted)\b|选中|选定|所选|选区", said, re.IGNORECASE)):
+        return f"the cursor stands there, but nothing is selected: “{m[0]}”"
     if m := re.search(r"光标(停|放|移|留|定位|落)|\b(leave|put|place|move|keep) (the |my )?cursor\b", said, re.IGNORECASE):
         return f"nobody has asked where the cursor goes: “{m[0]}”"
     if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):

@@ -641,6 +641,7 @@ def test_a_request_says_as_much_as_is_checked():
     lined, rest = cell | {"function": "UnderlineDouble"}, row | {"place": {"kind": "column", "at": [{"sheet": "Visits", "columns": ["B", "B"]}], "says": "all cells in column B, “Fee”, except the one in row 2, “Mina Falk”, in the tab “Visits”", "holds": "Fee | 12"}}
     assert "takes away" in make.slip(task(lined), known, "take the double underline off the fee of mina falk") and "takes away" in make.slip(task(lined), known, "把 mina falk 那行 fee 的双下划线去掉")
     assert "where the cursor goes" in make.slip(task(lined), known, "underline the fee of mina falk twice and leave the cursor there") and not make.slip(task(lined), known, "underline the fee of mina falk twice")
+    assert "nothing is selected" in make.slip(task(lined, cursor=True), known, "underline the selected cell twice") and not make.slip(task(lined, selected=True), known, "underline the selected cell twice")
     assert "stays as it is" in make.slip(task(rest), known, "put the fee column in italics") and not make.slip(task(rest), known, "put the fee column in italics, but not mina falk") and not make.slip(task(rest, selected=True), known, "put these in italics please")
     packed = {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Pictures/a.png", "says": "what is in the zip file now, but where it was before,"}, "value": None}
     pack = {"app": "files", "functions": ["view.move-to-trash"], "goal": {}, "changes": [packed], "start": {}}
