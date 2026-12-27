@@ -1373,7 +1373,11 @@ def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
 
 
 # On real desktops.
+    assert not browsing.slip(one, "把书签里的花园文件夹删掉，再从下载列表里去掉大蒜指南"), "a folder is no file"
 
+    recent = [{"function": "History: Delete browsing data", "place": {"kind": "history", "path": "", "says": "the history of the web browser"}, "value": "last 7 days"}]
+    assert browsing.slip(recent, "浏览记录只留最近七天的，其他都删掉") and browsing.slip(recent, "keep the last seven days of my history and clear the rest")
+    assert not browsing.slip(recent, "把最近七天的浏览记录清掉") and not browsing.slip(recent, "clear my history of the last seven days, but leave the downloads alone")
 
 @pytest.fixture(scope="module", params=["en", "zh"])
 def real(request, tmp_path_factory):

@@ -34,7 +34,7 @@ RANGES = {"last hour": HOUR, "last 24 hours": DAY, "last 7 days": 7 * DAY, "last
 BANDS = ((2, 25), (100, 20 * HOUR), (28 * HOUR, 6 * DAY), (8 * DAY, 25 * DAY), (32 * DAY, 60 * DAY))
 ADDRESS = re.compile(r"[a-z]{4,26}\.(com|org|net|info|cn)")
 PINYIN = re.compile(r"((zh|ch|sh|[bpmfdtnlgkhjqxzcsryw])?(iang|iong|uang|ang|eng|ian|iao|ing|ong|uai|uan|ai|an|ao|ei|en|er|ia|ie|in|iu|ou|ua|ue|ui|un|uo|a|e|i|o|u|v))+\.[a-z]+")
-REAL = re.compile(r"google|youtube|facebook|amazon|ebay|reddit|github|stackoverflow|wikipedia|linkedin|twitter|instagram|pinterest|netflix|spotify|figma|dribbble|behance|canva|notion|trello|slack|dropbox|adobe|microsoft|apple\.|etsy|yelp|tripadvisor|booking\.|airbnb|taobao|tmall|jd\.|jingdong|baidu|weibo|zhihu|bilibili|douyin|douban|xiaohongshu|ximalaya|meituan|dianping|alibaba|aliyun|tencent|qq\.|sina\.|sohu|netease|ctrip|pinduoduo|csdn|juejin|zhipin|lagou|smzdm")
+REAL = re.compile(r"google|youtube|facebook|amazon|ebay|reddit|github|stackoverflow|wikipedia|linkedin|twitter|instagram|pinterest|netflix|spotify|figma|dribbble|behance|canva|notion|trello|slack|dropbox|adobe|microsoft|apple\.|etsy|yelp|tripadvisor|booking\.|airbnb|taobao|tmall|jd\.|jingdong|baidu|weibo|zhihu|bilibili|douyin|douban|xiaohongshu|ximalaya|meituan|dianping|alibaba|aliyun|tencent|qq\.|sina\.|sohu|netease|ctrip|pinduoduo|csdn|juejin|zhipin|lagou|smzdm|coursera|udemy|edx\.|khanacademy|duolingo|minted|shutterstock|unsplash|goodreads|strava|airtable|asana|mailchimp|shopify|wordpress|squarespace|paypal|stripe|zillow|craigslist|allrecipes|imdb")
 # How many entries of each page can be seen without scrolling.
 ROWS_SHOWN = {"bookmarks": 18, "history": 14, "downloads": 7}
 
@@ -384,10 +384,12 @@ def slip(changes: list[Row], request: str) -> str:
     """What the reading model lets pass although nobody says it like this or it could mean something else, or nothing."""
     if re.search(r"[a-z]\.(com|org|net|info|cn)(?![a-z])", request, re.IGNORECASE):
         return "an address is said the way people read it out, with the word for the dot"
+    if any(c["function"] == "History: Delete browsing data" for c in changes) and re.search(r"留[下着]?[^，。；]{0,4}(最近|过去|近)|更早|[以之]前的|\b(keep|leave|except)\b[^.,;]{0,20}\b(last|past)\b|\bolder than\b", request, re.IGNORECASE):
+        return "it sounds as if only what is older were to be deleted"
     if any(BY_ID[c["function"]].page == "downloads" for c in changes):
         if not re.search(r"download\w* (list|history|record|log|page)|(list|history|record|log) of (my |the |all )?(recent )?download|下载.{0,3}(列表|记录|历史|清单|页)", request, re.IGNORECASE):
             return "it does not say that this is about the list of downloads, and not about the files"
-        if re.search(r"(delete|erase|trash) (the|that|this|those|these) files?\b", request, re.IGNORECASE) or re.search(r"文件[^，。；]{0,2}(删|清|移除)", request) and not re.search(r"文件[^，。；]{0,4}(保留|留着|别|不)|(保留|留着|[别不]\w?删)[^，。；]{0,4}文件", request):
+        if re.search(r"(delete|erase|trash) (the|that|this|those|these) files?\b", request, re.IGNORECASE) or re.search(r"文件(?!夹)[^，。；]{0,2}(删|清|移除)", request) and not re.search(r"文件[^，。；]{0,4}(保留|留着|别|不)|(保留|留着|[别不]\w?删)[^，。；]{0,4}文件", request):
             return "it sounds as if the file itself were to be deleted, and not only its entry in the list"
     return ""
 
