@@ -36,6 +36,8 @@ TIMES = 2
 # How many times a desktop is set up for the next task before there is a new one, how many seconds lie between two starts, and how often a task is begun if its desktop breaks down.
 EACH, APART, TRIES = 15, 2.2, 2
 BLOCK = 120
+# A tick in a box can take half a second to be drawn, and is too small for `calm` to wait for.
+TICKED = 1.0
 # What is different after so many tasks or functions that have nothing to do with each other comes from the program itself. If it has so many values, it may have any.
 SEVERAL = 3
 # The user's own files. Nothing in them may change unless the task says so.
@@ -69,6 +71,7 @@ def go(stage: Stage, row: Row, name: str) -> tuple[Row, Image.Image, Image.Image
             hurry(stage.desktop, person, person.task(told(row)))
         except Stuck as stuck:
             problem = str(stuck)
+    time.sleep(TICKED)
     after = stage.desktop.screen().pixels
     changed = stage.end()
     return {"changed": changed, "problem": problem, "left": stage.left, "seconds": round(time.monotonic() - begin, 1)}, Image.fromarray(before), Image.fromarray(after)
@@ -141,6 +144,20 @@ def replay(rows: Sequence[Row], functions: Mapping[str, Sequence[Row]], starts: 
     with ProcessPoolExecutor(at_once, initializer=share, initargs=(Value("d", 0.0),)) as pool:
         for _ in pool.map(partial(some, starts=starts, out=out / "replays"), parts):
             pass
+
+
+def about(rows: Sequence[Row], replays: Mapping[str, Sequence[Row]]) -> list[Row]:
+    """The tasks without what comes with several other functions of the program as well, such as a file that is written whenever its settings are closed. That isn't what a task is about."""
+    with_it: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    spell = lambda row, name, value: (row["program"], plain(name), json.dumps(value, ensure_ascii=False))
+    for row in rows:
+        for name, (_, value) in chain.from_iterable(each["changed"].items() for each in replays[row["id"]]):
+            with_it[spell(row, name, value)].add(called(row))
+    out = []
+    for row in rows:
+        own = {name: some for name, some in row["changed"].items() if not by_itself(name, some[1], {}) and len(with_it[spell(row, name, some[1])] - {called(row)}) < SEVERAL}
+        out.append(row | {"changed": own or row["changed"]})
+    return out
 
 
 def usual(rows: Iterable[Row], replays: Mapping[str, Sequence[Row]], idle: Mapping[str, Row], looks: Mapping[str, Sequence[Row]], functions: Mapping[str, Sequence[Row]]) -> dict[str, dict[str, list[Any]]]:

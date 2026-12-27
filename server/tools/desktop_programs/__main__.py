@@ -108,7 +108,7 @@ def gates_all(args: argparse.Namespace) -> None:
     if not args.only_count:
         gates.replay(rows, functions, args.starts, args.out, args.at_once)
     replays, idle, looks = gates.load(rows, args.out)
-    rows = [row for row in rows if row["id"] in replays]
+    rows = gates.about([row for row in rows if row["id"] in replays], replays)
     known = gates.usual(rows, replays, idle, looks, functions)
     rows = [row | {"besides": gates.besides(row, replays[row["id"]], known[row["program"]])} for row in rows]
     found = {row["id"]: gates.verdict(row, replays[row["id"]], idle[row["start"]], functions, known[row["program"]]) for row in rows}

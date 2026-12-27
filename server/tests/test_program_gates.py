@@ -29,6 +29,14 @@ def test_any_value_but_the_old_one_is_right_where_a_program_computes_it():
     assert judge(row, {"a.png: painted": ["1f", "2c"]}, {})["done"] and not judge(row, {"a.png: painted": ["1f", "1f"]}, {})["done"]
 
 
+def test_capitals_cannot_be_heard():
+    row = {"changed": {"Music/a.mp3: artist": ["The Aces", "The Pop Stars"], "file Documents/Travel plan.txt": [None, True]}}
+    assert judge(row, {"Music/a.mp3: artist": ["The Aces", "the pop stars"], "file Documents/travel plan.txt": [None, True]}, {})["done"]
+    assert not judge(row, {"Music/a.mp3: artist": ["The Aces", "the popstars"], "file Documents/travel plan.txt": [None, True]}, {})["done"]
+    renamed = {"file a.txt": [True, None], "file A.txt": [None, True]}
+    assert judge({"changed": renamed}, renamed, {})["done"] and not judge({"changed": renamed}, {}, {})["done"]
+
+
 @pytest.mark.parametrize("name", [".cache/pad.log: line 3", "file .config/pad.conf", ".config/padrc:  screen Height 1920x1080", ".config/padrc:  State", ".config/pad.conf: [MainWindow] xPosition", ".local/share/pad/a.session: [View 0] CursorLine"])
 def test_logs_and_the_places_of_windows_do_not_count(name):
     assert by_itself(name, 1, {})
@@ -51,6 +59,14 @@ def test_what_is_always_different_comes_from_the_program():
     replays = {row["id"]: [{"changed": row["changed"] | {TOOLS: [None, False], SIZE: [None, n], **({"once": [None, 1]} if n else {})}}] for n, row in enumerate(rows)}
     functions = {"pad": [function(call, [call], tools=False) | {"changed": {".config/pad.conf: ruler": [None, True], "Documents/a.txt: whole text": [None, "x"]}} for call in ("A", "B", "C")]}
     assert gates.usual(rows, replays, {"pad": {"changed": {"date": [1, 2]}}}, {}, functions) == {"pad": {"date": [ANY], TOOLS: [False], ".config/pad.conf: width #": [ANY], ".config/pad.conf: ruler": [True]}}
+
+
+def test_what_comes_with_several_other_functions_is_not_what_a_task_is_about():
+    along = ".config/pad.conf: recent"
+    rows = [TASK | {"id": f"pad-{call}", "call": call, "changed": {f".config/pad.conf: {call}": [None, 1], along: [None, "x"], "file .config/pad.conf": [None, True]}} for call in ("bold", "font", "zoom", "ruler")]
+    rows += [TASK | {"id": "pad-again", "call": "bold", "changed": {along: [None, "x"]}}, TASK | {"id": "pad-other", "call": "file", "changed": {along: [None, "y"]}}]
+    replays = {row["id"]: [{"changed": row["changed"]}] * 2 for row in rows}
+    assert [[*row["changed"]] for row in gates.about(rows, replays)] == [[f".config/pad.conf: {call}"] for call in ("bold", "font", "zoom", "ruler")] + [[along], [along]]
 
 
 def test_what_is_written_when_somebody_only_looks_does_not_count():
