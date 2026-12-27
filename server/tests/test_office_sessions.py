@@ -296,6 +296,13 @@ def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch
     assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
 
 
+def test_a_window_that_fills_the_screen_is_clicked_on_at_its_title_whatever_libreoffice_says_about_its_place():
+    person = Person(SmallOffice(), KNOWN, random.Random(1))
+    for bar, frame, title in (([72, 65, 101, 87], [72, 27, 1920, 1080], [272, 39, 772, 55]), ([267, 187, 296, 209], [267, 149, 2115, 1202], [272, 39, 772, 55]), ([267, 187, 296, 209], [267, 149, 1467, 949], [467, 161, 967, 177])):
+        person.now |= {"front": False, "bar": [{"name": "File", "box": bar}], "frame": frame}
+        assert next(person.awake()).box == title
+
+
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
     for seed in range(10):
         moves = what(work(SmallOffice(), task(typed("value", "Double", "E1"), typed("formula", "=B2*2", "E2:E8")), seed))

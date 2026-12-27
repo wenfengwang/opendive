@@ -2306,9 +2306,13 @@ class Person:
             yield from self.front(file)
 
     def awake(self) -> Moves:
-        """A window that has just opened does not always get the keyboard. Then somebody clicks on its title."""
+        """A window that has just opened does not always get the keyboard. Then somebody clicks on its title.
+
+        LibreOffice can still say where it came up although it fills the screen by now. With its size it would stick out there.
+        """
         if not self.now["front"] and self.now["bar"]:
-            left, top, _, _ = self.now["bar"][0]["box"]
+            (left, top, _, _), (_, _, right, bottom) = self.now["bar"][0]["box"], self.now["frame"]
+            left, top = left - max(0, right - SIZE[0]), top - max(0, bottom - SIZE[1])
             yield from self.click([left + 200, top - 26, left + 700, top - 10], "click on the window", lambda s: s["front"])
             self.raised = self.last
 
