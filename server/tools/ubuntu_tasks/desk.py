@@ -201,6 +201,7 @@ class Started:
         inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
         self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
+        self.earlier: dict[tuple[str, int], Row] = {}
         goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
         self.words = [t for goal in goals for t in goal.get("typed", [])]
         self.ways, *self.instead = [self._ways(goal) for goal in goals]
@@ -280,12 +281,13 @@ class Started:
         """What was changed at some time on the way although nobody asked for it, from what was written down on the way, and by undoing everything that was done in the open files.
 
         While somebody still writes in a box on a slide, LibreOffice does not give back how its letters looked before. `trail` shows how often they changed.
+        Afterwards `earlier` has what was different in every open file when so many things could be undone.
         """
         out = dict.fromkeys(name for then in inside(self.desktop, "seen")["seen"] for name in self._moved(then) if all(self._elsewhere(name, way) for way in self.ways))
         for file, some in self.trail()["open"].items():
-            for _ in some["undo"]:
+            for left in reversed(range(len(some["undo"]))):
                 copy = inside(self.desktop, "undo", file=file)
-                changed = self._changed(file, copy) if copy else {}
+                changed = self.earlier[file, left] = self._changed(file, copy) if copy else {}
                 out |= dict.fromkeys(k for k, (before, then) in changed.items() if all(self._aside(k, before, then, way) for way in self.ways))
         return [*out]
 

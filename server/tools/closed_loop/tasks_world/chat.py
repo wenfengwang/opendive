@@ -90,6 +90,16 @@ def menu_op(cid: str, mid: str, item: str, done, then=None) -> Goal:
     return Goal(done, in_app("chat", step))
 
 
+def edited(cid: str, mid: str, text: str, key: str) -> Goal:
+    def then(o: Obs) -> list[Action] | None:
+        if CH(o)["editing"] != mid:
+            return None
+        r = fill(o, "chat.edit_box", CH(o)["editText"], text)
+        return r if r is not None else [Key(("enter",)), Click(("chat.edit_save",))]
+
+    return menu_op(cid, mid, "mm_edit", lambda o: mentions(CH(o)["edited"].get(mid, ""), key), then)
+
+
 def thread_reply(cid: str, mid: str, text: str, ok=None) -> Goal:
     ok = ok or has(text)
 
@@ -342,15 +352,6 @@ def _(lg: L):
 @spec("chat_edit", "4-9", ("chat", "hover", "menu", "click_type"))
 def _(lg: L):
     k = asks(lg)
-
-    def edited(cid: str, mid: str, text: str, key: str) -> Goal:
-        def then(o: Obs) -> list[Action] | None:
-            if CH(o)["editing"] != mid:
-                return None
-            r = fill(o, "chat.edit_box", CH(o)["editText"], text)
-            return r if r is not None else [Key(("enter",)), Click(("chat.edit_save",))]
-
-        return menu_op(cid, mid, "mm_edit", lambda o: mentions(CH(o)["edited"].get(mid, ""), key), then)
 
     return dict(app="chat", say=lg("Edit my message to Ken so it says the launch date is January 19.", "把我发给赵磊的那条消息改成：上线日期是1月19日。"),
                 goal=edited("dm_ken", "dk2", lg("The launch date is January 19.", "上线日期是1月19日。"), "19"),

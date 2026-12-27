@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from closed_loop.apps import MadeApp
+from closed_loop.tasks import norm
 from desktops.desktop import Desktop
 from desktops.episode import Agent, Session, play
 from desktops.voice import Clip
@@ -81,8 +82,18 @@ def changes(one: Any, other: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[
         yield path
 
 
+def meant(value: Any, typed: Sequence[str]) -> Any:
+    """Nobody hears capitals and full stops, so a text that was typed from what was said counts as the text that was meant."""
+    if isinstance(value, dict):
+        return {key: meant(each, typed) for key, each in value.items()}
+    if isinstance(value, list):
+        return [meant(each, typed) for each in value]
+    return next((text for text in typed if isinstance(value, str) and norm(text) == norm(value)), value)
+
+
 def judged(row: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
-    """What is still missing in the state of the application, and what is different although nobody asked for it."""
+    """What is still missing in the state of the application, and what is different although nobody asked for it. `typed` in the row are long texts that the user says."""
+    state = state | {"data": meant(state["data"], row.get("typed", ()))}
     start, wanted, now = (by_id(data) for data in (row["start"]["data"], row["wanted"]["data"], state["data"]))
     shown = [path for path, value in row["wanted"]["seen"].items() if at(state["ui"], path.split(".")) != value]
     missing = [".".join(path) for path in changes(start, wanted) if at(now, path) != at(wanted, path)]

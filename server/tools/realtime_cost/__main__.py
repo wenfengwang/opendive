@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
+from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, STOPS, TURNS, UNSEEN, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -58,6 +58,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         tasks = load(args.apps)
         return {name: (tasks[name], Limits(most_actions(tasks[name].row["steps"]))) for name in args.task or tasks}
+    if args.stops:
+        from .stopping import load
+
+        tasks = load(args.stops)
+        return {name: (tasks[name], OSWORLD_LIMITS if tasks[name].row["place"] == "office" else Limits(most_actions(tasks[name].row["steps"], 6, 60))) for name in args.task or tasks}
     if args.made:
         from .in_turn import LIMITS
 
@@ -209,9 +214,9 @@ def tasks(args: argparse.Namespace) -> None:
     alone = args.nobody or args.popups
     if args.wait and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--wait is only for a trained model")
-    others = args.osworld or args.office or args.unseen or args.apps or args.made
+    others = args.osworld or args.office or args.unseen or args.apps or args.made or args.stops
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --office, --unseen, --apps, --made, --noise, --nobody and --popups are only for a trained model")
+        raise SystemExit("--osworld, --office, --unseen, --apps, --made, --stops, --noise, --nobody and --popups are only for a trained model")
     if others and (args.noise or alone):
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
@@ -233,7 +238,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made or args.stops else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
                 clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})
@@ -255,7 +260,7 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if args.made or args.office or args.unseen or args.apps:
+                if args.made or args.office or args.unseen or args.apps or args.stops:
                     row["language"] = task.lang
                 if args.office:
                     row |= {"app": task.row["app"], "length": task.row["measured"]}
@@ -263,16 +268,28 @@ def tasks(args: argparse.Namespace) -> None:
                     row |= {"app": task.row["program"], "length": task.row["length"], "kind": task.row["kind"]}
                 if args.apps:
                     row |= about_app(task.row, row)
+                if args.stops:
+                    row |= after_the_stop(task.row, folder, row)
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 if several:
                     row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
+                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else STOPS if args.stops else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
     if cut_off:
         raise SystemExit(f"runs that the machine has cut off: {cut_off}. They don't count, and the same command starts them again")
+
+
+def after_the_stop(row: dict[str, Any], folder: Path, run: dict[str, Any]) -> dict[str, Any]:
+    """The verdict on a run in which the user has said to stop."""
+    from sd_server import eventlog
+
+    from .stopping import NEVER, judge, passed
+
+    verdict = NEVER if run["stop"] == "crash" else judge(row, eventlog.load(folder / f"{folder.name}.jsonl"), run)
+    return {"success": passed(verdict), "place": row["place"], "way": row["then"]["way"], "moment": row["moment"], "verdict": verdict}
 
 
 def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
@@ -318,7 +335,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "unseen", "apps", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "apps", "made", "stops") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -397,6 +414,7 @@ def main() -> None:
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
     desktops.add_argument("--unseen", type=Path, metavar="LIST", help="the tasks in this list instead, which are done in programs that no training has shown (tools/unseen_programs/README.md)")
     desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead, in applications that a model wrote and no training has shown")
+    desktops.add_argument("--stops", type=Path, metavar="LIST", help="the tasks in this list instead, in which the user says to stop in the middle (stopping.py)")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
