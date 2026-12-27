@@ -90,8 +90,8 @@ class Alone:
         return self.steps[-1]
 
     def said(self) -> list[Row]:
-        """What came of each unit, which the text that the model wrote doesn't tell if there was a problem with it, and how likely every token was that was drawn."""
-        return [{"reply": asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}, "odds": [round(one, 5) for one in done.odds]} for done in self.steps]
+        """What came of each unit, which the text that the model wrote doesn't tell if there was a problem with it, its tokens, and how likely every token was that was drawn."""
+        return [{"reply": asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}, "ids": done.ids, "odds": [round(one, 5) for one in done.odds]} for done in self.steps]
 
 
 def task_of(row: Row, worlds: Path) -> office.Task | alone.Task:
