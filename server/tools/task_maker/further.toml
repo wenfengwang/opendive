@@ -1,0 +1,19 @@
+# How the open-weight model is asked where somebody would look in the settings. Names in braces are filled in by further.py.
+
+[en]
+write_pages = """You know how people find their way around the settings of a computer that they don't know well."""
+pages = """The settings of a computer have these pages, in no order:
+{pages}
+
+Somebody says: "{request}"
+
+On which pages would a person look for this, who has never seen what is on them? In your JSON, `pages` has the four best guesses, the first one first."""
+
+[zh]
+write_pages = """你知道人们在不熟悉的电脑设置里是怎么找东西的。"""
+pages = """一台电脑的设置里有这些页面，不分先后：
+{pages}
+
+有人说：“{request}”
+
+一个从没看过这些页面里有什么的人，会到哪几页去找？JSON 里的 `pages` 是最可能的四页，最先去的排在最前面。"""

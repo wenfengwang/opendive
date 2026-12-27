@@ -19,6 +19,15 @@ For each one, in the same order:
 near = "But this is there, and it is much like it: {fits}"
 no_near = "There is nothing much like it either."
 
+read_answer = """The person said: "{request}"
+The friend looked for it and said: "{question}"
+The person answered: "{answer}"
+
+What should the friend do now?
+- stop = nothing more. The person has let it go, for example with "never mind", "forget it", "leave it", 不用了, 算了, 不办了 or 放着吧
+- go on = look further, or ask what is meant. The person has only said that this is the wrong one, and still waits for the right one
+- do it = do it with the one that is there"""
+
 read_function = """These are all the pages and settings that a computer has:
 {settings}
 
@@ -47,7 +56,7 @@ It is what people really say to each other. Every sentence is whole and has its 
 Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
 write_nothing = """A friend sits at the computer with somebody, hears what they want and does it for them. The friend has looked for what they mean, but it isn't there, and nothing like it is. You write what the friend says.
 
-In your JSON, `said` has five different ways to say it. Each one is one plain sentence of at most twelve words that says what is missing and where the friend has looked for it, with every place. A word or two is enough for the thing, nobody reads out a whole title. The friend knows about it only what the person has said, so it is called what the person calls it. No question, no offer, no other idea, no sorry, and no reason why it is missing.
+In your JSON, `said` has five different ways to say it. Each one is one plain sentence of at most twelve words that says what is missing and where the friend has looked for it, with every place. If there are many, a few words stand for all of them, such as "anywhere in your mail" or "on any of the four sheets". A word or two is enough for the thing, nobody reads out a whole title. The friend knows about it only what the person has said, so it is called what the person calls it. No question, no offer, no other idea, no sorry, and no reason why it is missing.
 
 It claims no more than what the friend has done. Whoever has only looked at a list says that it isn't in the list, and not that they went through everything, looked everywhere or searched. Only after a search do people say that they have searched.
 
@@ -99,9 +108,11 @@ half = "this leaves out some of the places where the friend has looked: {where}"
 every_other = "it is not so that all the others are there: say only that there are others"
 thorough = "this claims more than the friend has done, who has not searched but only looked there: say only that it isn't in there"
 telegram = "this is a telegram: every sentence needs its verb and its small words, and the question is a whole one"
-says_no = "this has to say no: none of the things that are there is meant"
+says_no = "this has to say that there is nothing more to do: none of the things that are there is meant, and the friend can leave it"
 just_one = "only one thing is there instead: ask whether to take it, and not which one"
 just_which = "several things are there instead: ask which one"
+taken = "nobody takes a mail or an event: ask whether this one is meant"
+deletes = "this one is to be deleted: say so, or say only which one it is, and nothing about taking, using, needing or wanting it"
 typing = "this only says what to type or to look for: say what is to be different"
 other_function = "from this nobody can tell that it is to be like this: {after}"
 no_function = "there is a setting for this"
@@ -112,19 +123,24 @@ no_words = "this has to name the thing with its own words: {words}"
 "mail.folder" = "the {0}"
 "mail.search" = "a search through all the mail for {0}"
 "mail.labels" = "the list of labels"
+"mail.file" = "the file in that mail"
 "calendar.week" = "that week in the calendar"
+weeks = ["this week in the calendar", "next week in the calendar", "the week after next in the calendar", "the week after that in the calendar"]
 "calendar.search" = "a search through the calendar for {0}"
 "calendar.names" = "the list of calendars"
 "shop.search" = "a search in the shop for {0}"
 "shop.product" = "the page of this product in the shop"
 "shop.cart" = "the page with the shopping cart and the list saved for later"
 "sheet.tab" = "the sheet {0}"
+all_mail = "the whole mailbox, with the spam and the trash"
+all_sheets = "all {0} sheets, each of them to the end"
 "chat.names" = "the chat list"
 "photos.all" = "the photos"
 "settings.search" = "a search in the settings for {0}"
 "settings.page" = "the page {0} in the settings"
 inbox = "inbox"
 archive = "archive"
+spam = "spam"
 trash = "trash"
 
 [zh]
@@ -132,12 +148,12 @@ write_near = """一个人坐在电脑前，旁边的朋友听他说要办什么�
 
 JSON 里的 `said` 是五种不同的说法。每一种不超过二十六个字：先说没有那样东西，再说现有的是什么，问是不是要它。只有最后一个问号。每样东西用一两个词就够，没有人会把整个标题念出来。现有的有两三样时，按列出来的先后全点到，问要哪一个。
 
-要像坐在旁边的人真会说出口的话：顺口，每一句都完整，该有的字都有。比如“没有绿杯子，只有一个蓝的，用那个行吗？”“库房的钥匙没找到，车库的在这儿，要拿这把吗？”没有人会对朋友说“没绿杯，有蓝杯，用？”。不道歉，不说为什么没有，不出别的主意，不重复请求。那样东西朋友没见过，只知道刚才听到的，所以照那个人的叫法说。
+要像坐在旁边的人真会说出口的话：顺口，每一句都完整，该有的字都有。比如“没有绿杯子，只有一个蓝的，用那个行吗？”“库房的钥匙没找到，车库的在这儿，是要这把吗？”没有人会对朋友说“没绿杯，有蓝杯，用？”。不道歉，不说为什么没有，不出别的主意，不重复请求。那样东西朋友没见过，只知道刚才听到的，所以照那个人的叫法说。
 
 用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
 write_nothing = """一个人坐在电脑前，旁边的朋友听他说要办什么，替他动手。朋友去找了，他说的那样东西没有，也没有像它的。你写朋友说的话。
 
-JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出没有的是什么、在哪里找过，找过几处就都说到。那样东西用一两个词说就够，没有人会把整个标题念出来；朋友没见过它，只知道刚才听到的，所以照那个人的叫法说。不提问，不问要不要帮别的忙，不出主意，不道歉，不说为什么没有。
+JSON 里的 `said` 是五种不同的说法。每一种都是平平常常一整句，不超过二十个字，说出没有的是什么、在哪里找过，找过几处就都说到。地方多的时候用几个字盖住，例如“整个邮箱都找过了，没有周明发来的邮件”“四张表里都没有茶叶这一行”。那样东西用一两个词说就够，没有人会把整个标题念出来；朋友没见过它，只知道刚才听到的，所以照那个人的叫法说。不提问，不问要不要帮别的忙，不出主意，不道歉，不说为什么没有。
 
 做过什么就说什么，不往大里说：只看了一眼列表，就说列表里没有，不说“翻遍了”“全都看了”“到处找了”；真的搜过，才说“搜过”。
 
@@ -189,9 +205,11 @@ half = "找过的地方没有说全：{where}"
 every_other = "并不是别的都有：只说还有别的"
 thorough = "说过头了：没有搜，只是在那里看过，说那里没有就行"
 telegram = "太省字了：说“没有”“没找到”，不说“没某某”；“稍后购买”要说全；最后问一整句，比如“用这个行吗”"
-says_no = "要说不用了：现有的都不是要的"
+says_no = "要说不用办了：现有的都不是要的，也不用再找"
 just_one = "现有的只有一样：问要不要用它，不问哪一个"
 just_which = "现有的不止一样：问要哪一个"
+taken = "邮件和日程没人会说“拿”：问是不是要这一个"
+deletes = "这是要删掉的：说出“删”，不说“用”“拿”“要这个”"
 typing = "这只是说要输入什么、找什么：说出要变成什么样"
 other_function = "听不出要的是这样：{after}"
 no_function = "有这样的设置"
@@ -202,17 +220,22 @@ no_words = "要用那样东西自己的词来说：{words}"
 "mail.folder" = "{0}"
 "mail.search" = "在所有邮件里搜“{0}”"
 "mail.labels" = "标签列表"
+"mail.file" = "那封邮件里的附件"
 "calendar.week" = "日历里的那一周"
+weeks = ["日历里的这一周", "日历里的下一周", "日历里的下下周", "日历里再往后的一周"]
 "calendar.search" = "在日历里搜“{0}”"
 "calendar.names" = "日历列表"
 "shop.search" = "在商店里搜“{0}”"
 "shop.product" = "商店里这件商品的页面"
 "shop.cart" = "购物车那一页，包括“稍后购买”"
 "sheet.tab" = "工作表“{0}”"
+all_mail = "整个邮箱，包括垃圾邮件和已删除的"
+all_sheets = "{0}张表，每一张都看到了底"
 "chat.names" = "聊天列表"
 "photos.all" = "相册"
 "settings.search" = "在设置里搜“{0}”"
 "settings.page" = "设置里的“{0}”那一页"
 inbox = "收件箱"
 archive = "归档"
+spam = "垃圾邮件"
 trash = "已删除邮件"

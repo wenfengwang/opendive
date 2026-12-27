@@ -894,6 +894,16 @@ def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, 
     assert {name: info[name] for name in says} == says
 
 
+@pytest.mark.parametrize("wrong, learned", [(0, [True, True]), (1, [False, True]), (2, [False, False])])
+def test_nobody_learns_to_go_to_a_place_where_the_thing_is_not(ran, tmp_path, codec, wrong, learned):
+    (ran[0] / "result.json").write_text(json.dumps({"task": "made-1", "lines": ["Click."], "notes": {"1": {"place": 0}, "3": {"place": 1}}}))
+    row = {"request": "Click.", "sources": {}, "looks": {"places": [["mail.folder", "inbox"], ["mail.search", "Tom"], ["mail.folder", "spam"]], "target": ["mail.row_m1"], "wrong": wrong}, "twin": "made-0"}
+    out = convert("a-1", *ran, tmp_path, codec, {"made-1": row})
+    assert [unit.learn for unit in out.units] == [True, learned[0], True, learned[1], True, True, True] and (out.info["looks"], out.info["twin"]) == (1, "made-0")
+    # If it is nowhere, all of these places have been looked at.
+    assert convert("a-1", *ran, tmp_path, codec, {"made-1": row | {"asks": {"what": "cannot", "broken off": False}}}).info["looks"] == 3
+
+
 def test_a_task_starts_on_another_screen_the_second_time(world, monkeypatch):  # noqa: F811
     for row in Picker(world, 1).tasks(40):
         again = made.from_elsewhere(row, world.folder.parent, random.Random(1))

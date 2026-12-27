@@ -1,0 +1,304 @@
+import json
+import random
+from collections.abc import Iterable
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from closed_loop.apps import Ubuntu
+from desktops.desktop import Desktop
+from desktops.voice import RATE, Clip, clip_id
+from PIL import Image
+from sd_server.native.format import Click, Codec, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText
+from sd_server.native.session_file import StoredUnit, check, write
+from test_desktop_sessions import ran  # noqa: F401
+from test_native_format import ByteTokenizer
+
+from desktop_programs import checks, pace, sessions
+from desktop_programs.eyes import Eyes
+from desktop_programs.pace import Pace
+from desktop_programs.person import SIZE, Person, Stuck
+from desktop_programs.record import record
+from desktop_programs.stage import Stage, differ, idle, place
+from desktop_programs.steps import find, front, seen
+
+FINISH = Status("finish")
+DONE = Result("succeeded")
+
+
+def thing(role, name, box, layer=0, **more):
+    return {"role": role, "name": name, "box": box, "under": [], "layer": layer, "on": True, **more}
+
+
+class Program:
+    """A program with one window. `react` says what an action on one of its things does, and gets the thing."""
+
+    def __init__(self, items, react=lambda program, item, action: None):
+        self.items, self.react, self.title, self.unit, self.count = items, react, "Paper", 0, 0
+
+    def look(self):
+        self.count += 1
+        return {"windows": [{"app": "a", "role": "frame", "title": self.title, "box": [0, 0, 1000, 800], "active": True, "modal": False, "items": [dict(item) for item in self.items]}], "popups": [], "dialogs": []}
+
+    def under(self, point):
+        x, y = point[0] * SIZE[0] / 1000, point[1] * SIZE[1] / 1000
+        return next((item for item in reversed(self.items) if item["box"][0] <= x <= item["box"][2] and item["box"][1] <= y <= item["box"][3]), None)
+
+    def take(self, action):
+        self.react(self, self.under(action.point) if isinstance(action, Click) else next((item for item in self.items if item.get("focused")), None), action)
+
+    def screen(self):
+        pixels = np.zeros((SIZE[1], SIZE[0], 3), np.uint8)
+        for item in self.items:
+            left, top, right, bottom = item["box"]
+            pixels[top:bottom, left:right] = 60 + 100 * bool(item.get("checked")) + 40 * bool(item.get("focused")) + len(item.get("text") or "")
+        return SimpleNamespace(pixels=pixels)
+
+
+def moves(program, row):
+    """What a person does for a task when each action has its effect at once."""
+    going, look, out = Person(program, random.Random(1)).task(row), None, []
+    while True:
+        try:
+            move = going.send(look)
+        except StopIteration:
+            return out
+        out.append(move)
+        program.take(move.action)
+        look = program.look()
+
+
+def ticks(program, item, action):
+    if item and isinstance(action, Click):
+        item["checked"] = not item.get("checked")
+
+
+def test_a_thing_is_found_by_what_is_known_of_it():
+    save, other = thing("push button", "Save", [10, 10, 90, 40], under=["File"]), thing("push button", "Save", [10, 60, 90, 90], under=["Page"])
+    look = Program([thing("label", "Save", [10, 100, 90, 130]), save, other]).look()
+    assert find(look, {"role": "push button", "name": "Save"}) == save
+    assert find(look, {"role": "push button", "name": "Save", "n": 1}) == find(look, {"name": "Save", "under": "Page"}) == other
+    assert find(look, {"role": ["push button"], "like": "^S.v"}) == save and find(look, {"has": "ave", "role": "menu item"}) is None
+
+
+def test_an_open_menu_takes_the_clicks():
+    entry = thing("menu item", "Save", [10, 40, 90, 60], layer=1)
+    look = Program([thing("push button", "Save", [300, 10, 390, 40]), entry]).look()
+    assert front(look)[1] == [entry] and find(look, {"name": "Save"}) == entry
+
+
+@pytest.mark.parametrize("part, there", [([10, 10, 90, 40], True), ([10, 36, 90, 40], False), (None, False)])
+def test_only_what_is_in_view_can_be_clicked(part, there):
+    assert bool(seen(thing("push button", "Save", [10, 10, 90, 40], seen=part))) == there
+
+
+def test_a_text_goes_into_its_field_and_takes_the_place_of_the_old_one():
+    def react(program, item, action):
+        if isinstance(action, Click):
+            item["focused"] = True
+        if isinstance(action, TypeText):
+            item["text"] = action.text
+
+    done = moves(Program([thing("text", "Name", [100, 100, 300, 130], text="Old")], react), {"steps": [{"role": "text", "write": "New", "over": True}]})
+    assert [type(move.action) for move in done] == [Click, Press, TypeText] and done[-1].action.text == "New"
+    assert done[0].box == [100, 100, 300, 130]
+
+
+def test_what_is_further_down_is_scrolled_into_view_first():
+    def react(program, item, action):
+        if isinstance(action, Scroll):
+            for one in program.items:
+                one["box"] = [one["box"][0], one["box"][1] + 55 * action.delta, one["box"][2], one["box"][3] + 55 * action.delta]
+                one["seen"] = one["box"] if one["box"][3] < 700 else None
+
+    done = moves(Program([thing("check box", "Grid", [100, 1200, 200, 1220], seen=None, clip=[50, 100, 900, 700])], react), {"steps": [{"name": "Grid"}]})
+    assert [type(move.action) for move in done][:2] == [Hover, Scroll] and isinstance(done[-1].action, Click)
+
+
+def test_a_wrong_place_is_opened_and_left_again_and_only_the_way_back_is_learned():
+    program = Program([thing("page tab", "View", [10, 40, 90, 70]), thing("page tab", "Text", [100, 40, 190, 70]), thing("check box", "Wrap", [100, 100, 200, 120])], ticks)
+    done = moves(program, {"steps": [{"name": "Wrap"}], "astray": [{"open": [{"name": "View"}], "leave": [{"name": "Text"}]}]})
+    assert [(move.what, move.slip) for move in done] == [("click on View", "elsewhere"), ("click on Text", ""), ("click on Wrap", "")]
+
+
+def test_after_a_step_without_effect_comes_another_one():
+    done = moves(Program([thing("check box", "Wrap", [100, 100, 200, 120])]), {"steps": [{"name": "Wrap"}], "dead": {"at": 0, "how": ["beside"], "times": 2}})
+    assert [move.slip for move in done] == ["idle", "idle", ""] and done[0].action == done[1].action != done[2].action
+    assert all(1 <= move.rest <= 5 for move in done[:2])
+
+
+def test_nobody_goes_on_with_what_is_not_there():
+    with pytest.raises(Stuck):
+        moves(Program([thing("push button", "Save", [10, 10, 90, 40], on=False)]), {"steps": [{"name": "Save"}]})
+    with pytest.raises(Stuck):
+        moves(Program([]), {"steps": [{"name": "Save"}]})
+
+
+@pytest.fixture
+def codec():
+    return Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
+
+
+def paced(monkeypatch, codec, program, rows, ends, units, **options):
+    """What goes out in each unit. `ends` has the moments at which the requests are over."""
+    monkeypatch.setattr(pace, "DELAY", (0, 0))
+    monkeypatch.setattr(pace, "LATE_AT_FIRST", 0)
+    monkeypatch.setattr(pace, "LATE_LATER", 0)
+    monkeypatch.setattr(pace, "WAITS", {1: 1})
+    session = SimpleNamespace(desktop=program, voice=SimpleNamespace(zero=0.0), user=SimpleNamespace(complete=lambda until: sum(end <= until for end in ends)))
+    hands = Pace(session, codec, random.Random(1), Person(program, random.Random(1)), [lambda person, row=row: person.task(row) for row in rows], (0, 0), **options)
+    hands.start()
+    out, open_, shown = [], False, None
+    for _ in range(units):
+        pixels = program.screen().pixels
+        action = hands.step(np.zeros(0), None if shown is not None and np.array_equal(shown, pixels) else Image.fromarray(pixels), DONE if open_ else None, program.take).reply.action
+        shown, open_ = pixels, action not in (None, FINISH)
+        out.append(action)
+    return out, hands
+
+
+def test_it_acts_when_the_request_is_over_and_ends_when_that_can_be_seen(monkeypatch, codec):
+    out, hands = paced(monkeypatch, codec, Program([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [2.5], 6)
+    assert [type(action) for action in out[:4]] == [type(None), type(None), Click, Status] and out[4:] == [None, None] and hands.problem is None
+    assert hands.notes[2]["box"] == [100, 100, 300, 160]
+
+
+def test_what_cannot_be_taken_back_waits_for_a_second_of_quiet(monkeypatch, codec):
+    program = Program([thing("push button", "Send", [100, 100, 300, 160]), thing("check box", "Copy", [100, 300, 300, 360])], ticks)
+    rows = [{"steps": [{"name": "Copy"}]}, {"steps": [{"name": "Send", "undo": False}]}]
+    out, hands = paced(monkeypatch, codec, program, rows, [0.5, 5.5], 10, quiet=[pace.QUIET_SECONDS, 1.0])
+    sent = [unit for unit, action in enumerate(out) if isinstance(action, Click)][1]
+    assert sent == 6 and hands.notes[5] == {"held": True} and hands.notes[6]["mark"] == {"undo": False}
+
+
+def unit(action=None, screen=None, learn=True, result=None, **info):
+    return StoredUnit(screen=screen, result=result, reply=Reply(action=action), info=info, learn=learn)
+
+
+CLICK = Click((100, 100))
+
+
+def learned(units: Iterable[StoredUnit]) -> list[bool]:
+    return [one.learn for one in units]
+
+
+def test_nobody_learns_to_wait_once_the_outcome_can_be_seen():
+    stored = [unit(CLICK, "a"), unit(), unit(None, "b"), unit(), unit(CLICK, None), unit(FINISH, "c")]
+    different = lambda one, other: one != other
+    assert learned(sessions.patient(stored, different)) == [True, True, False, False, True, True]
+    # A picture that is still on its way is a reason to wait.
+    assert learned(sessions.patient([unit(CLICK, "a"), unit(None, "b"), unit(CLICK, "c")], different)) == [True, True, True]
+
+
+def test_nobody_learns_to_wait_long_for_a_picture_that_does_not_change():
+    stored = [unit(CLICK, "a"), *(unit() for _ in range(5)), unit(CLICK, None)]
+    assert learned(sessions.patient(stored, lambda one, other: one != other)) == [True, True, True, True, False, False, True]
+
+
+def test_units_that_were_late_for_no_reason_are_cut_out():
+    stored = [unit(None, "a"), unit(None, "b", late=True), unit(CLICK, None, sent=2.5)]
+    (first, second), left = sessions.prompt(stored)
+    assert (first.screen, second.screen, second.info["sent"], left) == ("a", "b", 1.5, [1])
+
+
+RIGHT = {"done": True, "ended": "finish", "problem": None, "log": [], "unasked": {}}
+
+
+def test_a_recording_counts_if_nothing_else_has_changed():
+    row = {"id": "a", "program": "notes", "changed": {"wrap": ["off", "on"]}}
+    assert sessions.right(row, RIGHT)
+    assert not sessions.right(row, RIGHT | {"unasked": {"font": ["a", "b"]}}) and not sessions.right(row, RIGHT | {"done": False}) and not sessions.right(row, RIGHT | {"ended": "limit"})
+
+
+def test_what_changes_whatever_is_done_comes_from_the_program():
+    rows = [{"id": str(number), "program": "notes", "changed": {f"option {'abc'[number]}": ["off", "on"]}} for number in range(3)]
+    results = {row["id"]: RIGHT | {"unasked": {f"opened {number}": [1, 2], "option a": [1, 2]}} for number, row in enumerate(rows)}
+    usual = sessions.besides(rows, results)
+    assert usual == {("notes", "opened #")}
+    assert not sessions.right(rows[0], results["0"], usual) and sessions.right(rows[0], RIGHT | {"unasked": {"opened 9": [1, 2]}}, usual)
+
+
+def picture(folder, name, *boxes):
+    pixels = np.zeros((SIZE[1], SIZE[0], 3), np.uint8)
+    for left, top, right, bottom in boxes:
+        pixels[top:bottom, left:right] = 200
+    Image.fromarray(pixels).save(folder / name)
+    return name
+
+
+def found(folder, units, **info):
+    return [kind for kind, _ in checks.steps({"units": units, "info": info}, folder)]
+
+
+def test_the_check_finds_what_nobody_should_learn(tmp_path):
+    before, after = picture(tmp_path, "a.png"), picture(tmp_path, "b.png", (100, 100, 300, 300))
+    click = {"action": {"CLICK": [100, 100]}, "info": {"what": "click on Wrap"}}
+    good = [click | {"screen": before}, {"action": {"STATUS": "finish"}, "screen": after}]
+    assert found(tmp_path, good) == []
+    assert found(tmp_path, [click | {"screen": before}, {"action": {"STATUS": "finish"}}]) == ["unchanged", "unseen"]
+    slip = click | {"screen": before, "info": {"what": "click beside Wrap", "slip": "idle"}}
+    assert found(tmp_path, [slip | {"learn": False}, *good]) == ["again"]
+    other = click | {"action": {"CLICK": [400, 400]}}
+    assert found(tmp_path, [slip | {"learn": False}, other, good[1]]) == [] and "learned" in found(tmp_path, [slip, other, good[1]])
+    assert found(tmp_path, [good[0], *({} for _ in range(8)), good[1]]) == ["gap"]
+
+
+def test_a_thing_that_was_called_off_must_not_be_done(tmp_path):
+    before, after = picture(tmp_path, "a.png"), picture(tmp_path, "b.png", (100, 100, 300, 300))
+    done, ends = {"action": {"CLICK": [100, 100]}, "info": {"what": "click on Send"}, "screen": before}, {"action": {"STATUS": "finish"}, "screen": after}
+    assert found(tmp_path, [done, ends, {"action": {"STATUS": "finish"}}], kinds=["do", "stop"]) == []
+    assert "called off" in found(tmp_path, [done, ends, done | {"action": {"CLICK": [700, 700]}}, {"action": {"STATUS": "finish"}}], kinds=["do", "stop"])
+
+
+def test_only_what_is_different_is_compared():
+    assert differ({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}, {"c": 4}) == {"b": [2, 3], "c": [4, 4]}
+    boxes = [place(random.Random(seed), 0)["box"] for seed in range(50)]
+    assert all(x >= 70 and y >= 27 and x + wide <= 1920 and y + high <= 1080 for x, y, wide, high in boxes)
+
+
+def test_a_recording_becomes_a_session(ran, tmp_path, codec):  # noqa: F811
+    folder, clips = ran
+    for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
+        Image.new("RGB", (64, 100), colour).save(folder / f"{number}.png")
+    notes = {"1": {"what": "click beside Wrap", "slip": "missed", "learn": False}, "3": {"what": "click on Wrap", "box": [100, 100, 300, 160]}}
+    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False}))
+    row = {"id": "wrap", "clip": clip_id("Click."), "program": "mail", "kind": "set", "lang": "en", "request": "Click.", "sources": [], "says": False, "view": "front"}
+    out = sessions.convert(row, folder, {row["clip"]: clips}, tmp_path, codec, "list")
+    assert [(type(unit.reply.action), unit.learn) for unit in out.units if unit.reply.action] == [(Click, False), (Click, True), (Status, True)]
+    assert out.units[3].info["what"] == "click on Wrap" and "box" not in out.units[3].info
+    write(tmp_path / "list.jsonl", [out])
+    assert check([tmp_path / "list.jsonl"], codec) == []
+
+
+@pytest.mark.container
+def test_a_setting_of_a_real_program_becomes_a_session(tmp_path, codec):
+    row = {
+        "id": "lines", "program": "editor", "kind": "set", "lang": "en", "request": "Hide the line numbers.", "sources": [], "says": False, "start": "editor", "view": "front", "place": {"full": True},
+        "steps": [{"role": "toggle button", "name": "Menu"}, {"role": "push button", "name": "Preferences"}, {"role": "check box", "name": "Display line numbers"}, {"role": "push button", "name": "Close"}],
+        "changed": {"setting org/gnome/gedit/preferences/editor display-line-numbers": ["true", "false"]},
+        "source": {"name": "gedit", "version": "41.0", "license": "GPL-2.0-or-later", "item": "the program and its interface"},
+    }
+    starts = tmp_path / "starts"
+    (starts / "editor").mkdir(parents=True)
+    with Desktop(Ubuntu(for_training=True, folders=((str(starts), "/starts"),))) as desktop, Eyes(desktop) as eyes:
+        eyes.ask("start", at="/tmp/editor")
+        (starts / "editor" / "start.json").write_text(json.dumps({"name": "editor", "command": ["gedit"]}), encoding="utf-8")
+        stage = Stage(desktop, eyes, starts, "/tmp")
+        (starts / "editor" / "idle.json").write_text(json.dumps(idle(stage, "editor", [{}, {}])), encoding="utf-8")
+        words = ({"t": 0.2, "end": 0.8, "text": "Hide the line numbers."},)
+        out = record(row, stage, tmp_path / "runs" / "lines", [Clip(np.zeros(RATE, np.float32), words)], codec, 1)
+    assert sessions.right(row, out), out
+    clips = tmp_path / "clips"
+    (clips / "clips").mkdir(parents=True)
+    (clips / "clips.jsonl").write_text(json.dumps({"id": "lines", "words": words, "sources": [], "voice": "a"}) + "\n", encoding="utf-8")
+    import wave
+
+    with wave.open(str(clips / "clips" / "lines.wav"), "wb") as file:
+        file.setparams((1, 2, RATE, 0, "NONE", ""))
+        file.writeframes(bytes(2 * RATE))
+    for folder in ("audio", "screens"):
+        (tmp_path / "out" / folder).mkdir(parents=True)
+    session = sessions.convert(row, tmp_path / "runs" / "lines", {"lines": clips}, tmp_path / "out", codec, "list")
+    write(tmp_path / "out" / "list.jsonl", [session])
+    assert checks.check(tmp_path / "out" / "list.jsonl", [tmp_path / "runs"], 1) == {"lines": []}

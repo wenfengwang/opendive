@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import absent, asks, contents, doubles, keep, make, pairs, play, recheck, turns
+from . import absent, asks, contents, details, doubles, further, keep, make, pairs, play, recheck, turns
 from .model import Model
 from .tasks import APPS
 
@@ -76,17 +76,35 @@ g.add_argument("--nothing", type=int, default=0, help="how many to try in which 
 g.add_argument("--seed", type=int, default=1)
 g.set_defaults(run=lambda a: absent.make(a.worlds, a.out, a.near, a.nothing, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed))
 
+b = commands.add_parser("details", help="write requests that are right but for one detail, such as the month of a bill, with what the computer says then, and the same request where nothing is wrong")
+b.add_argument("worlds", type=Path, help="copies with a second thing of the same kind are put into this folder, too")
+b.add_argument("out", type=Path)
+b.add_argument("--count", type=int, required=True)
+b.add_argument("--seed", type=int, default=1)
+b.add_argument("--shares", nargs="*", default=[], metavar="WHAT=NUMBER", help=f"what the detail is, and how often: {', '.join(details.SHARES)}")
+b.set_defaults(run=lambda a: details.make(a.worlds, a.out, a.count, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed, {k: float(v) for k, v in (x.split("=") for x in a.shares)}))
+
+f = commands.add_parser("further", help="take finished requests, and put what they are about where it is found only at the second, third or fourth place")
+f.add_argument("worlds", type=Path, help="copies in which the things are somewhere else are put into this folder, too")
+f.add_argument("out", type=Path)
+f.add_argument("--tasks", type=Path, nargs="+", required=True, help="finished tasks. Only those with one change are used")
+f.add_argument("--count", type=int, required=True)
+f.add_argument("--nowhere", type=int, default=0, help="for how many of those with four places there is a second task, in which the thing is nowhere")
+f.add_argument("--seed", type=int, default=1)
+f.add_argument("--shares", nargs="*", default=[], metavar="WHAT=NUMBER", help=f"what the thing is, and how often: {', '.join(further.SHARES)}")
+f.set_defaults(run=lambda a: further.make(a.worlds, a.tasks, a.out, a.count, a.nowhere, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once, a.seed, {k: float(v) for k, v in (x.split("=") for x in a.shares)}))
+
 l = commands.add_parser("recheck", help="look once more at finished dialogues, and drop those with something wrong")
-l.add_argument("tasks", type=Path, help="what `asks` or `absent` wrote")
+l.add_argument("tasks", type=Path, help="what `asks`, `absent` or `details` wrote")
 l.add_argument("worlds", type=Path)
 l.add_argument("out", type=Path)
 l.set_defaults(run=lambda a: recheck.recheck(a.tasks, a.worlds, a.out, Model(a.writer, a.priority), Model(a.reader, a.priority, a.readers), a.at_once))
 
-for p in (q, g, l):
+for p in (q, g, b, f, l):
     p.add_argument("--priority", type=int, default=0, help="servers with several users answer lower numbers first")
     p.add_argument("--readers", type=int, default=8, help="how many questions at most the model that checks gets at the same time")
 
-for p in (c, d, t, j, u, q, g, l):
+for p in (c, d, t, j, u, q, g, b, f, l):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes, or its port and the name of the model, such as 8000/name")
     p.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
     p.add_argument("--at-once", type=int, default=8)
