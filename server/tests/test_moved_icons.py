@@ -138,13 +138,16 @@ def test_a_new_dot_looks_like_a_real_one(icons):
 
 
 @pytest.mark.parametrize(("request_", "needed", "can", "cannot"), [
-    ("Make the title bold", {"writer"}, {"browser", "vlc", "gimp", "mail", "settings"}, {"calc", "impress", "text-editor", "qpdfview", "files"}),
+    ("Make the title bold", {"writer"}, {"browser", "vlc", "gimp", "settings"}, {"calc", "impress", "text-editor", "qpdfview", "files", "mail"}),
     ("Change the color of the title", {"calc"}, {"browser", "vlc"}, {"gimp", "writer", "files"}),
     ("Put the song that I like into the playlist", {"writer"}, {"kstars"}, {"vlc", "rhythmbox", "files"}),
     ("把字体改成黑体", {"impress"}, {"browser", "vlc"}, {"settings", "terminal", "calc"}),
     ("Rename the budget to Old Budget", {"files"}, {"vlc", "browser"}, {"terminal", "calc", "text-editor"}),
     ("Turn on the hot corner", {"settings"}, {"vlc", "kstars"}, {"browser", "terminal", "files", "mail"}),
     ("Open Holiday in Pictures", {"files"}, {"kstars"}, {"gimp", "vlc"}),
+    ("Turn off the outline of the subtitles", {"vlc"}, {"mail", "terminal"}, {"impress", "writer"}),
+    ("Set the artist of this song to The Night Owls", {"vlc"}, {"mail", "writer"}, {"tellico", "browser"}),
+    ("把清单移到回收站", {"files"}, {"browser", "vlc"}, {"mail"}),
 ])
 def test_which_programs_can_get_a_dot(request_, needed, can, cannot):
     found = may_run(session(request=request_), needed | {"trash"})
@@ -152,14 +155,23 @@ def test_which_programs_can_get_a_dot(request_, needed, can, cannot):
 
 
 @pytest.mark.parametrize(("request_", "clicked", "can", "cannot"), [
-    ("Make the column bold", "calc", {"mail", "kstars", "vlc", "browser"}, {"writer"}),
-    ("Show me The Old Lighthouse", "calibre", {"mail", "kstars"}, {"vlc", "gimp", "settings"}),
+    ("Make the column wider", "calc", {"mail", "kstars", "vlc", "browser"}, {"writer"}),
+    ("Delete the folder Family Trips", "files", {"browser", "kstars", "vlc"}, {"mail"}),
+    ("Show me The Old Lighthouse", "calibre", {"kstars"}, {"mail", "vlc", "gimp", "settings"}),
+    ("Show me Bread and Stone", "calibre", {"kstars"}, {"mail"}),
     ("Save the session when I leave", "krita", set(), ALL),
 ])
 def test_the_user_says_which_icon_is_meant(request_, clicked, can, cannot):
     """If not, only programs that hardly any request fits get a dot, or none."""
     found = may_run(session(request=request_), {clicked}, {clicked})
     assert found >= can and not found & {*cannot}
+
+
+def test_what_is_looked_up_could_be_in_a_mail():
+    request = "Put the total from the budget file into cell B3"
+    assert may_run(session(request=request), {"files"}, {"files"}) > {"mail", "browser"}
+    found = may_run(session(request=request, functions=["look up"]), {"files"}, {"files"})
+    assert found and not found & {"mail", "browser"}
 
 
 @pytest.mark.parametrize(("request_", "needed"), [

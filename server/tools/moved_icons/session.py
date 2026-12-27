@@ -20,7 +20,7 @@ KINDS = {
     "notes": ({"code", "text-editor", "kate", "mousepad", "featherpad", "ghostwriter", "retext", "zim", "cherrytree", "feathernotes", "bijiben", "basket", "xournalpp"}, r"\bnote|text file|\bcode|script|markdown|笔记|便签|代码|文本|脚本"),
     "pictures": ({"gimp", "image-viewer", "krita", "geeqie", "photoflare", "ristretto", "mtpaint", "shotwell", "mirage", "pencil2d", "converseen", "dia"}, r"photo|picture|image|draw|diagram|screenshot|图|照片|相片|画"),
     "sound": ({"vlc", "videos", "rhythmbox", "quodlibet", "audacious", "elisa", "mixxx", "kid3", "musescore", "kdenlive", "shotcut", "openshot", "gaupol", "mkvtoolnix"}, r"music|song|video|sound|audio|movie|film|play|track|音乐|歌|视频|声音|电影|播放|曲"),
-    "books": ({"calibre", "fbreader", "qpdfview"}, r"book|\bpdf|read|书|阅读"),
+    "books": ({"calibre", "fbreader", "qpdfview"}, r"book|\bpdf|\bread|书|阅读"),
     "mail": ({"mail", "contacts"}, r"mail|contact|message|邮|联系人|消息"),
     "files": ({"files", "xarchiver"}, r"zip|archive|compress|压缩"),
     "browser": ({"browser"}, r"browser|网页|浏览器"),
@@ -37,22 +37,26 @@ ALIKE = {
     "files": DOCUMENTS | {"system"},
     "system": DOCUMENTS | {"files", "browser", "mail"},
     "mail": DOCUMENTS | {"browser", "system"},
-    "browser": {"books", "system", "mail", "sky"},
-    "sound": {"books", "files", "pictures"},
+    "browser": {"books", "system", "mail", "sky", "notes"},
+    "sound": {"books", "files", "pictures", "browser", "tables"},
 }
 # Neither does a kind get one if somebody says one of these words, or the name of one of its programs.
 SAID = {
-    "browser": r"web|\bsite|\bpage|link|\burl|online|internet|search|google|chrome|\btabs?\b|download|bookmark|网|链接|搜索|下载|书签|标签",
-    "system": r"setting|preference|option|wi-?fi|bluetooth|bright|\bdark|theme|wallpaper|background|notif|battery|power|screen|display|language|keyboard|mouse|\btime|\bdate|clock|network|account|\buser|print|log ?in|font|command|\bshell|install|\brun\b|设置|选项|网络|蓝牙|亮度|深色|主题|壁纸|背景|通知|电池|电源|屏幕|显示|语言|键盘|鼠标|时间|日期|账|用户|打印|登录|字体|字号|命令|终端|安装|运行",
-    "mail": r"\bsend|invite|calendar|event|meeting|appointment|remind|\btask|address|发送|发给|日历|日程|会议|提醒|任务|地址",
+    "browser": r"web|\bsite|\bpage|link|\burl|online|internet|search|google|chrome|\btabs?\b|download|bookmark|pop\W?up|\bmaps?\b|网|链接|搜索|下载|书签|标签|弹窗|弹出|页面|地图",
+    "system": r"setting|preference|option|wi-?fi|bluetooth|bright|\bdark|theme|wallpaper|background|notif|battery|power|screen|display|language|keyboard|mouse|\btime|\bdate|clock|network|account|\buser|print|log ?in|font|command|\bshell|install|\brun\b|pressure|设置|选项|网络|蓝牙|亮度|深色|主题|壁纸|背景|通知|电池|电源|屏幕|显示|语言|键盘|鼠标|时间|日期|账|用户|打印|登录|字体|字号|命令|终端|安装|运行|压力",
+    "mail": r"\bsend|invite|calendar|event|meeting|appointment|remind|\btask|address|folder|attach|trash|\bbold|italic|underline|script\b|\bcaps\b|capital|(upper|lower)case|strike|发送|发给|日历|日程|会议|提醒|任务|地址|文件夹|附件|回收站|垃圾|废纸篓|加粗|斜体|划线|删除线|[上下]标|[大小]写",
     "sound": r"volume|podcast|radio|record|subtitle|library|album|artist|mp[34]|\bwav|音量|音频|录音|字幕|媒体库|专辑",
-    "pictures": r"chart|jpe?g|\bpng|\bsvg|\bgif|shape|layer|brush|canvas|colou?r|crop|rotat|filter|library|album|形状|图层|画笔|画布|颜色|裁剪|旋转|滤镜",
+    "pictures": r"chart|jpe?g|\bpng|\bsvg|\bgif|shape|layer|brush|canvas|colou?r|crop|rotat|filter|library|album|\bmaps?\b|形状|图层|画笔|画布|颜色|裁剪|旋转|滤镜|地图",
     "files": r"file|folder|director|desktop|trash|download|\bopen|文件|目录|桌面|回收站|下载|打开",
+    "books": r"\bmaps?\b|地图",
+    "words": r"subtitle|字幕",
+    "slides": r"subtitle|字幕",
+    "sky": r"\bgrid|colou?r scheme|网格|配色",
 }
 # If a session goes to a program over the bar, its user has to say something that fits this kind of program. These words fit all of `DOCUMENTS`.
 IN_DOCUMENTS = r"\bfiles?\b|sheet|\btab\b|column|\brows?\b|\bcells?\b|formula|slide|paragraph|heading|\btitle|\bbold|italic|文件|表|[列行页段]|单元格|公式|幻灯|标题|加粗|斜体"
-# Otherwise only these kinds get a dot, because hardly any request fits them by chance, and nothing gets one if it's about something that most programs have.
-FAR = {"mail", "sky"}
+# Otherwise only this kind gets a dot, because hardly any request fits it by chance, and nothing gets one if it's about something that most programs have.
+FAR = {"sky"}
 COMMON = r"auto\W?sav|back\W?up|session|confirm|prompt|warn|remind|notif|spell|grammar|(tool|status|menu|side|scroll) ?bar|panel|full\W?screen|zoom|extension|plug\W?in|add\W?on|update|start\W?up|\bquit|\bexit|recent|history|undo|shortcut|dialog|setting|preference|\boption|自动保存|备份|会话|确认|提示|提醒|询问|警告|拼写|语法|(工具|状态|菜单|侧边|滚动)[栏条]|面板|全屏|缩放|扩展|插件|更新|启动|退出|关软件|最近|历史|撤销|快捷键|对话框|设置|选项|偏好"
 # How often a session gets no dot, one, two or three.
 DOTS = (2, 4, 4, 4)
@@ -118,9 +122,12 @@ def may_run(session: Row, needed: set[str], clicked: Collection[str] = ()) -> se
     if not needed <= known or re.search(ANY, said) or re.search(VAGUE, request) and len(re.findall(r"[a-z0-9']+|[\u4e00-\u9fff]{1,2}", request)) <= FEW:
         return set()
     meant = {kind for kind, (group, words) in KINDS.items() if group & needed or re.search(words, said)}
-    out = meant.union(*(ALIKE.get(kind, ()) for kind in meant), {"pictures", "sound"} if "files" in meant and re.search(r"\bopen|打开", said) else ())
+    out = meant.union(*(ALIKE.get(kind, ()) for kind in meant), {"pictures", "sound"} if "files" in meant and re.search(r"\bopen|\b(it|this|that|selected)\b|打开|[这那]个|选中", said) else ())
     if not all(fits(user, kind) for kind, (group, _) in KINDS.items() if group & {*clicked}):
         out |= KINDS.keys() if re.search(COMMON, user) else KINDS.keys() - FAR
+    # What has to be looked up could also be in a mail or on a page.
+    if "look up" in (session["info"].get("functions") or ()):
+        out |= {"mail", "browser"}
     return {name for kind, (group, _) in KINDS.items() if kind not in out and not re.search("|".join([*group, *filter(None, [SAID.get(kind)])]), said) for name in group}
 
 
