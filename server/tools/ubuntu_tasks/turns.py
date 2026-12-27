@@ -579,7 +579,7 @@ def puts_back(a: Row, line: Row, old: list[Row], new: list[Row], known: Row) -> 
             # A tab gets its old name again, and a place is without what was given to it, or as it was.
             tab, value = c["place"]["at"][0].get("sheet", ""), a.get("value", "")
             had = [str(x["value"]["value"] if isinstance(x["value"], dict) else x["value"]) for x in line.get("back", ()) if x["function"] == c["function"] and x["value"]]
-            return norm(value) == norm(tab) if c["function"] == "RenameTable" else a["tab"] == tab and (FUNCTIONS[c["app"], c["function"]].value is None and c["function"] != "write" or not value or norm(value) in map(norm, had) or bool(re.search(AS_BEFORE, value, re.IGNORECASE)))
+            return norm(value) == norm(tab) if c["function"] == "RenameTable" else a["tab"] == tab and (FUNCTIONS[c["app"], c["function"]].value is None or not value or norm(value) in map(norm, had) or bool(re.search(AS_BEFORE, value, re.IGNORECASE)))
 
         return any(a["change"] == called(c["function"]) and a["file"] == c["file"] and back(c) for c in off) and a["change"] not in {called(c["function"]) for c in new}
     paths, path = files.touched(known, old), a["file"].strip("/ ")

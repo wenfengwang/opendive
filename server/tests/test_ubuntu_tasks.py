@@ -957,7 +957,8 @@ def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(per
     judged = lambda answer: make.cut_out(tasks[0] | {"changes": tasks[0]["changes"][:1]}, Says({"judged": answer}))
     assert not judged("whole") and "(cut)" in judged("cut") and "(empty)" in judged("empty") and not make.cut_out(tasks[0] | {"what": ""}, Says())
     assert {c["value"] for t in tasks for c in t["changes"] if c["function"] in notes} <= {*notes.values()}
-    assert "FontDialog color = " in make.answers(tasks[0], p.known)[0] and "FontDialog color = " not in make.answers(tasks[0] | {"what": ""}, p.known)[0]
+    named = lambda what, *some: "FontDialog color = " in make.answers(tasks[0] | {"what": what, "functions": [*some]}, p.known)[0]
+    assert named("few words") and named("", "FontDialog color") and not named("", "Bold")
 
 
 def test_what_a_model_would_mark_stands_in_the_text_and_its_notes_can_be_said():
@@ -1357,7 +1358,7 @@ class Document(Pretended):
                 if at["sheet"] in called.values() and at["sheet"] not in called:
                     raise ValueError("no such sheet")
                 at = at | {"sheet": called.get(at["sheet"], at["sheet"])}
-            what = "aligned" if name in self.ALIGNED else "list" if name in self.LISTS else name.replace("None", "Single").removeprefix("Underline") if "Underline" in name else "holds" if name in ("ClearContents", "formula", "value") else name
+            what = "aligned" if name in self.ALIGNED else "list" if name in self.LISTS else name.replace("None", "Single").removeprefix("Underline") if "Underline" in name else "holds" if name in ("ClearContents", "formula", "value", "typed") else name
             key = json.dumps([at, f"{what} {n}" if name in ("picture", "chart", "pivot") else what], sort_keys=True)
             plain = name in ("UnderlineNone", "ClearContents") and key in out or name == "rename sheet" and args["to"] == at["sheet"] or False in args.values() or -1 in args.values() or name == ("CenterPara" if at.get("shape") == 0 else "LeftPara") or name == "CommonAlignLeft" and "paragraphs" in at
             value = json.dumps([name, args], sort_keys=True)
@@ -1461,6 +1462,30 @@ def test_another_value_at_the_same_place_comes_over_the_first_one(person):
                     assert t.passes(line["goal"], [*t.old, again]) != beside
                     seen[moment, beside] += 1
     assert seen["begun", False] > 5 and seen["back", False] > 5
+
+
+def test_something_else_can_be_written_into_the_same_cell(person, monkeypatch):
+    monkeypatch.setattr(turns, "VALUE", 1)
+    p, seen = picker(person, office=Document()), Counter()
+    for path, tab in ((path, tab) for path, file in p.known["files"].items() for tab in file.get("tabs", ())):
+        at = lambda c, r: {"kind": "cell", "at": [{"sheet": tab["name"], "cells": f"{files.letter(c)}{tab['top'] + 1 + r}"}], "says": f"a cell in the tab “{tab['name']}”"}
+        write = make.FUNCTIONS["scalc", "write"]
+        assert write.value(p.rng, p.known, p.known["files"][path], at(0, len(tab["rows"]) + 9)) is None
+        for c, r in ((c, r) for c in range(len(tab["headings"])) for r in range(min(4, len(tab["rows"])))):
+            now, there = tab["rows"][r][c], [row[c] for row in tab["rows"]]
+            first = write.value(p.rng, p.known, p.known["files"][path], at(c, r))
+            if first is None:
+                continue
+            kind = "day" if first.get("day") else type(first["value"]).__name__
+            assert first["value"] != now and type(first["value"]) is type(now) and (kind == "day" or (first["value"] in there) == (kind == "str"))
+            t = turns.turner(p, {"id": "x", "app": "scalc", "goal": {"file": path}, "start": {}, "request": "x", "changes": [{"function": "write", "place": at(c, r), "value": first}]})
+            with contextlib.suppress(make.Bad):
+                line = t.turn("correct", "back")
+                (right,) = line["changes"]
+                if right["place"] == at(c, r):
+                    assert line["over"] == [0] and not line["undo"] and right["value"]["value"] not in (first["value"], now) and not t.passes(line["goal"], t.old)
+                    seen[kind] += 1
+    assert seen["day"] and seen["str"] and seen["int"] + seen["float"], seen
 
 
 @pytest.mark.parametrize("app", ["office", "files"])
