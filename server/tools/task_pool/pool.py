@@ -45,6 +45,11 @@ def group(goal: str) -> str:
     return families()[spec(goal)][1]
 
 
+def in_real_programs(goal: str) -> str:
+    """The function of a real program that does the same and that training tasks have, or nothing."""
+    return split()["in_real_programs"].get(spec(goal), "")
+
+
 def resolve(value: Any, lang: str) -> Any:
     if isinstance(value, dict):
         return resolve(value[lang], lang) if value.keys() == set(LANGS) else {k: resolve(v, lang) for k, v in value.items()}

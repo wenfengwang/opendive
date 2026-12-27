@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import CutOff, Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
+from task_pool import pool  # noqa: E402
 from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
 
 container = pytest.mark.container
@@ -283,6 +284,55 @@ def test_a_file_that_is_not_on_the_screen_has_to_be_named(person):
     assert make.hidden(behind) == [path]
     said = {"en": ("make the title of the warehouse report bold", "make the title of the report bold"), "zh": ("把仓库季度报告的标题加粗", "把那个文件的标题加粗")}[known["lang"]]
     assert make.recognized(known, path, said[0]) and not make.recognized(known, path, said[1])
+
+
+def elsewhere(headings, rows, below=(), title=""):
+    """A spreadsheet that nobody made for us, and the places in it."""
+    tab = {"name": "2020", "title": title, "top": 3 if title else 1, "headings": headings, "rows": rows, "below": [*below]}
+    file = {"kind": "xlsx", "source": "https://example.org/1", "tabs": [tab]}
+    return file, functions.calc_places(file)
+
+
+def test_nobody_reads_out_the_unit_behind_a_heading():
+    assert functions.heard(["均价（元/千克）", "鸡蛋价格(元)", "鸡蛋价格（元/斤）", "Coal use (TWh)", "Mg2+", "Farm"]) == [True, False, False, True, False, True]
+    file, places = elsewhere(["年份", "均价（元/千克）", "销量（吨）"], [[str(2001 + n), 5 + n / 10, 100 + n] for n in range(12)])
+    assert {p["says"] for p in places if p["kind"] == "under a column"} == {"the empty cell right under the column “均价（元/千克）” in the tab “2020”", "the empty cell right under the column “销量（吨）” in the tab “2020”"}
+    assert formulas.number_columns(formulas.sheet_of(file, {"at": [{"sheet": "2020"}]})) == [1, 2]
+    known, task = {"lang": "zh", "files": {"价格.xlsx": file}}, {"app": "scalc", "goal": {"file": "价格.xlsx"}, "start": {}, "changes": [{"function": "formula AVERAGE", "place": {"kind": "beside the table", "says": "cell E2", "at": [{"sheet": "2020", "cells": "E2"}]}}]}
+    assert make.SAY["no_units"] in make.made_clear(task, known)
+    assert all("“均价”" in make.cut_short(task, known, said) for said in ("算一下均价元每千克的平均数", "算一下均价（元/千克）的平均数", "均价元千克那一列取平均"))
+    assert not any(make.cut_short(task, known, said) for said in ("算一下均价的平均数", "均价那一列平均是多少元每千克", "销量吨数加起来"))
+    # In the name of a row or of a tab, the brackets may be what tells it from another one.
+    row = task | {"changes": [{"function": "Bold", "place": {"kind": "row", "says": "row 4, “手套（皮质）”, in the tab “价格（旧）”", "at": [{"sheet": "价格（旧）", "rows": [4, 4]}]}}]}
+    assert not make.cut_short(row, known, "把价格旧那张表里手套皮质那一行加粗")
+    english = {"lang": "en", "files": {"价格.xlsx": elsewhere(["Year", "Coal use (TWh)", "Height (m)"], [[2001 + n, 5 + n, 2 + n] for n in range(12)])[0]}}
+    assert "“Coal use”" in make.cut_short(task, english, "add up the coal use TWh column")
+    assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one"))
+
+
+def test_what_comes_after_an_empty_row_is_not_the_row_for_the_totals():
+    rows = [[f"Farm {word}", 5 + n, 100 + n] for n, word in enumerate(["Elm", "Oak", "Ash", "Fir", "Yew", "Box", "Bay", "Fig", "Nut", "Sloe", "Pear", "Plum"])]
+    kinds = lambda below: {(p["kind"], p["at"][0].get("cells", "")): p["says"] for p in elsewhere(["Farm", "Eggs", "Hens"], rows, below)[1]}
+    plain, totals, averages, note = kinds([]), kinds([["Total", "", 1266]]), kinds([["", "", ""], ["Average", 10.5, 105.5]]), kinds([["", "", ""], ["Source: Zenodo", "", ""]])
+    assert not any("“”" in says for some in (plain, totals, averages, note) for says in some.values())
+    under = lambda some: {cell: says.split(",")[0] for (kind, cell), says in some.items() if kind == "under a column"}
+    assert under(plain) == under(note) == {f"{c}14": f"the empty cell right under the column “{h}” in the tab “2020”" for c, h in (("B", "Eggs"), ("C", "Hens"))}
+    assert under(totals) == {"B14": "the empty cell in the row “Total” at the end of the table"} and not under(averages)
+    # A new column goes down to the last row, and never into the empty one.
+    ends = lambda below: [a["cells"] for p in elsewhere(["Farm", "Eggs", "Hens"], rows, below)[1] if p["kind"] == "new column" for a in p["at"]]
+    assert ends([["Total", "", 1266]]) == ["D2:D13", "D2:D14"] and ends([["", "", ""], ["Average", 10.5, 105.5]]) == ["D2:D13"]
+    # The model that reads the request is told about it.
+    file = elsewhere(["Farm", "Eggs", "Hens"], rows, [["", "", ""], ["Average", 10.5, 105.5]])[0]
+    assert "something else after an empty row" in (shown := make.shows("a.xlsx", file, [])) and "15 | Average | 10.5 | 105.5" in shown
+
+
+def test_a_task_in_a_file_from_elsewhere_says_who_made_the_file(monkeypatch):
+    table = {"title_of_source": "Egg prices", "source": "https://example.org/1", "version": "2", "license": "CC-BY-4.0"}
+    files = {"Documents/eggs.xlsx": table | {"record": {"authors": ["A. Writer", "B. Reader"], "title": "Eggs"}}, "Documents/old.xlsx": table, "Documents/own.xlsx": {}}
+    monkeypatch.setitem(make.KINDS, "formulas", lambda picker, length: {"app": "scalc", "goal": {}, "changes": [{"file": path} for path in files]})
+    picker = MagicMock(folder=Path("tab001"), known={"lang": "en", "files": files}, use="training", used=set(), rng=random.Random(1), near=lambda task: task)
+    (task, *_), _ = make.pick(picker, 1, 1, ("formulas",))
+    assert task["sources"]["files"] == {"Documents/eggs.xlsx": table | {"authors": ["A. Writer", "B. Reader"]}, "Documents/old.xlsx": table}
 
 
 def test_a_file_is_known_by_words_that_no_other_file_has_together():
@@ -1536,12 +1586,33 @@ def test_a_new_formula_gives_something_in_every_cell():
 
 def test_a_date_is_no_number_to_add_up():
     tab = lambda heading: {"top": 1, "headings": ["Who", heading], "rows": [["a", 45210], ["b", 45300]]}
-    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期"))
+    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期", "Longitude (°E)", "区站号", "月", "代码"))
+
+
+def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows():
+    def asked(name, headings, rows, title="Farms", kind="new column", lang="zh"):
+        """The columns that this formula is asked for."""
+        file = {"kind": "xlsx", "source": "https://example.org/1", "title_of_source": title, "tabs": [{"name": "Sheet1", "title": "", "top": 1, "headings": headings, "rows": rows}]}
+        value = next(f.value for f in formulas.FORMULAS if f.id == f"formula {name}")
+        places = [p for p in functions.calc_places(file) if p["kind"] == kind]
+        return {word for n in range(40) for p in places if (v := value(random.Random(n), {"lang": lang}, file, p)) for word in re.findall("“(.+?)”", v["words"])}
+
+    rows = [[f"{place}县", 100.5 + n, 90.0 + n, 80.0 + 2 * n, 4 + n] for n, place in enumerate("东西南北中上下左")]
+    crops = ["地区", "水稻产量（吨）", "玉米产量（吨）", "大豆产量（吨）", "单价（元/吨）"]
+    assert asked("SUM", crops, rows, kind="beside the table") == {*crops[1:4]} and asked("AVERAGE", crops, rows, kind="beside the table") == {*crops[1:]}
+    assert not asked("SUM", crops, rows, title="各县气温", kind="beside the table") and asked("plus percent", crops, rows) == {crops[4]}
+    assert asked("row sum", crops, rows) == {crops[1], crops[3]} and not asked("growth", crops, rows) and asked("INDEX", crops, rows, kind="beside the table") == {*crops}
+    assert not asked("INDEX", ["序号", *crops[1:]], rows, kind="beside the table") and not asked("LEFT", ["代码", *crops[1:]], rows) and asked("LEFT", crops, rows) == {"地区"}
+    years = ["地区", "2021年", "2022年", "2023年", "经度"]
+    assert asked("growth", years, rows) == {*years[1:4]} and not asked("growth", years, rows, title="各县平均气温") and asked("growth", years, rows, title="各县人口") and not asked("row sum", years, rows, title="各县人口")
+    mixed = ["地区", "株高（cm）", "穗长（cm）", "全氮（g/kg）", "样品数"]
+    assert asked("difference", mixed, rows) == {*mixed[1:3]} and not asked("row average", mixed, rows) and not asked("SUM", ["地区", "全国", "经度", "站号", "pH值"], [[f"{n}县", n + 0.5, n + 100.5, 54135 + n, 6 + n / 10] for n in range(9)], title="鸡蛋批发价格", kind="beside the table")
+    assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"))] == [True, True, True, False, False, False]
 
 
 def test_something_grows_only_from_one_month_to_the_next():
     assert [functions.month(w) for w in ("March 2027", "sept", "2027-03", "2027年3月", "三月", "十月", "十二月", "market", "3", "2027", "2027-03-05", "")] == [3, 9, 3, 3, 3, 10, 12, 0, 0, 0, 0, 0]
-    assert all(functions.in_time(some) for some in (["十一月", "十二月", "一月"], ["2026-11", "2026-12", "2027-01"], ["2024", "2025", "2026"], [2025, 2026]))
+    assert all(functions.in_time(some) for some in (["十一月", "十二月", "一月"], ["2026-11", "2026-12", "2027-01"], ["2024", "2025", "2026"], [2025, 2026], ["2025年", "2026年"]))
     assert not any(functions.in_time(some) for some in (["三月", "二月", "一月"], ["2027-01-15", "2027-01-22"], ["2024", "2026"], ["January", "March"], ["Farm", "Mill"]))
     file = lambda headings, rows: {"kind": "xlsx", "tabs": [{"name": "Costs", "title": "", "top": 1, "headings": headings, "rows": rows}]}
     down, over = file(["Month", "Spent"], [[f"2027-0{n}", 100 * n] for n in range(1, 8)]), file(["Thing", "Jan", "Feb", "Mar"], [[f"Farm {n}", 90 + n, 100 + n, 120 + n] for n in range(9)])
@@ -2288,3 +2359,11 @@ def test_what_is_typed_in_the_terminal_is_found_among_the_files(ada, for_the_ter
                     d.act({"type": "computer.hotkey", "keys": ["enter"]})
                 desk.calm(d)
             assert (end := begun.look())["done"] is all_of_it, (task, end)
+
+
+def test_our_own_kinds_name_functions_that_training_tasks_have():
+    there = {f"{app} {id}" for (app, id), f in make.FUNCTIONS.items() if f.places} | {f"files {a.id}" for a in home.ACTIONS} | {f"settings {s.id}" for s in switches.SWITCHES}
+    small = json.loads((Path(pool.__file__).parent.parent / "process_scoring/small_goals.json").read_text(encoding="utf-8"))
+    marked = pool.split()["in_real_programs"]
+    assert set(marked.values()) <= there and marked.keys() <= pool.families().keys() | small.keys()
+    assert pool.in_real_programs("drive_move.deck") == "files view.cut" and not pool.in_real_programs("mail_open")

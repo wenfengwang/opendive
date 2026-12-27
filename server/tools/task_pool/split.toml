@@ -59,3 +59,38 @@ drive-delete = ["drive_delete", "drive_empty_trash", "drive_restore"]
 drive-find = ["drive_open", "drive_search", "drive_sort", "drive_size"]
 drive-share = ["drive_link", "drive_share"]
 drive-send = ["drive_upload", "mail_reply_attach", "chat_send_image", "x_link_to_chat", "x_save_attachment"]
+
+# Kinds whose function our training tasks in the real programs have, too, with its name in ../ubuntu_tasks. Results are also reported
+# with and without them. Filtering is left out: in LibreOffice, our tasks only turn on the arrows for it.
+[in_real_programs]
+sheet_edit = "scalc type as it is"
+sheet_insurance = "scalc type as it is"
+x_shop_to_sheet = "scalc look up"
+sheet_sum = "scalc formula SUM"
+sheet_average = "scalc formula AVERAGE"
+sheet_bold = "scalc Bold"
+sheet_currency = "scalc NumberFormatCurrency"
+sheet_sort = "scalc SortAscending"
+sheet_delete_row = "scalc DeleteRows"
+sheet_new_tab = "scalc Add"
+sheet_rename = "files view.rename"
+docs_replace = "swriter SearchDialog"
+docs_bold_title = "swriter Bold"
+docs_heading = "swriter Heading2ParaStyle"
+docs_rename = "files view.rename"
+drive_rename = "files view.rename"
+drive_new_folder = "files view.new-folder"
+drive_move = "files view.cut"
+drive_delete = "files view.move-to-trash"
+drive_restore = "files view.restore-from-trash"
+drive_undo = "files view.restore-from-trash"
+drive_empty_trash = "files win.empty-trash"
+drive_sort = "settings Window of the file manager: Sort the folder Documents"
+set_dark = "settings Appearance: Style"
+set_24h = "settings Date & Time: Time Format"
+# The small pages of ../closed_loop
+table_sort = "scalc SortAscending"
+table_delete = "scalc DeleteRows"
+files_rename = "files view.rename"
+files_newfolder = "files view.new-folder"
+settings_dark = "settings Appearance: Style"
