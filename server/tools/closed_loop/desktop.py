@@ -75,7 +75,7 @@ class Desktop:
         self._procs["pcmanfm"] = subprocess.Popen(["pcmanfm", "--no-desktop", str(directory)], env={**self.env, "LC_ALL": "C.UTF-8"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     def windows(self) -> list[str]:
-        out = subprocess.run(["wmctrl", "-l"], env=self.env, capture_output=True, text=True).stdout
+        out = subprocess.run(["wmctrl", "-l"], env=self.env, capture_output=True, text=True, errors="ignore").stdout
         return [line.split(None, 3)[3] if len(line.split(None, 3)) > 3 else "" for line in out.splitlines()]
 
     def wait_window(self, needle: str, timeout: float = 15.0) -> bool:
