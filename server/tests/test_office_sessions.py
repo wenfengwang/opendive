@@ -21,7 +21,7 @@ from ubuntu_tasks.compare import differences
 from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
-from office_sessions.convert import after_failing, after_slips, convert, idle, in_vain, prompt, said_midway, say, without_waiting
+from office_sessions.convert import after_failing, after_slips, closed_again, convert, idle, in_vain, prompt, said_midway, say, without_waiting
 from office_sessions.eyes import Eyes
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
@@ -1197,6 +1197,12 @@ def test_a_run_becomes_a_session(ran, codec, tmp_path):  # noqa: F811
 def test_nobody_learns_the_wait_before_a_mistake_is_put_right_once_it_can_be_seen():
     some = [unit(Click((1, 1)), learn=False, slip="beside"), unit(), unit(screen="b", result=Result("succeeded")), unit(), unit(Press("ctrl+z")), unit(result=Result("succeeded")), unit()]
     assert [one.learn for one in after_slips(some)] == [False, True, False, False, True, True, True]
+
+
+def test_a_menu_is_not_learned_if_it_is_closed_again_with_nothing_chosen():
+    whats = ["open the menu of the right button", "", "close the menu", "open the menu Format", "open Text", "close the menu"]
+    some = [unit(Click((1, 1)) if what else None, what=what) for what in whats]
+    assert [one.learn for one in closed_again(some)] == [False, True, True, True, True, True]
 
 
 def test_a_session_says_what_was_tried_in_vain_and_what_helped():
