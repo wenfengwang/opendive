@@ -248,6 +248,9 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     have |= {("terminal", id.split()[0]) for id in terminal.BY_ID}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
+    code = (TOOLS / "ubuntu_tasks/formulas.py").read_text(encoding="utf-8")
+    calls = {name for some in re.findall(r"\b([A-Z]{2,})\(|\"([A-Z]{2,})\"", code) for name in some if name}
+    assert {r["function"] for r in rows if r["menu"] == "Insert > Function" and not r[why]} == calls
 
 
 def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half_of_an_exam_does(person):
