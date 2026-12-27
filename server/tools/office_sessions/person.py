@@ -1443,7 +1443,9 @@ class Person:
                 yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1)
 
         for attempt in range(3):
-            if not attempt and held(self.now) and self.slips("field"):
+            if not attempt and held(self.now) == "":
+                yield from enter()
+            elif not attempt and held(self.now) and self.slips("field"):
                 yield from enter()
                 yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
                 yield from self.press("ctrl+a", "select what stands in the field")
@@ -2275,16 +2277,17 @@ class Person:
         def there(s: Row) -> bool:
             """Its window does not always get the keyboard. Then another one still counts as the one in front."""
             nonlocal shown, loaded
-            shown = min(shown, s["t"] if s["title"].startswith(title) else math.inf)
+            own = s["title"].startswith(title)
+            shown = min(shown, s["t"] if own or any(w["role"] == "frame" and w["title"].startswith(title) for w in s["windows"]) else math.inf)
             loaded = min(loaded, s["t"] if title in s["open"] else math.inf)
-            return shown < math.inf and s["front"] or s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
+            return own and s["front"] or not s["front"] and s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
 
         if not (self.now["manager"] and self.now["manager"]["front"]):
             yield from self.clear()
             if folder == "Documents" and self.now["app"] and self.rng.random() < 0.5:
                 yield from self.dialog(OPEN[self.now["app"]])
                 yield from self.in_list(title, there, OPENING)
-                yield from self.awake()
+                yield from self.awake(title)
                 return
             yield from self.click(button_of("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
         if not self.listed(title):
@@ -2300,20 +2303,21 @@ class Person:
         left, top, right, bottom = entry["box"]
         spot = [left, top, right, bottom] if entry["role"] == "canvas" else [left, top, min(right, left + 7 * len(title)), bottom]
         yield from self.click(spot, "open the file", there, near=0.15, patience=OPENING, drawn=True, count=2)
-        yield from self.awake()
+        yield from self.awake(title)
         # Its window can also come up behind the file manager.
         if title in self.now["open"] and self.now["manager"] and self.now["manager"]["front"]:
             yield from self.front(file)
 
-    def awake(self) -> Moves:
+    def awake(self, title: str) -> Moves:
         """A window that has just opened does not always get the keyboard. Then somebody clicks on its title.
 
         LibreOffice can still say where it came up although it fills the screen by now. With its size it would stick out there.
         """
-        if not self.now["front"] and self.now["bar"]:
-            (left, top, _, _), (_, _, right, bottom) = self.now["bar"][0]["box"], self.now["frame"]
+        if not self.now["front"] and self.now["title"]:
+            # As long as no window has the keyboard, the one that had it last counts as the one in front.
+            left, top, right, bottom = next((w["box"] for w in self.now["windows"] if w["role"] == "frame" and w["title"].startswith(title)), self.now["frame"])
             left, top = left - max(0, right - SIZE[0]), top - max(0, bottom - SIZE[1])
-            yield from self.click([left + 200, top - 26, left + 700, top - 10], "click on the window", lambda s: s["front"])
+            yield from self.click([left + 200, top + 12, left + 700, top + 28], "click on the window", lambda s: s["front"])
             self.raised = self.last
 
     def look_up(self, value: Row, says: str) -> Moves:

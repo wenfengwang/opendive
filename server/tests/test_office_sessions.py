@@ -292,19 +292,21 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
 
 def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
     monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
-    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "front": False, "t": t} | more
+    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "windows": [], "front": False, "t": t} | more
     person.now |= {"manager": {"title": "Home", "front": True}}
     opened, own = lambda: next(person.open("Documents/List.xlsx")).until, {"title": "List.xlsx - LibreOffice Calc", "open": ["List.xlsx"]}
-    first, behind = opened(), opened()
+    first, second, behind = opened(), opened(), opened()
     assert opened()(look(1, front=True, **own)) and [first(look(0)), first(look(1, **own)), first(look(2, **own))] == [False, False, True]
+    beside_another = {"title": "Old.xlsx - LibreOffice Calc", "open": ["Old.xlsx", "List.xlsx"], "windows": [{"role": "frame", "title": own["title"], "box": [72, 27, 1920, 1080]}]}
+    assert [second(look(1, front=True, **beside_another)), second(look(2, **beside_another))] == [False, True]
     assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
 
 
-def test_a_window_that_fills_the_screen_is_clicked_on_at_its_title_whatever_libreoffice_says_about_its_place():
-    person = Person(SmallOffice(), KNOWN, random.Random(1))
-    for bar, frame, title in (([72, 65, 101, 87], [72, 27, 1920, 1080], [272, 39, 772, 55]), ([267, 187, 296, 209], [267, 149, 2115, 1202], [272, 39, 772, 55]), ([267, 187, 296, 209], [267, 149, 1467, 949], [467, 161, 967, 177])):
-        person.now |= {"front": False, "bar": [{"name": "File", "box": bar}], "frame": frame}
-        assert next(person.awake()).box == title
+def test_a_new_window_is_clicked_on_at_its_title_whatever_libreoffice_says_about_its_place():
+    person, old, full = Person(SmallOffice(), KNOWN, random.Random(1)), [347, 44, 2001, 1032], [72, 27, 1920, 1080]
+    for others, frame, title in (([], full, [272, 39, 772, 55]), ([], [267, 149, 2115, 1202], [272, 39, 772, 55]), ([], [267, 149, 1467, 949], [467, 161, 967, 177]), ([("New.docx - LibreOffice Writer", full), ("Notes.docx - LibreOffice Writer", old)], old, [272, 39, 772, 55])):
+        person.now |= {"front": False, "title": "Old.xlsx - LibreOffice Calc", "frame": frame, "windows": [{"role": "frame", "title": name, "box": box} for name, box in others]}
+        assert next(person.awake("New.docx")).box == title
 
 
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
@@ -589,6 +591,11 @@ def test_it_writes_over_what_stands_in_a_field():
     moves = [move.action for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="B 70"), seed=next(s for s in range(50) if "go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), s))))]
     written = next(n for n, action in enumerate(moves) if isinstance(action, TypeText))
     assert moves[written - 1] == Press("ctrl+a") or moves[written - 1].count == 3
+    for seed in range(10):
+        office = SmallOffice()
+        office.height = ""
+        moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
+        assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
 
 
 class Begun:
