@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .bar import BAR, CELL, FIRST, LAST, LINE, NAME_HIGH, Bar, Icons, Stay, bar_of, name_beside, read
+from .bar import BAR, FIRST, LAST, NAME_HIGH, Bar, Drawn, Icons, Stay, bar_of, name_beside, read, usual_dots
 from .session import AROUND, Box, Needs, Row, action_of, covers, key_around, move, pixels, spots, with_picture
 
 MOVED = "moved"
@@ -53,7 +53,7 @@ def clicks(session: Row) -> int:
 
 
 def save(picture: np.ndarray, old: Path, note: Row, out: Path) -> tuple[str, int]:
-    name = hashlib.sha256(json.dumps(["icons 1", os.path.realpath(old), note["was"], note["is"]]).encode()).hexdigest()[:24]
+    name = hashlib.sha256(json.dumps(["icons 2", os.path.realpath(old), note["was"], note["is"], note["dots"], note["after"]]).encode()).hexdigest()[:24]
     path = out / MOVED / name[:2] / f"{name}.webp"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -141,16 +141,10 @@ def make(old: Path, new: Path, icons: Icons, fills_file: Path | None, more: Sequ
 
 
 def table(notes: Iterable[Row]) -> str:
-    count = Counter((note.get("stays", "changed"), note["clicks on the bar"] > 0) for note in notes)
+    kind = lambda note: note.get("stays") or f"changed, {len(note['dots'])} dots more"
+    count = Counter((kind(note), note["clicks on the bar"] > 0) for note in notes)
     reasons = sorted({why for why, _ in count}, key=lambda why: -count[why, True] - count[why, False])
     return "\n".join([f"{'with clicks on the bar':>24}{'without':>10}", *(f"{count[why, True]:>24}{count[why, False]:>10}  {why}" for why in reasons)])
-
-
-def icon_at(bar: Bar, names: Sequence[str], y: float) -> str:
-    """What is at this height: `names` are those with a fixed place."""
-    if y < bar.end:
-        return names[int((y - bar.top) // CELL)]
-    return bar.after[max(0, int((y - bar.end - LINE) // CELL))] if bar.after and y < bar.last + 12 else "nothing"
 
 
 def compare(task: tuple[str, str, Row], root: Path, out: Path, icons: Icons) -> list[str]:
@@ -160,18 +154,24 @@ def compare(task: tuple[str, str, Row], root: Path, out: Path, icons: Icons) -> 
         return [] if old == new else ["it should have stayed as it was"]
     if ["screen" in unit for unit in old["units"]] != ["screen" in unit for unit in new["units"]]:
         return ["the pictures are in other units"]
+    drawn = Drawn(note["was"], note["is"], note["dots"], note["after"])
     before, after, wrong = load(old, root), load(new, out), []
     bars, bars2 = ({path: bar_of(picture, icons) for path, picture in pictures.items()} for pictures in (before, after))
+    if any(name in drawn.dots for bar in filter(None, bars.values()) for name, *used in zip(drawn.was, bar.open, bar.lit) if any(used)):
+        wrong.append("a dot at a program that was running already")
     for path, path2 in {(u["screen"], v["screen"]) for u, v in zip(old["units"], new["units"], strict=True) if u.get("screen")}:
-        wrong += different(before[path], after[path2], bars[path], bars2[path2], note)
+        wrong += different(before[path], after[path2], bars[path], bars2[path2], drawn)
     for (k, unit, path), (_, unit2, path2) in zip(with_picture(old["units"]), with_picture(new["units"]), strict=True):
         bar, bar2, moved = bars.get(path), bars2.get(path2), False
         action, action2 = action_of(unit), action_of(unit2)
         for (_, spot, _), (_, spot2, _) in zip(spots(action), spots(action2), strict=True):
             (x, y), (_, y2) = pixels(spot), pixels(spot2)
             if x < BAR and bar and bar2 and bar.top <= y < LAST:
-                if (here := icon_at(bar, note["was"], y)) != (there := icon_at(bar2, note["is"], y2)):
+                (here, by), (there, by2) = place(bar, drawn.was, y), place(bar2, drawn.now, y2)
+                if here != there or abs(by - by2) > 1.1:
                     wrong.append(f"{k}: a click on {here} is now on {there}")
+                if here in drawn.dots:
+                    wrong.append(f"{k}: a click on a program that got a dot")
                 spot2[1], moved = spot[1], True
         box, box2 = ((u.get("info") or {}).get("box") for u in (unit, unit2))
         if moved and box and box2 and box2[3] - box2[1] == box[3] - box[1]:
@@ -183,19 +183,34 @@ def compare(task: tuple[str, str, Row], root: Path, out: Path, icons: Icons) -> 
     return wrong if old == new else [*wrong, "something else has changed"]
 
 
-def different(old: np.ndarray, new: np.ndarray, bar: Bar | None, bar2: Bar | None, note: Row) -> list[str]:
+def place(bar: Bar, names: Sequence[str], y: float) -> tuple[str, float]:
+    """The icon at this height, and how far below the top of its cell. `names` are those with a fixed place."""
+    cell = bar.cell_at(y)
+    return ("nothing", y) if cell is None else ([*names, *bar.after][cell], y - bar.tops()[cell])
+
+
+def different(old: np.ndarray, new: np.ndarray, bar: Bar | None, bar2: Bar | None, drawn: Drawn) -> list[str]:
     """What is wrong with a new picture."""
     if not bar or not bar2:
         return [] if np.array_equal(old, new) else ["the bar can't be read any more"]
     wrong, same = [], np.ones(old.shape[:2], bool)
     same[:LAST, :BAR] = False
-    if any(a and a != b for a, b in zip(bar2.names, note["is"], strict=True)) or bar2.names.count(None) > bar.names.count(None) or (bar.after, sum(bar.open), sum(bar.lit)) != (bar2.after, sum(bar2.open), sum(bar2.lit)):
+    if any(a and a != b for a, b in zip(bar2.names, drawn.now, strict=True)) or bar2.names.count(None) > bar.names.count(None):
         wrong.append("other icons than drawn")
+    if bar2.after != [bar.after[k] for k in drawn.places(bar.after)]:
+        wrong.append("other icons after the line than drawn")
+    names, names2 = [*drawn.was, *bar.after], [*drawn.now, *bar2.after]
+    if sorted(name for name, lit in zip(names2, bar2.lit) if lit) != sorted(name for name, lit in zip(names, bar.lit) if lit):
+        wrong.append("another program is in front")
+    if sorted(name for name, dot in zip(names2, bar2.open) if dot) != sorted([*drawn.dots, *(name for name, dot in zip(names, bar.open) if dot)]):
+        wrong.append("other dots than drawn")
+    if drawn.dots and not usual_dots(new, bar2):
+        wrong.append("dots of two colors")
     name, name2 = name_beside(old, bar), name_beside(new, bar2)
     if bool(name) != bool(name2):
         wrong.append("a name is missing")
     elif name:
-        if (note["was"] + bar.after)[name[0]] != (note["is"] + bar2.after)[name2[0]]:
+        if names[name[0]] != names2[name2[0]]:
             wrong.append("a name is beside another icon")
         for _, top, end in (name, name2):
             same[top : top + NAME_HIGH, BAR : end + 3] = False
