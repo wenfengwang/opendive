@@ -1,6 +1,7 @@
 """A program that also speaks: it asks for what a request leaves open, and says what it has done if that took long.
 
-- It asks once the user has been quiet for a second. If the request breaks off in the middle, it does nothing for three seconds, because more may come.
+- It asks once the user has been quiet for a second. If the request breaks off in the middle, more may come, so it only asks after three seconds.
+  What is clear is done before that, such as opening the right program.
 - If a detail is missing, it asks at once and goes on with all that is clear. If several things fit, or if only the screen can tell what there is to
   choose from, it first goes where that can be seen.
 - It asks only once and then waits for the answer. What it does before is what every answer would lead to, and it does that along with the question
@@ -131,8 +132,7 @@ class Talker(Program):
     def free(self) -> bool:
         if not self.line:
             return self.session.user.words(self.until()) >= self.clear_from and not self.open
-        more_may_come = self.asks and self.asks["broken off"] and self.line == 1 and not self.quiet(BROKEN_OFF_SECONDS)
-        return super().free() and not more_may_come
+        return super().free()
 
     def steps(self, task: Task, obs: Obs) -> list[Action]:
         return super().steps(task if self.line else self.begins[0], obs)

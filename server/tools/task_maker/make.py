@@ -424,6 +424,8 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> t
         first, rest = re.match(r"([^.?!。？！]*[.?!。？！]\s*)?(.*)", said).groups() if way == "later" else ("", said)
         said = (" " if w.lang == "en" else "").join([untied(first or "", w.lang, ""), untied(rest, w.lang, tie)]).strip()
     faithful(w, changes, said, "rule" not in row)
+    if row.get("start", {}).get("app", "sheet") != "sheet" and any(OPERATIONS[c["op"]].app == "sheet" for c in changes) and not re.search(spoken.A_TABLE[w.lang], said, re.I):
+        raise Bad(f"{said!r}: " + say["no_table"])
     if other and mentions(said, other[0]):
         raise Bad(f"{said!r}: uses the name on the screen: {other[0]}")
     if len(tok(said)) < len(tok("".join(words))) + (8 if w.lang == "zh" else 15):

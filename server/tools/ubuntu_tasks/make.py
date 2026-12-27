@@ -99,12 +99,17 @@ NEEDS = {
     **dict.fromkeys(("FontDialog color", "FormatCellDialog color"), r"\b(text|font|letters?|lettering|words?|writing|characters?|ink|type(face)?|print)\b|字"),
     **dict.fromkeys(("FormatArea", "FormatCellDialog background"), r"\b(back ?ground|fill(ed|ing)?|shad(e|ed|ing)|cells?|behind|highlight\w*|box(es)?|area)\b|[底格框填涂铺]|背景|高亮|标[成为记]"),
     **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
+    "FillShadow": r"\b(box|shape|frame)|框|形状",
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
     "formula ROUND": r"\bround|\bnearest\b|四舍五入",
     "ToggleSheetGrid": r"^(?!.*(边框|\bborders?\b))",
+    **dict.fromkeys(("CommonAlignJustified", "JustifyPara"), r"^(?!.*分散)"),
+    **dict.fromkeys(("SortAscending", "SortDescending"), r"\b(\w+est|most|least|first|last|top|bottom)\b|\b(ascend|descend|revers|alphabet|backward)\w*|\ba\W+((to|through)\W+)?z\b|\bz\W+((to|through)\W+)?a\b|最[大小高低早晚近远新旧多少长短先后贵]|从.{1,6}[到往]|[升降正倒逆]序|[倒反]|字母|拼音|[大小高低早晚新旧多少远近先后][面边]?(?=[的到在排往])"),
     "DeleteCell": r"\bup(ward\w*)?\b|\bclos(e|es|ed|ing) (the|up)\b|上[移挪]|[往向朝]上|[补顶]上",
-    "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
-    "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出)).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
+    **dict.fromkeys(("DeleteRows", "DeleteColumns"), r"^(?!.*内容[^，。；]{0,5}(去掉|删|清))"),
+    # Not a row, and not below the cell.
+    "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部|(插[入一个空]|空出|加|腾出|留出|添)[^，。；]{0,4}行|(格|那里|位置)的?(下[面方边]|底下)[^，。；]{0,4}[插加添空留腾]|\b(insert|add|put|need|create)\b[^.,;]{0,24}\b(row|line)\b|\b(insert|add|put|need|create)\b[^.,;]{0,30}\b(cell|space|gap|room)\b[^.,;]{0,8}\b(below|under|beneath)\b)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
+    "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出))(?!\W*((please|could you|can you|um|i (want|need) (you )?to|just),? )*print\b(?!.*\b(set|make|so|when|if)\b))(?!\W*(请|帮我|麻烦|能|可以|我[想要])*[只仅就]?打印(?!的?时)(?!.*[设让])).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
 }
 # How a line through some words and a line under them are never described.
 OTHER_LINE = {"Strikeout": r"(下面|底下|下方)[给它]*[划画加]一?[条道]?横?线|下划线|\bunderlin", "UnderlineSingle": r"删除线|划掉|划去|中间[给它]*[划画加]|\bstrike ?through\b|\bcross(ing)? (it|them|this|that) out\b"}
@@ -128,6 +133,13 @@ SELECTED = r"\b(this|these|those|that|here|selected|highlighted|marked)\b|[这�
 # How people leave out one of several things, and what takes away how letters look.
 ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|before|above|from|rest|remaining|others?|\w+, \w+,? and)\b|除|以外|之外|不包括|别|不[要动用必改]|跳过|留着|其[他它余]|从|开始|上[面边]|以上|第.[点条项]?[、，和]"
 PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
+OTHER_END = {"largest": r"\b(lowest|smallest|least|fewest|minimum|cheapest|shortest)\b|最[小少低短]", "smallest": r"\b(largest|highest|biggest|greatest|most|top|best|maximum|longest)\b|最[大多高长]"}
+TRASH = r"\b(trash|bin|rubbish|recycl\w*)\b|回收站|垃圾[桶箱]|废纸篓"
+NEXT_TO = r"{0}[^，。；：、]{{0,8}}(右[边侧面]|旁边|后面|后边)|\b(right of|next to|beside)( the)? {0}\b"
+# How people say that something is to go as far as it can, and which of the sizes they want, not only a larger one.
+MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
+A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
+SORTED = {"Documents": r"\bdocuments\b|文档", "Downloads": r"\bdownloads?\b|下载", "Pictures": r"\bpictures\b|图片"}
 # How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one.
 HEADED = {
     "zh": r"(标题|题目|叫|名|表头|抬头|写|称|标[上注为成])[^。；！？]{{0,14}}?{0}|{0}[^。；！？]{{0,8}}(标题|表头|抬头|名)|[加新建插添][^，。；！？]{{0,16}}?{0}\W*[这那]?一?[列栏]|[列栏][^。；！？，]{{0,3}}{0}",
@@ -136,6 +148,15 @@ HEADED = {
 FIRST_COLUMN = r"(^|[，。；：、])[^，。；：、右旁后空新末]*第一[列栏](?![^，。；]{0,6}空)|\bfirst column\b(?![^.,;]{0,20}\b(right|after|next|beside|past|outside|free|empty|blank)\b)"
 # The first and the last of several rows or columns, as the place names them.
 FIRST_AND_LAST = r"from (?:the )?(?:row )?(?:\d+, )?“([^”]+)”,? down to (?:the )?(?:row )?(?:\d+, )?“([^”]+)”", r"columns [^“]*“([^”]+)” to “([^”]+)”"
+# Which words for an order go with which kind of column.
+ORDERS = {
+    "days": r"从早到晚|从晚到早|从[新近旧远]到[旧远新近]|最[早晚新近旧]|\b(earliest|latest|oldest|newest|most recent)\b|\bfrom (old|new)\w* to\b",
+    "numbers": r"从[大小高低多少]到[小大低高少多]|最[大小高低多少]|\b(smallest|largest|biggest|highest|lowest|greatest)\b",
+    "words": r"\ba\W+((to|through)\W+)?z\b|\bz\W+((to|through)\W+)?a\b|字母|拼音|\balphabet\w*",
+}
+# What stands in headings and names to save room, and what people say for it. A day has to be all of the heading.
+IN_FULL = {m[:3]: m for m in spoken.MONTHS if m != "May"} | {"Sept": "September", "Qty": "quantity", "Amt": "amount", "Dept": "department", "Acct": "account", "Avg": "average", "Pct": "percent", "Mgr": "manager", "Qtr": "quarter", "Hrs": "hours", "Yrs": "years", "Mth": "month", "Pcs": "pieces"}
+DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur": "Thursday", "Thurs": "Thursday"}
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
 # The numbers below a hundred million as they are said in Chinese.
@@ -1729,7 +1750,7 @@ def slip(task: Row, known: Row, said: str) -> str:
         return why
     if task.get("app") == "terminal" and (why := terminal.slip(task["changes"], task["start"], said)):
         return why
-    if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+", said):
+    if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+|\d{9,}", said):
         return f"nobody can say “{m[0]}” out loud"
     if (m := re.search(r"\b(active|current|open|selected|visible) (tab|sheet)\b", said, re.IGNORECASE)) and any(norm(t["name"]) == m[1].casefold() for f in known.get("files", {}).values() for t in f.get("tabs", ())):
         return f"“{m[0]}” sounds like the one that is open, and not like one with the name “{m[1]}”"
@@ -1745,6 +1766,14 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{name}” is no spreadsheet"
     if re.search(r"标题栏|\btitle bar\b", said, re.IGNORECASE):
         return "the bar at the top of the window is called that, and not a title in the document or on a slide"
+    if any(c["function"] in ("view.delete-from-trash", "view.restore-from-trash") for c in task["changes"]) and task.get("start", {}).get("folder") != "trash:///" and not re.search(TRASH, said, re.IGNORECASE):
+        return "it does not say that this is in the trash, which nobody sees"
+    if any(c["function"] == "view.delete-from-trash" for c in task["changes"]) and re.search(rf"[连也][^，。]{{0,8}}({TRASH})|({TRASH})[^，。]{{0,6}}(也|一起|一并)|\b({TRASH})[^.,;]{{0,6}}\b(too|as well|also)\b", said, re.IGNORECASE):
+        return "it sounds as if it were to be deleted somewhere else too"
+    if any(c["function"] == "view.new-folder several" for c in task["changes"]) and (m := re.search(r"\b(next to|beside|alongside)\b|旁边?", said, re.IGNORECASE)):
+        return f"the new folder is in the same folder as the files, and not “{m[0]}” something"
+    if any(c["place"].get("says", "").startswith("what is in the zip file now") for c in task["changes"]) and (m := re.search(rf"(?:^|[，。；,.;]|\bthen\b|\band\b|然后|再)((?:(?!\bthen\b|\band\b|然后|再)[^，。；,.;])*?)(?:{TRASH})", said, re.IGNORECASE)) and re.search(r"\b(it|them|that|this)\b|它", m[1], re.IGNORECASE) and not re.search(r"原|源|文件|图|照片|文档|表|\b(original\w*|folders?|files?|pictures?|photos?|documents?|spreadsheets?|pdfs?|ones?)\b", m[1], re.IGNORECASE):
+        return "it could mean the zip file, and not what was packed into it"
     if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):
         return "it speaks of emptying, and this only goes to the trash"
     if task.get("app") == "files" and (m := re.search(r"(\b(dot|point) |\.|点)(png|jpe?g|docx?|xlsx?|pptx?|pdf|zip|txt|log|csv)(?![a-z])", said, re.IGNORECASE)):
@@ -1753,6 +1782,20 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it sounds as if this were to be gone for good, and it only goes to the trash"
     if why := garbled(task["changes"], known, said):
         return why
+    if why := cut_short(task, known, said):
+        return why
+    if task.get("start") and not this and any(p.endswith(".xlsx") for p in hidden(task)) and not re.search(spoken.A_TABLE["zh" if chinese(said) else "en"], said, re.IGNORECASE):
+        return "the file is not on the screen, and nothing tells that this stands in a table"
+    if why := out_of_order(task, known, said):
+        return why
+    if (m := re.search(r"第[一二两三四五六七八九十百千零]+个[到至]第?[一二两三四五六七八九十百千零]+个", said)) and any(c["place"]["at"] and "cells" in c["place"]["at"][0] for c in task["changes"]):
+        return f"“{m[0]}” counts what stands there, and the rows have other numbers"
+    if lost := next((w for c in task["changes"] if c["function"] == "SearchDialog" for w in (c["value"]["find"], c["value"]["replace"]) if norm(w) not in norm(said)), ""):
+        return f"the words are “{lost}”, and nothing less"
+    if any(c["function"] in ("SuperScript", "SubScript") for c in task["changes"]) and (m := re.search(r"字号|字体大小|\bfont size\b", said, re.IGNORECASE)):
+        return f"“{m[0]}” is one more thing that nobody asked for"
+    if by := next((c["value"]["replace"] for c in task["changes"] if c["function"] == "SearchDialog" and re.search(rf"\b{re.escape(c['value']['replace'])}(?=[a-z])", said, re.IGNORECASE)), ""):
+        return f"the new words are “{by}”, without another letter"
     codes = [c["value"] for c in task["changes"] if c["function"] == "type as it is"]
     if any(norm(v["said"]) not in norm(said) for v in codes):
         return f"these words are missing: {', '.join(v['said'] for v in codes)}"
@@ -1770,12 +1813,14 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "to highlight something is to color what is behind it, and only the letters are meant"
     if (m := re.search(r"第[一二三四五六七八九十]+(?=出现)", said)) and not any(m[0] in str(c["place"].get("at")) for c in task["changes"]):
         return f"it says “{m[0]}”, but not the first or second what"
-    if (lines := {c["function"] for c in task["changes"]} & {*OTHER_LINE}) and len(lines) == 1 and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
+    if len(lines := {c["function"] for c in task["changes"] if re.match("Underline|Strikeout", c["function"])}) == 1 and lines <= {*OTHER_LINE} and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
         return f"“{m[0]}” means another line"
     if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, re.sub("|".join(re.escape(w) for c in task["changes"] for w in re.findall("“(.+?)”", c["place"].get("says", ""))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE)):
         return f"“{m[0]}” takes away what is to be there"
-    if any(c["function"] in ("formula LARGE", "formula SMALL") for c in task["changes"]) and (m := re.search(r"(?<!second[ -])(?<!third[ -])(?<!2nd )(?<!3rd )\b(largest|highest|biggest|greatest|maximum|smallest|lowest|minimum)\b(?! (two|three)\b)|最[大小高低多少](?!的[两三]个)", said, re.IGNORECASE)):
+    if any(c["function"] in ("formula LARGE", "formula SMALL") for c in task["changes"]) and (m := re.search(r"(?<!second[ -])(?<!third[ -])(?<!2nd )(?<!3rd )\b(largest|highest|biggest|greatest|maximum|smallest|lowest|minimum)\b(?! (two|three)\b)|(?<!第[二三]个)(?<!第[二三])最[大小高低多少](?!的[两三]个)", said, re.IGNORECASE)):
         return f"“{m[0]}” is not the second or third one"
+    if m := next((m for c in task["changes"] if c["function"] == "formula INDEX" for end, other in OTHER_END.items() if f"the {end} number" in c["value"]["words"] and (m := re.search(other, said, re.IGNORECASE))), None):
+        return f"“{m[0]}” is the other end of what is meant"
     if any(c["function"] == "formula IF average" for c in task["changes"]) and (m := re.search(r"[列栏]的?(总数|总和|总计)|\b(total|sum) of (the|that|this) (\w+ ){0,3}column\b", said, re.IGNORECASE)):
         return f"“{m[0]}” is one number for all rows, and each row has one of its own"
     if this == "cursor" and (m := re.search(r"\b(selection|selected|highlighted)\b|选中|选定|所选|选区", said, re.IGNORECASE)):
@@ -1795,6 +1840,28 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it asks for things in another order than the one above"
     if task.get("asked") in ("formula", "result") and bool(re.search("formula|function|公式|函数", said, re.IGNORECASE)) != (task["asked"] == "formula"):
         return "it does not ask for a formula" if task["asked"] == "formula" else "it speaks of a formula, which this person does not know about"
+    if (top := next((m for c in task["changes"] if c["function"].startswith("FreezePanes") and (m := re.match(r"row (\d+) with the headings and the \d+ rows? above", c["place"].get("says", "")))), None)) and not (this or spoken.says(said, int(top[1]), known["lang"]) or re.search(r"表头|标题|列名|抬头|\b(head(er|ing)s?|titles?)\b", said, re.IGNORECASE)):
+        return f"it does not say that row {top[1]} with the headings is to stay too"
+    if any(c["function"].endswith(": Blank Screen Delay") for c in task["changes"]) and re.search(r"\block|锁", said, re.IGNORECASE) and not re.search(r"\b(blank|off|dark|black|dim|sleep)|熄|黑|关|息屏|休眠", said, re.IGNORECASE):
+        return "the screen goes black after this time, and whether it is locked is another matter"
+    if any(c["function"].endswith(": Blank Screen Delay") for c in task["changes"]) and re.search(r"锁[^，。；]{0,10}后[^，。；]{0,6}[黑熄关]|\bafter (the screen|it) (is |gets )?lock", said, re.IGNORECASE):
+        return "the screen goes black after this time without being used, and not after it is locked"
+    if far := next((c["value"] for c in task["changes"] if re.fullmatch(r"as \w+ as possible", str(c.get("value"))) and not re.search(MOST, said, re.IGNORECASE)), ""):
+        return f"it does not say that it is to be {far}"
+    if set_here := {c["function"].partition(": ")[2] for c in task["changes"]} - {""}:
+        if "Position on screen" not in set_here and (m := re.search(r"底部?的?(栏|停靠|程序坞)|\bbottom (bar|dock|panel)\b|\b(bar|dock|panel) at the bottom\b", said, re.IGNORECASE)):
+            return f"the dock is not at the bottom of the screen: “{m[0]}”"
+        if m := re.search(r"(保留|保持|维持)[^，。；]{0,14}(设置|不变|现状|原样)|\b(keep|leave)\b[^.,;]{0,30}\b(settings?|as (it|they) (is|are)|unchanged|alone)\b", said, re.IGNORECASE):
+            return f"“{m[0]}” sounds as if it were like that already"
+    if any(c["function"].endswith(": Cursor Size") for c in task["changes"]) and not any(re.search(A_SIZE, x, re.IGNORECASE) for x in re.split(r"[，。；,.;]", said) if re.search(r"光标|指针|鼠标|\b(cursor|pointer|mouse)\b", x, re.IGNORECASE)):
+        return "it does not say which of the sizes the cursor gets"
+    if sorts := {c["function"].rpartition(" ")[2]: c["value"] for c in task["changes"] if ": Sort the folder " in c["function"]}:
+        if wrong := next((f for f, words in SORTED.items() if (f in sorts) != bool(re.search(words, said, re.IGNORECASE))), ""):
+            return f"it does not say that the folder {wrong} is sorted" if wrong in sorts else f"it names the folder {wrong}, and that is not the one whose files are sorted"
+        if "Z-A" in sorts.values() and not re.search(r"z|倒|反|降序|\b(revers|descend|backward)", said, re.IGNORECASE):
+            return "it does not say that the names go from Z to A"
+    if any(c["function"].endswith(": Auto-hide the Dock") and c["value"] == "off" for c in task["changes"]) and not re.search(r"关|停|不|别|取消|一直|始终|\b(off|stop|disable|always|don't|do not|never|no longer|keep|stay)\b", said, re.IGNORECASE):
+        return "it sounds as if the dock were to be hidden, and it is to stay"
     if task.get("asked") == "state" and (names := [s.name for c in task["changes"] if " " in (s := switches.BY_ID[task["app"], c["function"]]).name and norm(s.name) in norm(said)]):
         return f"it says “{names[0]}”, and this person does not know that it is called that"
     if task.get("words") == "outcome" and (name := next((n for n in names_of(task, known["lang"]) if (n in said if chinese(n) else re.search(rf"\b{re.escape(n)}", said, re.IGNORECASE))), "")):
@@ -1809,6 +1876,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it does not say what is to be written above the new column"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and re.search(FIRST_COLUMN, said, re.IGNORECASE):
         return "the first column is not the first empty one"
+    if m := next((m for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN for h in c["place"].get("holds", "").split(", ")[:-1] if h and (m := re.search(NEXT_TO.format(re.escape(h)), said, re.IGNORECASE))), None):
+        return f"“{m[0]}” is not the empty column to the right of the table"
     if any(not spoken.says(said, r, known["lang"]) and not re.search(rf"(?<!\d){r}(?!\d)", said) for r in far_down(task, known)):
         return "it does not say the number of the row, which is far down in the table"
     if chinese(said) and (strange := {*re.findall(f"[{TRADITIONAL}]", said)} - {*json.dumps(known, ensure_ascii=False)}):
@@ -1855,6 +1924,8 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "it does not say that the box only goes up or down"
         if c["function"] == "InsertTable" and re.search(r"[这那该新]个?表|\b(this|that|the new) table\b", said, re.IGNORECASE) and any("table" in o["place"]["says"] for o in task["changes"] if o is not c):
             return "it is not clear which of the two tables is meant, the new one or the one that is there"
+        if c["function"] == "MoveUp" and re.search(r"一级|级别|\blevels?\b", said, re.IGNORECASE):
+            return "the point only changes its place in the list, and not its level"
         if c["function"].startswith("MoveSlide") and re.search(r"文字|\btexts?\b", said, re.IGNORECASE):
             return "the whole slide moves, and not only what is written on it"
         if c["function"] in ("MoveSlideUp", "MoveSlideDown"):
@@ -2058,6 +2129,48 @@ def recognized(known: Row, path: str, said: str) -> bool:
     return len(found) >= (1 if chinese(Path(path).stem) else min(2, len(mine))) and not any(found <= x for x in others)
 
 
+def out_of_order(task: Row, known: Row, said: str) -> str:
+    """What is wrong with how an order is said, or nothing: only days are early or late, only numbers are large or small, and only words go by the alphabet."""
+    for c in (c for c in task["changes"] if c["function"] in ("SortAscending", "SortDescending") and known.get("files")):
+        at = c["place"]["at"][0]
+        t = next(t for t in known["files"][about(task, c)[1]]["tabs"] if t["name"] == at["sheet"])
+        nth = column(re.match("[A-Z]+", at["cells"])[0])
+        values = [str(row[nth]) for row in t["rows"] if row[nth] != ""]
+        # Numbers that are written as words, such as 3/6, have a size as well.
+        kinds = {"days"} if all(re.fullmatch(r"\d{4}-\d\d-\d\d", v) for v in values) else {"numbers"} if all(re.match(r"-?[\d.,/%]+$", v) for v in values) else {"words", "numbers"} if values[0][:1].isdigit() else {"words"}
+        rest = re.sub(re.escape(str(t["headings"][nth])), " ", said, flags=re.IGNORECASE)
+        found = {kind: m[0] for kind, words in ORDERS.items() if (m := re.search(words, rest, re.IGNORECASE))}
+        if found and not kinds & {*found} and not (kinds == {"days"} and {*found} == {"numbers"}):
+            return f"“{next(iter(found.values()))}” does not fit what stands in this column"
+    return ""
+
+
+def headings(task: Row, known: Row) -> list[str]:
+    """The names of the files that a task is about, of their tabs and of the columns of their tables, and what tells the places."""
+    files = {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+    said = [n for c in task["changes"] for n in re.findall("“(.+?)”", c["place"].get("says", ""))]
+    return said + [str(n).strip() for p, f in files.items() for n in (Path(p).stem, *(x for t in f.get("tabs", ()) for x in (t["name"], *t.get("headings", ()))), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+
+
+def shortened(names: list[str]) -> dict[str, str]:
+    """What is cut short in these names, and what people say for it."""
+    parts, whole = {w.casefold() for n in names for w in re.findall(r"[A-Za-z]+", n)}, {n.casefold() for n in names}
+    return {s: full for s, full in IN_FULL.items() if s.casefold() in parts} | {s: full for s, full in DAY_IN_FULL.items() if s.casefold() in whole}
+
+
+def cut_short(task: Row, known: Row, said: str) -> str:
+    """What is wrong with how a heading is said that is written in short, or nothing."""
+    for words in task.get("goal", {}).get("typed", ()):
+        said = re.sub(re.escape(str(words)), " ", said, flags=re.IGNORECASE)
+    cut = shortened(names := headings(task, known)) if known.get("lang") == "en" else {}
+    if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
+        return f"“{short}” is only written like that, and people say “{cut[short]}”"
+    months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
+    if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
+        return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
+    return ""
+
+
 def hidden(task: Row) -> list[str]:
     """The files that a request has to name, because the screen does not show them: the one that is changed, and the one in which a number is looked up."""
     front = [one["file"] for one in task["start"].get("open", ())][-1:]
@@ -2149,6 +2262,10 @@ def made_clear(task: Row, known: Row) -> list[str]:
     changes = task["changes"]
     looked_up = [c["value"]["path"] for c in changes if c["function"] == "look up"]
     rules = [SAY["looked_up" if p in looked_up else "file_said"].format(name=Path(p).stem) for p in hidden(task)]
+    if any(p.endswith(".xlsx") for p in hidden(task)):
+        rules.append(SAY["table_said"])
+    if known["lang"] == "en" and (cut := shortened(headings(task, known))):
+        rules.append(SAY["in_full"].format(words=", ".join(f"“{full}” for “{short}”" for short, full in cut.items())))
     for n, place in ((n, c["place"]) for n, c in enumerate(changes) if c["function"].startswith("formula")):
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if n == 0 and task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
     rules += [SAY["read_out"].format(words=c["value"]["said"]) + SAY["kept"][c["value"]["kind"]] for c in changes if c["function"] == "type as it is"]
@@ -2162,7 +2279,7 @@ def made_clear(task: Row, known: Row) -> list[str]:
     if any(c["function"].startswith("Downloads: ") for c in changes):
         rules.append(SAY["downloads_said"])
     if task["app"] == "terminal":
-        rules.append(SAY["terminal_said" if "terminal" in task["start"] else "terminal_named"])
+        rules.append(SAY["terminal_said" if terminal.seen(task["start"]) else "terminal_named"])
     return [*dict.fromkeys([*rules, *(SAY["far_down"].format(row=r) for r in far_down(task, known))])]
 
 

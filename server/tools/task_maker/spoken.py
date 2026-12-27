@@ -9,6 +9,8 @@ SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
 TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
 ORDINAL = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth", "twenty": "twentieth", "thirty": "thirtieth"}
 DIGITS = "零一二三四五六七八九"
+# What tells that something stands in a table.
+A_TABLE = {"en": r"\b((spread|work)? ?sheets?|work ?books?|tables?|columns?|rows?|cells?|tabs?|excel|formulas?)\b", "zh": "(?<![代手电])表(?![示现达面])|单元格|格子|[这那每一几空个]格|(?<!系)列|栏|(?<![银进旅执运举飞航])行(?![程李业动])|标签|工作簿|公式"}
 
 
 def number(n: int, lang: str) -> str:
