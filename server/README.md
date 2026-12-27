@@ -148,13 +148,16 @@ With `further` finished requests stay as they are, and what they are about is mo
 
 ### Training tasks for real programs
 
-`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the settings of the computer and those of the web browser. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
+`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the terminal, the settings of the computer, and the web browser with its settings, bookmarks, history and downloads. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
 
 ```sh
 # What is in the files of every person that task_maker has made up.
 python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 # The files, in home folders.
 python -m ubuntu_tasks homes plans worlds homes
+# What the web browser of everybody remembers, and plain text files to work on in the terminal. Without them there are no such tasks.
+python -m ubuntu_tasks web homes --writer WRITER.sock
+python -m ubuntu_tasks texts homes --writer WRITER.sock
 # The tasks. No training task needs a command on the list that is kept for exams.
 python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
@@ -175,6 +178,9 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - The result has to be visible. LibreOffice shows the file in a window before and after every change, and `alters` in a change is the share of the screen that looks different. A task is dropped if nothing does, or if a number no longer fits its column.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
 - No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
+- `--what few-words` is for a few words, or one, that have to be found in a text first. In some of these tasks the same words stand in up to five places, and the request says which place is meant. `found` is which one of them a search comes to, and how many there are.
+- `--what deleting` makes pairs for the same file and the same screen: one request wants it in the trash, and the other one wants it gone for good.
+- A task in the terminal has its `commands`. They use only what is on the list of daily use, list a folder before they type a name from it, and look at the result of every change. Only the files in the end count, so other commands may lead there too.
 - A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
 
 ```python
@@ -215,8 +221,11 @@ python -m office_sessions convert tasks.jsonl runs sessions NAME --clips voices 
 
 - It takes a command from a menu, a tool bar, the side bar, the menu of the right button or the keyboard. `record --ways '{"tool": 0.2}'` changes how often each of them is taken. It scrolls, changes the tab or the slide and selects first. It goes to a cell by its name only if the name was said or can be seen.
 - A picture below a paragraph gets a line of its own: a click into the last line, the key for the end of the line, a new line, and the picture as soon as the cursor can be seen in there. A click at the start of the next paragraph would put it in the same place, but nothing on the screen says why.
+- In Writer, it selects some words by searching for them, and goes on with Enter until the right place is selected. It only types words that were said or can be seen. Whole paragraphs are selected with keys, after a click into the first line. The model sees a screen too coarsely to drag from one letter to another. Only what is done to whole paragraphs anyway, such as a list, still gets a rough drag. If words stand in several places, or a whole paragraph is meant, the heading above has been in view first. Otherwise nobody could tell which part of the text it is.
+- Before a formula is written, there is a click on the first cell of every column that it is about, and a look at the last row. The number that another file needs is selected before it is written down. So the screen has shown what a column is called, where it ends, and which number is meant.
+- Whoever says an address, such as D36, has it written into the box beside the formula. Any other cell that something is written into is scrolled to and clicked on.
 - About half of the short tasks name the command, the others only say what somebody wants. A second open-weight model has to find the same command and the same place from the words alone.
-- Some sessions have a mistake: a wrong menu, the row above, a click beside the button, a field that was not emptied first, or a last step after which not everything is as it was asked for. In others somebody looks in one to three other places before the right one, or clicks up to three times without any effect. The wrong actions are marked so that nobody learns them. How to get out of it is learned.
+- Some sessions have a mistake: a wrong menu, the row above, a click beside the button, a field that was not emptied first, or a last step after which not everything is as it was asked for. In others somebody looks in one to three other places before the right one, or clicks up to three times without any effect. The wrong actions are marked so that nobody learns them. How to get out of it is learned. A task with `slips` says itself what goes wrong: `["beside"]` for a wrong selection first, `[]` for nothing.
 - A task can have more than one request. In `lines` the user changes their mind half-way, and what is no longer wanted is taken back. With `points` they only ask for one place in a table after the other, by its address, its row and column, or what stands there.
 - Two tasks with `look` are a `pair`: the same words in the same voice, but two files that differ in one place, so only the picture tells what to do. Both begin with the same picture, except for that place.
 - 140 commands are kept out: 62 in Calc, 70 in Writer and 60 in Impress, some of them in more than one. The list is not public. Its SHA-256 is `cbd081f020bbdad0ff969b4d2674840e6acbd771b134795258a6cc8cb63f028e`.

@@ -16,6 +16,7 @@ from typing import Any
 
 from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
+from task_maker.contents import SURNAMES
 from task_maker.spoken import says
 
 from .commands import SIDE, SIDE_NAMES, Route, plain, routes
@@ -31,7 +32,7 @@ MOST_SCROLLS = 12
 # So many screens away nobody turns the wheel any more if there is a key.
 FAR = 3
 # So many times somebody goes on to the next place with the same words.
-MOST_FOUND = 4
+MOST_FOUND = 5
 # So many rows can be seen at once in any window.
 MOST_IN_VIEW = 20
 HALF = (0.4, 0.6)
@@ -45,6 +46,14 @@ VIEWS = {"FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid"
 PICKED = ("Color", "BackgroundColor")
 IN_PARTS = re.compile("ClearContents|Bold|Italic|Underline|Strikeout|Overline|Shadowed|OutlineFont|SuperScript|SubScript|Color|BackgroundColor|FontHeight|CharFontName|WrapText|StyleApply|RowHeight|NumberFormat|CommonAlign|Align|LeftPara|CenterPara|RightPara|JustifyPara|SpacePara|ChangeCaseTo")
 WRITTEN_IN = {"RowHeight", "ColumnWidth", "InsertTable", "AssignLayout", "InsertCell", "DeleteCell"}
+# What is done to a paragraph is done to all of it, wherever in it the cursor stands.
+BY_PARAGRAPH = re.compile("CommonAlign|(Left|Center|Right|Justify)Para$|SpacePara|Paraspace|Default(Bullet|Numbering)$|RemoveBullets|StyleApply|Move(Up|Down)$|(In|De)crement")
+# No line of a page has more letters.
+IN_A_LINE = 150
+# How often a single word that can be seen is clicked on twice, and not searched for.
+CLICKED = 0.6
+# Nobody can hear how a Chinese name is written, nor whether it is he, she or it. Most first names have one of these.
+UNHEARD = re.compile(f"[他她它]|[{SURNAMES}][\u4e00-\u9fff]?[远伟浩敏建国强芳杰志秀静梅明峰英丽兰然琳佳婷刚桂涛舟淑军宇华默雪飞博雅轩云安珍悦欧春宁鹏霞晓思川勇豪亮超磊欣娟震小凯诚洁娜言婉仪念文凡东清岚斌阳泽]")
 WHOLE_TEXT = ("page", "replace", "columns", "header", "footer", "page number")
 # Commands of which only the last one counts, so that the right one alone puts a wrong one right, and commands that have to be undone.
 EITHER = (
@@ -60,9 +69,13 @@ ROWS_SAID = re.compile(r"\b(rows?|lines?)\b|行", re.I)
 HEADING = re.compile("(?:columns?|heading) (?:([A-Z]{1,2}) ?(?:to|and)? ?[A-Z]{0,2}, )?(?:from )?“(.+?)”")
 # Words that LibreOffice takes for a number, a date or a time when they are typed into a cell, unless the cell is for text. With an apostrophe in front they stay as they are.
 REWRITTEN = re.compile(r"[+-]?[\d.,]+%?|[\d.]+e[+-]?\d+|\d+/\d+(/\d+)?|\d{4}-\d+-\d+|\d+:\d+(:\d+)?|true|false|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d+(, \d+)?", re.I)
+# The cells of its own sheet that a formula names.
+CELLS = re.compile(r"(?<![\w.!'$:])\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?(?![\w(])")
 STYLES = ("Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Text Body", "Quotations")
 FONTS = ("Liberation Sans", "Liberation Serif", "Liberation Mono", "DejaVu Sans")
 TEXTS = ("words", "header", "footer", "footnote", "endnote", "comment")
+# What is written into a cell. Whoever says an address has it written into the box beside the formula, everybody else has to be shown the cell.
+TYPED = ("value", "formula", "typed")
 NUMBERED = ("DefaultBullet", "DefaultNumbering")
 # What can simply be done again, over what has come out wrong.
 AGAIN = ("Color", "BackgroundColor", "fill", "FontHeight", "CharFontName", "RowHeight", "ColumnWidth", "row height", "StyleApply", "value", "formula", "move sheet", "columns", "optimal width", "table style")
@@ -118,6 +131,11 @@ class Move:
 
 def grid(x: float, y: float) -> tuple[int, int]:
     return to_grid(x, SIZE[0]), to_grid(y, SIZE[1])
+
+
+def visible(box: Box | None, page: Box) -> bool:
+    """Whether nothing of it is hidden. In a narrow window, the side bar stands in front of the ends of the lines."""
+    return bool(box) and page[0] <= box[0] and box[2] <= page[2] and page[1] < box[1] and box[3] < page[3]
 
 
 def split(name: str) -> tuple[int, int]:
@@ -275,6 +293,7 @@ class Person:
         # What has to be read in another file first.
         self.elsewhere: dict[str, Row] = {}
         self.named: list[str] = []
+        self.passed: int | None = None
         # The headings by which columns are called, by sheet and column, as long as nobody has looked at them.
         self.headings: dict[tuple[str, int], str] = {}
         self.habit = HABIT
@@ -284,7 +303,10 @@ class Person:
         self.fails, self.then, self.shun = "", "", ""
         self.used: Route | None = None
         self.stays: Row | None = None
+        # The columns and the last rows that somebody has looked at before writing a formula about them.
+        self.columns: set[tuple[str, int]] = set()
         self.ends: set[tuple[str, int]] = set()
+        self.coming: Row | None = None
         # What is still to be done, what is done, and what has just been begun, each with its file. With the last two is how much there was to undo before.
         self.todo: list[tuple[str, Row]] = []
         self.past: list[tuple[str, Row, int]] = []
@@ -417,7 +439,7 @@ class Person:
                     continue
                 raise Stuck("the picture is not there")
             if box and view[1] + 30 < middle < view[3] - 30:
-                yield from self.scroll(view, 3 if box[0] < view[0] else -3, "scroll to the picture", "x")
+                yield from self.scroll(view, -3 if box[0] < view[0] else 3, "scroll to the picture", "x")
                 continue
             shown = sorted(map(int, place["shown"])) if app == "swriter" else []
             up = middle <= view[1] + 30 if box else bool(shown) and at["paragraphs"][0] < shown[0]
@@ -463,6 +485,9 @@ class Person:
         if covers(self.now["chosen"], at):
             self.point_at(at)
             return
+        if name in TYPED and self.addressed(at) and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
+            self.point_at(at)
+            return
         yield from self.read_heading(at["sheet"], corners(at)[0])
 
         def at_once(named: bool = False) -> Moves:
@@ -473,7 +498,7 @@ class Person:
 
         for attempt in range(3):
             if not attempt:
-                if (yield from at_once(name not in PICKED)):
+                if (yield from at_once(name not in (*PICKED, *TYPED))):
                     return
                 yield from self.come_near(*corners(at)[:2])
                 if self.far(at) and (yield from at_once()):
@@ -554,6 +579,11 @@ class Person:
         """Whether somebody has said the name of these cells. Otherwise nobody can know it before they are in view."""
         return {*re.findall(r"\d+", at["cells"])} <= {*re.findall(r"\d+", self.request)}
 
+    def addressed(self, at: Row) -> bool:
+        """Whether somebody has called a cell by its letter and its number."""
+        a, b, c, d = corners(at)
+        return (a, b) == (c, d) and bool(re.search(rf"(?<![a-z\d]){letter(a)} ?{b + 1}(?!\d)", self.request, re.I))
+
     def point_at(self, at: Row) -> None:
         """Remembers where the cells are that are selected, for the menu of the right button."""
         place, (a, b, _, _) = self.eyes.place(), corners(at)
@@ -568,7 +598,7 @@ class Person:
         if not field:
             raise Stuck("no name box")
         yield from self.over(field["box"], at["cells"])
-        yield from self.press("enter", "go there", done)
+        return (yield from self.press("enter", "go there", done))
 
     def cell(self, column: int, row: int) -> Box | None:
         name = f"{letter(column)}{row + 1}"
@@ -695,12 +725,25 @@ class Person:
             self.target, self.context = None, "text"
             if name in WHOLE_TEXT or self.now["chosen"]["from"] == [0, 0] and self.now["chosen"]["to"] and self.now["chosen"]["to"][0] == place["count"] - 1:
                 return
-            where = next(box for box in place["shown"].values() if box[1] > page[1] and box[3] < page[3])
+            where = next([max(box[0], page[0]), box[1], min(box[2], page[2]), box[3]] for box in place["shown"].values() if box[1] > page[1] and box[3] < page[3])
             yield from self.click(where, "click into the text")
             yield from self.press("ctrl+a", "select everything", lambda s: s["chosen"]["from"] != s["chosen"]["to"])
             self.target = where
             return
         n, m = [place["tables"][at["table"]]] * 2 if "table" in at else at["paragraphs"]
+        if "words" in at:
+            yield from self.reach_words(n, at["words"])
+            return
+        if BY_PARAGRAPH.match(name):
+            at = {k: v for k, v in at.items() if k != "cursor"}
+        inside = (self.now["chosen"]["from"] or [None])[0] in range(n, m + 1)
+        if "table" not in at and not inside and not (at.get("cursor") == "end" and n == place["count"] - 1):
+            self.passed = None
+            yield from self.turn_to(n, n, marks=(0,) if self.eyes.place(block=n)["text"] else ())
+            yield from self.see_part(n)
+        if at.get("cursor") == "start":
+            yield from self.reach_first_line(n)
+            return
         if at.get("cursor") == "last line":
             yield from self.reach_last_line(n)
             return
@@ -708,10 +751,12 @@ class Person:
             self.target, self.context = None, "text"
             if (yield from self.press("ctrl+end", "go to the end of the text", lambda s: s["chosen"]["from"] and s["chosen"]["from"][0] == n)):
                 return
+        if at.get("cursor") == "end":
+            yield from self.reach_last_line(n)
+            return
         begin, _, end = at.get("cells", "").partition(":")
         text = "" if "table" in at else self.eyes.place(block=n)["text"] or ""
-        marks = (text.index(at["words"]), text.index(at["words"]) + len(at["words"]) - 1) if "words" in at else {"start": (0,), "end": (len(text) - 1,), None: ()}.get(at.get("cursor"), (at.get("cursor"),)) if text else ()
-        place, first, last = yield from self.turn_to(n, m, begin, end, marks)
+        place, first, last = yield from self.turn_to(n, m, begin, end, (at["cursor"],) if text and "cursor" in at else ())
         if begin:
             self.target, self.context = first, "table"
             if end:
@@ -727,69 +772,148 @@ class Person:
             return
         self.context = "text"
         text = place["text"]
-        begin, end = 0, len(text)
-        if "words" in at:
-            begin = text.index(at["words"])
-            end = begin + len(at["words"])
-        place = self.eyes.place(block=n, letters=[begin, end - 1])
-        a, b = place["letters"][0], (self.eyes.place(block=m).get("last") if n != m else place["letters"][1])
-        self.target = a
-        chosen = self.now["chosen"]
-        if at.get("cursor") is None and name not in LETTERS and "words" not in at and chosen["from"] and chosen["to"] and [chosen["from"][0], chosen["to"][0]] == [n, m]:
+        place = self.eyes.place(block=n, letters=[0])
+        self.target = place["letters"][0]
+        there = lambda s: s["chosen"]["from"] and s["chosen"]["to"] and [s["chosen"]["from"][0], s["chosen"]["to"][0]] == [n, m]
+        if at.get("cursor") is None and name not in LETTERS and there(self.now):
             return
-        if at.get("cursor") is not None or n == m and name not in LETTERS and "words" not in at:
-            within = at["cursor"] if isinstance(at.get("cursor"), int) else None
+        if at.get("cursor") is not None or n == m and name not in LETTERS:
+            within = at.get("cursor")
             if within is not None and not (a := self.eyes.place(block=n, letters=[within - 1 if at.get("exact") else within])["letters"][0]):
                 raise Stuck("the place in the paragraph is not there")
             if at.get("exact"):
                 # A click on the mark of a note goes to the note.
                 a = [round(a[0] + 0.75 * (a[2] - a[0])), a[1], a[2], a[3]]
-            if at.get("cursor") is None:
+            if within is None:
                 few = [*(self.rng.randrange(min(len(text), 40)) for _ in range(4)), *(self.rng.randrange(len(text)) for _ in range(20))]
-                spot = next((box for box in self.eyes.place(block=n, letters=few)["letters"] if box and page[1] < box[1] and box[3] < page[3]), None)
-            elif at["cursor"] == "end":
-                spot = b and [b[2] - 1, b[1], b[2] + 3, b[3]]
+                spot = next((box for box in self.eyes.place(block=n, letters=few)["letters"] if visible(box, page)), None)
             else:
-                spot = a and [a[0] - 1, a[1], a[0] + 2, a[3]]
+                spot = [a[0] - 1, a[1], a[0] + 2, a[3]]
             if not spot:
                 raise Stuck("the place in the paragraph is not on the screen")
             self.target = spot
-            right = {"start": lambda s: s["chosen"]["from"] == [n, 0], "end": lambda s: s["chosen"]["from"] == [n, len(text)]}.get(at.get("cursor"), lambda s: s["chosen"]["from"] and s["chosen"]["from"][0] == n and (within is None or abs(s["chosen"]["from"][1] - within) <= (0 if at.get("exact") else 2)))
-            others = [box for number, box in place["shown"].items() if abs(int(number) - n) == 1 and int(number) not in place["tables"] and page[1] < box[1] and box[3] < page[3]]
-            if others and self.slips("beside"):
-                other = self.rng.choice(others)
-                yield from self.click([other[0], other[1] + 6, min(other[2], other[0] + 300), other[3]], "click into the wrong paragraph", near=0.1, slip="beside")
+            right = lambda s: s["chosen"]["from"] and s["chosen"]["from"][0] == n and (within is None or abs(s["chosen"]["from"][1] - within) <= (0 if at.get("exact") else 2))
+            yield from self.click_beside(n, "click into the wrong paragraph")
             for _ in range(3):
                 if (yield from self.click(spot, "click into the paragraph", lambda s: right(s) and s["chosen"]["from"] == s["chosen"]["to"], near=0.1)):
                     return
             raise Stuck("the cursor does not stand there")
-        # A click that selects a sentence also takes the space behind it.
-        wanted = lambda s: at["words"] in s["chosen"]["several"] if "more" in at else s["chosen"]["from"] == [n, begin] and (s["chosen"]["to"] == [n, end] or s["chosen"]["to"] == [n, end + 1] and text[end:end + 1] == " " if n == m else s["chosen"]["to"][0] == m)
-        if chosen["from"] and chosen["to"] and wanted(self.now):
+        if BY_PARAGRAPH.match(name) and last:
+            end, chosen = len(self.eyes.place(block=m)["text"]), self.now["chosen"]
+            begins, ends = self.some_letters(n, 0, len(text) // 3 + 1), self.some_letters(m, end * 2 // 3, end)
+            if begins and ends:
+                begin, first = next(iter(begins.items()))
+                self.target = self.eyes.place(block=n, letters=[min(begin + 2, len(text) - 1)])["letters"][0]
+                if chosen["words"] and chosen["from"] and chosen["from"][0] <= n <= chosen["to"][0]:
+                    # Dragging from inside of what is selected would move it.
+                    yield from self.click(first, "click into the paragraph", near=0.1)
+                if (yield from self.drag(first, next(iter(ends.values())), "drag across the paragraphs", there)):
+                    return
+        yield from self.select_paragraphs(n, m)
+
+    def reach_words(self, n: int, words: str) -> Moves:
+        """Selects some words of a paragraph. They are searched for, as nobody can be sure to hit the edge of a letter. A word can also be clicked on twice, and a sentence three times."""
+        text = self.eyes.place(block=n)["text"]
+        begin, self.context = text.index(words), "text"
+        end = begin + len(words)
+        # Three clicks also take the space behind the sentence.
+        chosen = lambda s: s["chosen"]["from"] == [n, begin] and (s["chosen"]["to"] == [n, end] or s["chosen"]["to"] == [n, end + 1] and text[end] == " ")
+        if not chosen(self.now):
+            sentence = re.search(r"[.!?。！？]$", words)
+            alone = re.fullmatch("[A-Za-z]+", words) and not re.search(r"[\w'’-]", text[max(0, begin - 1) : begin] + text[end : end + 1])
+            click = sentence or alone and (not self.heard(words) or self.can_be_seen(n, begin, end - 1)) and self.rng.random() < CLICKED
+            several = self.eyes.place(find=[words])["found"][words] != [n] or text.casefold().count(words.casefold()) > 1
+            missed = not click and not several and self.slips("beside")
+            if click or missed or not self.heard(words):
+                for mark in (begin, end - 1):
+                    yield from self.turn_to(n, n, marks=(mark,))
+                if several:
+                    yield from self.see_part(n, begin, now=True)
+            if click:
+                yield from self.click_beside(n, "select a word in the wrong paragraph", count=2)
+                self.target = next(iter(self.some_letters(n, begin + 1, end - 1).values())) if sentence else self.eyes.place(block=n, letters=[(begin + end) // 2])["letters"][0]
+                yield from self.click(self.target, "select the sentence" if sentence else "select the word", chosen, near=0.1, count=3 if sentence else 2)
+            elif missed:
+                yield from self.drag_past(n, begin, end)
+            if not chosen(self.now):
+                yield from self.search(words, lambda s: s["chosen"]["from"] if s["chosen"]["words"].casefold() == words.casefold() else None, lambda place: place == [n, begin], several)
+            if not chosen(self.now):
+                raise Stuck(f"the words are not selected: {self.now['chosen']}")
+        self.target = next(iter(self.some_letters(n, begin, end).values()), None)
+
+    def heard(self, words: str) -> bool:
+        """Whether the request tells how some words are written: it has them, and no numbers, names or marks are among them."""
+        return words in self.request and bool(re.fullmatch("[a-z]+( [a-z]+)*|[\u4e00-\u9fff]+", words)) and not UNHEARD.search(words)
+
+    def can_be_seen(self, n: int, *letters: int) -> bool:
+        place = self.eyes.place(block=n, letters=[*letters])
+        return all(visible(box, place["page"]) for box in place.get("letters", [None]))
+
+    def some_letters(self, n: int, begin: int, end: int) -> dict[int, Box]:
+        """Up to a dozen letters from a part of a paragraph, in any order, without those that are hidden."""
+        some = self.rng.sample(range(begin, end), min(12, end - begin))
+        place = self.eyes.place(block=n, letters=some)
+        return {k: box for k, box in zip(some, place.get("letters", ())) if visible(box, place["page"])}
+
+    def drag_past(self, n: int, begin: int, end: int) -> Moves:
+        """Drags across some words, but not from the first letter to the last one."""
+        first = max(0, begin - 9)
+        place = self.eyes.place(block=n, letters=[*range(first, end + 6)])
+        seen = {k: box for k, box in enumerate(place["letters"], first) if visible(box, place["page"])}
+        some = [(seen[x], seen[y]) for x in seen for y in seen if x < y and x < begin + 4 and y > end - 5 and abs(x - begin) + abs(y - end + 1) > 2]
+        if not some or self.now["chosen"]["words"]:
             return
-        if "words" not in at and not all(box and page[1] < box[1] and box[3] < page[3] for box in (a, b)):
-            yield from self.select_down(n, m, wanted)
-            return
-        others = [box for number, box in place["shown"].items() if abs(int(number) - n) == 1 and int(number) not in place["tables"] and page[1] < box[1] and box[3] < page[3]]
-        if "words" in at and others and self.slips("beside"):
-            other = self.rng.choice(others)
-            yield from self.click([other[0], other[1] + 6, min(other[2], other[0] + 300), other[3]], "select a word in the wrong paragraph", near=0.1, slip="beside", count=2)
-        whole = "words" in at and re.search(r"[.!?。！？]$", at["words"])
-        if n == m and "more" not in at and (whole or re.fullmatch(r"[A-Za-z]+", text[begin:end])) and self.rng.random() < 0.85:
-            middle = self.rng.randrange(begin, end - 1) if whole else (begin + end) // 2
-            self.target = self.eyes.place(block=n, letters=[middle])["letters"][0]
-            if self.target[1] > page[1] and self.target[3] < page[3] and (yield from self.click(self.target, "select the sentence" if whole else "select the word", wanted, near=0.1, count=3 if whole else 2)):
-                return
-        for _ in range(3):
-            now = self.now["chosen"]
-            if "more" not in at and now["words"] and now["from"] and now["to"] and now["from"][0] <= n <= now["to"][0]:
-                spot = self.eyes.place(block=n, letters=[0 if begin > 2 or n != m else len(text) - 1])["letters"][0]
-                yield from self.click(spot if spot[1] > page[1] and spot[3] < page[3] else a, "click into the paragraph", near=0.1)
-            # The last letter of a paragraph can be narrower than a unit of the grid, or stand beyond the edge of the text.
-            last = b[2] + (self.rng.uniform(4, 14) if n != m or end == len(text) else -0.5)
-            if (yield from self.do(Drag(grid(a[0] + 0.5, (a[1] + a[3]) / 2), grid(last, (b[1] + b[3]) / 2)), "drag across the words", wanted)):
-                return
-        raise Stuck(f"the words are not selected: {self.now['chosen']}")
+        a, b = self.rng.choice(some)
+        yield from self.do(Drag(grid(a[0] + 0.5, (a[1] + a[3]) / 2), grid(b[2] - 0.5, (b[1] + b[3]) / 2)), "drag across the words, but not to the right letters", slip="beside")
+
+    def neighbors(self, n: int) -> dict[int, Box]:
+        """The paragraphs before and after one of them whose lines can all be seen, without what is hidden at the sides."""
+        place = self.eyes.place()
+        left, top, right, bottom = place["page"]
+        some = {k: [max(box[0], left), box[1], min(box[2], right), box[3]] for k in (n - 1, n + 1) if k not in place["tables"] and (box := place["shown"].get(str(k))) and top < box[1] and box[3] < bottom}
+        return {k: box for k, box in some.items() if box[2] - box[0] > 60 and self.eyes.place(block=k)["text"]}
+
+    def click_beside(self, n: int, what: str, count: int = 1) -> Moves:
+        """Clicks into the paragraph before or after the right one, if that is to go wrong."""
+        if "beside" in self.planned and (others := self.neighbors(n)) and self.slips("beside"):
+            left, top, right, bottom = self.rng.choice([*others.values()])
+            yield from self.click([left, top + 6, min(right, left + 300), bottom], what, near=0.1, slip="beside", count=count)
+
+    def reach_first_line(self, n: int) -> Moves:
+        """Puts the cursor in front of the first letter of a paragraph, by a click into its first line and the key for the beginning of a line. Says whether there is no other line."""
+        self.context = "text"
+        place, _, _ = yield from self.turn_to(n, n, marks=(0,))
+        boxes = self.eyes.place(block=n, letters=[*range(min(len(place["text"]), IN_A_LINE))])["letters"]
+        line = [box for box in boxes if box and abs(box[1] - boxes[0][1]) < 4]
+        # In front of the first letter of a point in a list, the key goes on to its number.
+        some = [box for box in line[2:] or line[-1:] if visible(box, place["page"])]
+        if not some:
+            raise Stuck("no letter of the line can be seen")
+        yield from self.click_beside(n, "click into the wrong paragraph")
+        self.target = self.rng.choice(some)
+        stands = lambda s: s["chosen"]["from"] and s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"][0] == n
+        if not (yield from self.click(self.target, "click into the first line of the paragraph", stands, near=0.1)) or not (yield from self.press("home", "go to the beginning of the line", lambda s: stands(s) and s["chosen"]["from"][1] == 0)):
+            raise Stuck("the cursor does not stand in front of the paragraph")
+        return len(line) == len(place["text"])
+
+    def select_paragraphs(self, n: int, m: int) -> Moves:
+        """Selects whole paragraphs with keys, from the first letter on."""
+        text = self.eyes.place(block=m)["text"]
+        whole = lambda s: [s["chosen"]["from"], s["chosen"]["to"]] == [[n, 0], [m, len(text)]]
+        if not whole(self.now):
+            yield from self.turn_to(n, n, marks=(0,))
+            if "beside" in self.planned and (others := self.neighbors(n)) and self.slips("beside"):
+                yield from self.wrongly(self.select_paragraphs(*[self.rng.choice([*others])] * 2), "beside")
+            if (yield from self.reach_first_line(n)) and n == m:
+                yield from self.press("shift+end", "select to the end of the line", whole)
+            for _ in range(2 * (m - n + 1)):
+                if whole(self.now):
+                    break
+                before = self.now["chosen"]["to"]
+                yield from self.press("ctrl+shift+down", "select down to the end of the paragraph", lambda s, before=before: s["chosen"]["to"] != before)
+            if not whole(self.now):
+                raise Stuck(f"the paragraphs are not selected: {self.now['chosen']}")
+        self.target = self.eyes.place(block=m, letters=[max(0, len(text) - 3)])["letters"][0]
 
     def reach_last_line(self, n: int) -> Moves:
         """Puts the cursor behind the last letter of a paragraph, by a click into its last line and the key for the end of a line."""
@@ -797,35 +921,19 @@ class Person:
         ends = lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, len(text)]
         self.context = "text"
         place, _, _ = yield from self.turn_to(n, n, marks=(len(text) - 1,) if text else ())
-        page, few = place["page"], [*range(max(0, len(text) - 150), len(text))]
+        few = [*range(max(0, len(text) - IN_A_LINE), len(text))]
         boxes = self.eyes.place(block=n, letters=few)["letters"] if text else []
-        line = {k: box for k, box in zip(few, boxes) if box and abs(box[1] - boxes[-1][1]) < 4}
+        line = {k: box for k, box in zip(few, boxes) if visible(box, place["page"]) and abs(box[1] - boxes[-1][1]) < 4}
+        if text and not line:
+            raise Stuck("no letter of the line can be seen")
         if text:
             self.target = line[self.rng.choice([*line][:-2] or [*line])]
-            others = [box for number, box in place["shown"].items() if abs(int(number) - n) == 1 and int(number) not in place["tables"] and page[1] < box[1] and box[3] < page[3]]
-            if others and self.slips("beside"):
-                other = self.rng.choice(others)
-                yield from self.click([other[0], other[1] + 6, min(other[2], other[0] + 300), other[3]], "click into the wrong paragraph", near=0.1, slip="beside")
+            yield from self.click_beside(n, "click into the wrong paragraph")
             right = lambda s: s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"][0] == n and s["chosen"]["from"][1] in (*line, len(text))
             if not (yield from self.click(self.target, "click into the last line of the paragraph", right, near=0.1)):
                 raise Stuck("the cursor does not stand in the last line")
         if text and not ends(self.now) and not (yield from self.press("end", "go to the end of the line", ends)):
             raise Stuck("the cursor does not stand behind the paragraph")
-
-    def select_down(self, n: int, m: int, done: Until) -> Moves:
-        """Selects whole paragraphs that are too long for the screen, from the first letter on."""
-        yield from self.turn_to(n, n, marks=(0,))
-        a = self.eyes.place(block=n, letters=[0])["letters"][0]
-        starts = lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, 0]
-        if not (yield from self.click([a[0] - 1, a[1], a[0] + 2, a[3]], "click into the paragraph", lambda s: s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"][0] == n, near=0.1)):
-            raise Stuck("the cursor does not stand there")
-        if not starts(self.now):
-            yield from self.press("home", "go to the beginning of the line", starts)
-        for _ in range(n, m + 1):
-            before = self.now["chosen"]["to"]
-            if (yield from self.press("ctrl+shift+down", "select down to the end of the paragraph", lambda s, before=before: s["chosen"]["to"] != before)) and done(self.now) and self.now["chosen"]["to"][0] == m:
-                return
-        raise Stuck(f"the paragraphs are not selected: {self.now['chosen']}")
 
     def turn_to(self, n: int, m: int, begin: str = "", end: str = "", marks: Sequence[int] = ()) -> Moves:
         """Turns the wheel until some paragraphs, some cells of a table, or these letters of a paragraph are on the screen. Gives back what is there, and the boxes of the first and the last of them.
@@ -836,10 +944,17 @@ class Person:
             page = place["page"]
             first, last = (place.get("cells", {}).get(name) for name in (begin, end or begin)) if begin else (place["shown"].get(str(n)), place["shown"].get(str(m)))
             within = lambda box: page[1] < box[1] and box[3] < page[3]
+            heading = place.get("heading")
+            if heading is not None and within(place["shown"].get(str(heading), [0, 0, 0, 0])):
+                self.passed = heading
             if first and marks and (some := place.get("letters")) and all(some):
                 first, last = some[0], some[-1]
             if first and last and within([0, first[1], 0, last[3]]):
-                return place, first, last
+                side = next((side for box in (first, last) if (side := (box[2] > page[2]) - (box[0] < page[0]))), 0) if marks or begin else 0
+                if not side:
+                    return place, first, last
+                yield from self.scroll(page, 3 * side, "scroll to the side", "x")
+                continue
             if first and not marks and not begin and (first[1] <= page[1] and last and last[3] >= page[3] if n == m else page[1] < first[1] < page[1] + (page[3] - page[1]) / 4 and first[3] < page[3]):
                 return place, first, first if n == m else None
             shown = sorted(map(int, place["shown"]))
@@ -847,12 +962,28 @@ class Person:
                 searched = True
                 yield from self.look_for(n, 2 * len(shown))
                 continue
-            # Between two pages no paragraph can be seen, and the way that has been taken is still the right one.
-            before, up = up, first[1] <= page[1] if first else n < shown[0] if shown else bool(up)
+            # Between two pages no paragraph can be seen, and the way that has been taken is still the right one. A note stands below the text.
+            before, up = up, first[1] <= page[1] if first else n < shown[0] if shown else not self.now["chosen"]["from"] if up is None else up
             turns += before is not None and up != before
             ticks = self.rng.randint(2, 3) if first else self.half((page[3] - page[1]) / TICK_PIXELS["swriter"])
             yield from self.scroll(page, (1 if up else -1) * max(1, ticks // (1 + turns)), "scroll to the paragraph")
         raise Stuck("the paragraph does not come up")
+
+    def see_part(self, n: int, letter: int = 0, now: bool = False) -> Moves:
+        """Scrolls up to the heading above a paragraph, as long as this letter stays in view. Without it, nobody can tell which part of the text the paragraph is in.
+
+        It is enough to have passed the heading on the way, unless it has to be seen `now`, as after a jump.
+        """
+        for _ in range(8):
+            place = self.eyes.place(block=n, letters=[letter])
+            page, heading, box = place["page"], place.get("heading"), next(iter(place.get("letters", ())), None)
+            where = place["shown"].get(str(heading))
+            if heading is None or not box or where and page[1] < where[1] or not now and heading == self.passed:
+                return
+            ticks = min(self.rng.randint(2, 4), int((page[3] - box[3]) // TICK_PIXELS["swriter"]))
+            if ticks < 1:
+                return
+            yield from self.scroll(page, ticks, "scroll up to the heading")
 
     def look_for(self, n: int, close: int) -> Moves:
         """Goes far away in a long text by searching for words that somebody has said, if they stand there or a little above it."""
@@ -868,15 +999,36 @@ class Person:
         if found:
             yield from self.search(min(found, key=lambda name: len(found[name])), lambda s: s["chosen"]["cells"], lambda cells: corners({"cells": cells[0]})[1] == row)
 
-    def search(self, name: str, place: Callable[[Row], Any], right: Callable[[Any], bool]) -> Moves:
+    def search(self, name: str, place: Callable[[Row], Any], right: Callable[[Any], bool], several: bool = False) -> Moves:
+        """Goes from one place with these words to the next one until it is the right one. `place` says from a look where the words are selected now.
+
+        If they stand in `several` places and something is to go wrong, it stops at a wrong one, or goes on after the right one.
+        """
         field = lambda s: next((t.get("text") for t in s["tools"] if t["name"] == "Find Values"), None)
-        yield from self.press("ctrl+f", "open the search", lambda s: field(s) is not None)
-        yield from self.write(name, "write what to look for", lambda s: field(s) == name)
+
+        def begin() -> Moves:
+            yield from self.press("ctrl+f", "open the search", lambda s: field(s) is not None)
+            # LibreOffice writes there what is selected.
+            if field(self.now).casefold() != name.casefold():
+                yield from self.write(name, "write what to look for", lambda s: field(s) == name)
+
+        yield from begin()
+        stops = several and self.rng.random() < 0.5
         for _ in range(MOST_FOUND):
             before = place(self.now)
             yield from self.press("enter", "look for it", lambda s, before=before: place(s) not in (None, before))
-            if (now := place(self.now)) and right(now):
+            now = place(self.now)
+            # In a table it is the name of the table.
+            if several and now and isinstance(now[0], int):
+                yield from self.see_part(*now, now=True)
+            if now and right(now):
+                if several and self.slips("beside"):
+                    yield from self.do(Press("enter"), "go on after the right place", lambda s: place(s) not in (None, now), slip="beside")
+                    yield from self.press("shift+enter", "go back to the place before", lambda s: right(place(s)))
                 break
+            if now and stops and self.slips("beside"):
+                yield from self.do(Press("escape"), "close the search at the wrong place", lambda s: field(s) is None, slip="beside")
+                yield from begin()
         yield from self.press("escape", "close the search", lambda s: field(s) is None)
 
     def reach_slide(self, at: Row, name: str) -> Moves:
@@ -997,20 +1149,15 @@ class Person:
                 if rows(two) > bottom - top - 2 or abs(corners(two)[1] - corners(one)[3]) > MOST_SCROLLS / 3 * (bottom - top):
                     return None
             return one | {"also": two}
-        return one | {"also": two} if "words" in one and "words" in two and "paragraphs" in one and "paragraphs" in two and one != two else None
+        return None
 
-    def also(self, at: Row, name: str) -> Moves:
+    def also(self, at: Row) -> Moves:
         """Selects another part together with what is selected. Shift and F8 stand for the key that is held while somebody clicks there."""
         at, planned, self.planned = at | {"more": True}, self.planned, []
         yield from self.press("shift+f8", "begin to select more")
-        if self.now["app"] == "scalc":
-            yield from self.bring(corners(at))
-            yield from self.select(at, 0)
-            right = covers(self.now["chosen"], at)
-        else:
-            yield from self.reach_text(at, name)
-            right = at["words"] in self.now["chosen"]["several"]
-        if not right:
+        yield from self.bring(corners(at))
+        yield from self.select(at, 0)
+        if not covers(self.now["chosen"], at):
             raise Stuck(f"the two parts are not selected: {self.now['chosen']}")
         yield from self.press("shift+f8", "end the selection")
         self.planned = planned
@@ -1173,7 +1320,7 @@ class Person:
                 if not chosen["from"] or chosen["from"] != chosen["to"]:
                     raise Stuck("a click would end the selection")
                 place = self.eyes.place(block=chosen["from"][0], letters=[self.rng.randrange(20) for _ in range(6)])
-                box = next((b for b in place.get("letters", ()) if b and abs(b[0] - self.target[0]) > 20 and place["page"][1] < b[1] and b[3] < place["page"][3]), None)
+                box = next((b for b in place.get("letters", ()) if visible(b, place["page"]) and abs(b[0] - self.target[0]) > 20), None)
             if not box:
                 raise Stuck("there is nothing to click on again")
             yield from self.in_vain(box, "click on it, although it is selected already", times)
@@ -1220,8 +1367,8 @@ class Person:
         raise Stuck(f"{path[-1]} is not gray")
 
     def leading(self) -> list[Row]:
-        """The entries of the open menu that open a dialog and do nothing else."""
-        out = {plain(label) for command in self.out for label in self.catalog[self.now["app"]]["labels"].get(command, {}).values()}
+        """The entries of the open menu that open a dialog and do nothing else. The one for the spelling selects other words."""
+        out = {plain(label) for command in (*self.out, ".uno:SpellingAndGrammarDialog") for label in self.catalog[self.now["app"]]["labels"].get(command, {}).values()}
         return [e for e in (self.now["menus"][0] if self.now["menus"] else ()) if e.get("on") and not e.get("more") and e["name"].endswith(("...", "…")) and e["name"].replace("…", "...") not in out]
 
     def in_open_menu(self, command: str) -> Row | None:
@@ -1650,18 +1797,24 @@ class Person:
             # Writer draws a picture above the paragraph that it belongs to, so it gets a line of its own.
             after = at["paragraphs"][1] + 1
             at = {"paragraphs": [after - 1, after - 1], "cursor": "last line"}
+        elif name == "FreezePanes" and corners(at)[0] == 0 < corners(at)[1]:
+            # The upper edge of a whole row shows which rows will stay in place, a single cell does not.
+            at = {"sheet": at["sheet"], "rows": [corners(at)[1] + 1] * 2}
         if self.trying and self.trying["how"] in ("early", "dock", "tab"):
             dead, self.trying = self.trying, None
             yield from self.clear()
             yield from self.too_early(wanted, dead["times"]) if dead["how"] == "early" else self.once_more(dead["how"], dead["times"])
         given, self.given = self.given, False
+        if name == "formula":
+            yield from self.look_over(args["formula"], at, given)
+        elif name == "value" and (after := self.coming) and after.get("name") == "formula" and corners(after["at"])[0] == corners(at)[0] and corners(after["at"])[1] - corners(at)[1] in (1, 2):
+            # The heading of a new column. Once it stands there, the formula can be written right away.
+            yield from self.look_over(after["args"]["formula"], at, given)
         if (step.get("command") and name not in VIEWS and name not in WRITTEN_IN or name == "value") and not given and self.slips("undone"):
             yield from self.undone(step)
         if IN_PARTS.match(name) and "also" not in at and not given and self.lacking(at) and self.slips("short"):
             step = yield from self.partly(step)
             at = step["at"]
-        if name == "formula":
-            yield from self.see_the_end(args["formula"], at, given)
         stays, self.stays = self.stays == self.now["chosen"], None
         if not self.in_open_menu(wanted) and not stays:
             yield from self.clear()
@@ -1669,7 +1822,7 @@ class Person:
             if name != "add sheet":
                 yield from self.reach(at | {"cells": at["cells"].partition(":")[0]} if many else at, name)
             if "also" in at:
-                yield from self.also(at["also"], name)
+                yield from self.also(at["also"])
         if self.trying and self.trying["how"] == "again":
             dead, self.trying = self.trying, None
             yield from self.once_more("again", dead["times"])
@@ -1835,30 +1988,47 @@ class Person:
                 yield from self.confirm("Yes")
         yield from self.clear()
 
-    def see_the_end(self, formula: str, at: Row, given: bool) -> Moves:
-        """Turns to the last row of the cells that a formula is about, and back. Nobody can know where they end before having seen it."""
-        ends = [(split(f"{column}{row}")[0], int(first) - 1, int(row) - 1) for first, column, row in re.findall(r"(?<![\w.!'$])\$?[A-Z]{1,3}\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)", formula)]
-        if not ends:
+    def look_over(self, formula: str, at: Row, given: bool) -> Moves:
+        """Clicks on the first cell of every column that a formula is about, and turns to the last row. Before that nobody can know what they are called and where they end.
+        `given` says that the place for it has been selected from the start. Then it only turns the wheel, unless the last row is many screens away."""
+        parts = [corners({"cells": f"{a}{b}:{c or a}{d or b}"}) for a, b, c, d in CELLS.findall(re.sub('"[^"]*"', "", formula))]
+        if not parts:
+            return
+        sheet, first = at["sheet"], {}
+        for a, b, _, _ in parts:
+            first[a] = min(b, first.get(a, b))
+        right, low = max(part[2] for part in parts), max(part[3] for part in parts)
+        place, active = self.eyes.place(), self.now["chosen"]["sheet"] == sheet
+        known = (sheet, low) in self.ends or active and all(self.shown(place, -1, row) for row in (low, low + 1))
+        new = [one for one in first.items() if (sheet, one[0]) not in self.columns]
+        self.columns |= {(sheet, a) for a in first}
+        self.ends.add((sheet, low))
+        if not new and known:
             return
         yield from self.clear()
-        if self.now["chosen"]["sheet"] != at["sheet"]:
-            yield from self.reach_cells({"sheet": at["sheet"]}, "")
-        column, first, last = max(ends, key=lambda end: end[2])
-        place = self.eyes.place(run=[column, first, last])
-        if (at["sheet"], last) in self.ends or self.shown(place, column, last):
-            return
-        self.ends.add((at["sheet"], last))
-        there = lambda s: s["chosen"]["seen"][3] >= last
-        far = last > place["seen"][3] + FAR * (place["seen"][3] - place["seen"][1])
-        kept = not far and (given or covers(self.now["chosen"], at))
-        if not kept and place["used"][1] == last and (far or self.rng.random() < 0.4):
-            yield from self.press("ctrl+end", "go to the last row", there)
-        elif not kept and place.get("run") and self.shown(place, column, first) and (far or self.rng.random() < 0.5):
-            yield from self.click(self.cell(column, first), "click on the first cell")
-            yield from self.press("ctrl+down", "go down to the last row", there)
-        else:
-            yield from self.bring((column, last, column, last), not kept)
-        if kept:
+        if not active:
+            yield from self.reach_cells({"sheet": sheet}, "")
+        a, b = [*first.items()][-1]
+        far = self.far({"cells": f"{letter(a)}{low + 1}"})
+        free = not given or far
+        if not free and not known and corners(at)[1] <= low and not self.shown(self.eyes.place(), -1, max(b - 1, 0)):
+            # From the middle of a table, first down and then up. The other way round it would go up, down and up again.
+            yield from self.bring((a, low, a, low + 1))
+            known = True
+        for a, b in new:
+            yield from self.bring((a, max(b - 1, 0), a, b), free)
+            here = {"sheet": sheet, "cells": f"{letter(a)}{b + 1}"}
+            if free and not covers(self.now["chosen"], here) and not (yield from self.click(self.cell(a, b), "click on the first cell of the column", lambda s, here=here: covers(s["chosen"], here))):
+                raise Stuck("the first cell of the column is not selected")
+        if not self.shown(self.eyes.place(), right, b):
+            yield from self.bring((right, b, right, b), free)
+        place = self.eyes.place(run=[a, b, low])
+        if not known and not self.shown(place, a, low):
+            if free and new and place.get("run") and (far or self.rng.random() < 0.5):
+                yield from self.press("ctrl+down", "go down to the last row", lambda s: covers(s["chosen"], {"sheet": sheet, "cells": f"{letter(a)}{low + 1}"}))
+            else:
+                yield from self.bring((a, low, a, low + 1), free)
+        if not free:
             yield from self.bring(corners(at))
 
     def fill_down(self, at: Row) -> Moves:
@@ -1980,6 +2150,9 @@ class Person:
         if self.fails == "dialog":
             yield from self.leave(dialogs(self.now)[-1])
         yield from self.in_list(name, lambda s: not dialogs(s), beside=beside)
+        if self.now["app"] == "swriter" and (own := self.now["chosen"]["things"]):
+            # Where there is no room for it, it stands on the next page.
+            yield from self.reach_thing({"thing": own[0], "paragraphs": [max(map(int, self.eyes.place()["shown"]), default=0) + 1] * 2, "menu": "graphic"}, "")
 
     def in_list(self, name: str, until: Until, patience: int = 0, beside: bool = False) -> Moves:
         """Opens a file or a folder in the list of a dialog, which may go on further down, or the file next to it."""
@@ -2130,18 +2303,37 @@ class Person:
             self.raised = self.last
 
     def look_up(self, value: Row, says: str) -> Moves:
-        """Turns the file at the front to a number that another file needs. Says where the number is."""
+        """Selects a number in the file at the front that another file needs, so that it can be told from all the others. Says where it is."""
         heading, name = re.findall("“(.*?)”", says)[:2]
         if "line" in value:
-            yield from self.turn_to(value["line"], value["line"])
-            return {"paragraphs": [value["line"]] * 2}
+            n, words = value["line"], str(value["value"])
+            text, taken = self.eyes.place(block=n)["text"], lambda s: s["chosen"]["words"].strip() == words
+            begin = text.rindex(words)
+            yield from self.turn_to(n, n, marks=(begin, begin + len(words) - 1))
+            left, top, right, bottom = self.eyes.place(block=n, letters=[begin + (len(words) - 1) // 2])["letters"][0]
+            if taken(self.now):
+                pass
+            elif re.fullmatch(r"\d+|[A-Za-z]+", words) and (not text.endswith(words) or self.rng.random() < 0.6):
+                # Behind the middle of the last letter of a line there is no word any more.
+                yield from self.click([left, top, left + 0.6 * (right - left), bottom], "select the number" if value["what"] == "number" else "select the word", taken, near=0.1, count=2)
+            else:
+                # LibreOffice takes only a part of 12.5 or of several words for one word.
+                left, top, _, bottom = self.eyes.place(block=n, letters=[begin])["letters"][0]
+                yield from self.click([left - 1, top, left + 2, bottom], "click in front of it", lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, begin], near=0.1)
+                yield from self.press("shift+end", "select up to the end of the line", taken)
+            if not taken(self.now):
+                raise Stuck(f"it is not selected: {self.now['chosen']}")
+            return {"paragraphs": [n, n]}
         at = self.eyes.ask("entry", heading=heading, name=name)
         if at.get("holds") != value["words"]:
             raise Stuck(f"the number is not there: {at}")
         if self.now["chosen"]["sheet"] != at["sheet"]:
             yield from self.reach_cells({"sheet": at["sheet"]}, "")
         yield from self.come_near(*corners(at)[:2])
-        yield from self.bring(corners(at))
+        yield from self.bring(corners(at), True)
+        there = lambda s: covers(s["chosen"], at)
+        if not there(self.now) and not (yield from self.click(self.cell(*corners(at)[:2]), "click on the number" if value["what"] == "number" else "click on what stands there", there)):
+            raise Stuck("the cell is not selected")
         return at
 
     def in_view(self, at: Row) -> bool:
@@ -2213,6 +2405,8 @@ class Person:
                     yield from self.front(first["value"]["path"])
                     yield from self.look_up(first["value"], first["place"]["says"])
                     known = [step for step in todo if (one := wanted.get(str(step["at"]))) and self.readable(one)]
+                    for other in (one for step in known if (one := wanted[str(step["at"])]) is not first):
+                        yield from self.look_up(other["value"], other["place"]["says"])
                 yield from self.front(part["file"])
                 todo = [step for step in todo if step not in known]
                 while known:
@@ -2221,6 +2415,7 @@ class Person:
                     one = known[0]
                     now, known = (one | {"at": both}, known[2:]) if both else (one, known[1:])
                     left -= 2 if both else 1
+                    self.coming = known[0] if known else None
                     self.final, self.looking, self.trying = not left, row["looks"] if sought and one is sought else (), row["dead"] if hard and one is hard else None
                     if self.final and (fails := row.get("fails")):
                         yield from self.fail(now, fails["how"], fails["then"])
@@ -2258,6 +2453,7 @@ class Person:
                 del self.elsewhere[at]
             yield from self.front(file)
             self.begun, self.final = (file, step, self.now["undo"][-1]), len(self.todo) == 1
+            self.coming = next((after for other, after in self.todo[1:2] if other == file), None)
             yield from self.step(step)
             self.past.append(self.begun)
             self.begun, self.since = None, 0

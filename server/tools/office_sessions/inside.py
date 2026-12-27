@@ -347,15 +347,14 @@ def chosen(doc, kind):
         cursor = getattr(view, "ViewCursor", None)
         now = doc.CurrentSelection
         if things := drawn(now):
-            return {"from": None, "to": None, "words": "", "several": [], "page": None, "cells": "", "things": things}
+            return {"from": None, "to": None, "words": "", "page": None, "cells": "", "things": things}
         parts = [now.getByIndex(i) for i in range(now.Count)] if now is not None and hasattr(now, "getByIndex") else []
         parts = [part for part in parts if hasattr(part, "String")]
         words = parts[0].String if parts else ""
-        several = [part.String for part in parts if part.String] if len(parts) > 1 else []
         try:
-            return {"from": spot(doc, cursor.Start), "to": spot(doc, cursor.End), "words": words, "several": several, "page": cursor.getPage(), "cells": now.getRangeName() if hasattr(now, "getRangeName") else "", "things": []}
+            return {"from": spot(doc, cursor.Start), "to": spot(doc, cursor.End), "words": words, "page": cursor.getPage(), "cells": now.getRangeName() if hasattr(now, "getRangeName") else "", "things": []}
         except Exception:
-            return {"from": None, "to": None, "words": words, "several": several, "page": None, "cells": "", "things": []}
+            return {"from": None, "to": None, "words": words, "page": None, "cells": "", "things": []}
     now = doc.CurrentSelection
     try:
         page = view.CurrentPage
@@ -512,8 +511,8 @@ def letters_box(paragraph, start, end, down):
 def in_text(at, doc, root, down):
     """The paragraphs and tables of the text that are on the screen, by their number. `letters` asks for places inside one of them."""
     pane = first(root, {"document text"}, 6, CLOSED - {"document text"})
-    page, parts = box(pane, down), []
-    texts = [b.String if b.supportsService("com.sun.star.text.Paragraph") else None for b in blocks(doc)]
+    page, parts, every = box(pane, down), [], [*blocks(doc)]
+    texts = [b.String if b.supportsService("com.sun.star.text.Paragraph") else None for b in every]
     whole, tables = [text for text in texts if text], any(a is None and b is None for a, b in zip(texts, texts[1:]))
     ends = lambda said, least, most: any(least <= len(said) - len(text) <= most and said.endswith(text) for text in whole)
     for part in kids(pane):
@@ -548,6 +547,7 @@ def in_text(at, doc, root, down):
     n = at.get("block")
     if n is not None:
         out["text"] = texts[n]
+        out["heading"] = next((k for k in range(n, -1, -1) if texts[k] and every[k].OutlineLevel), None)
     if "find" in at:
         out["found"] = {name: [n for n, text in enumerate(texts) if text and name.casefold() in text.casefold()] for name in at["find"]}
     if n in shown and shown[n][1] is not None:

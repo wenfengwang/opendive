@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import contents, either, files, keep, make, turns
+from . import browsing, contents, either, files, keep, make, terminal, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -23,6 +23,15 @@ h.add_argument("worlds", type=Path)
 h.add_argument("out", type=Path)
 h.add_argument("--at-once", type=int, default=8)
 h.set_defaults(run=lambda a: files.write(a.plans, a.worlds, a.out, a.at_once))
+
+
+w = commands.add_parser("web", help="make up what the web browser of everybody remembers: bookmarks, history and downloads")
+w.add_argument("homes", type=Path)
+w.set_defaults(run=lambda a: browsing.write(a.homes, Model(a.writer), a.at_once))
+
+x = commands.add_parser("texts", help="make up plain text files for everybody, to work on in the terminal, and put them into the home folders")
+x.add_argument("homes", type=Path)
+x.set_defaults(run=lambda a: terminal.write(a.homes, Model(a.writer), a.at_once))
 
 
 def commands_in(path: Path) -> dict[str, set[str]]:
@@ -67,7 +76,7 @@ u.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
 u.add_argument("--kept-homes", type=Path, required=True, help="as for `tasks`")
 u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.at_once))
 
-for p in (c, t, e, u):
+for p in (c, w, x, t, e, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
 

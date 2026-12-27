@@ -76,6 +76,32 @@ codes = """Plan a small spreadsheet file in which this person keeps a list of {t
 
 month = "- month: the heading of a column with a month and a year, such as March 2026, for example when it was bought or is due.\n"
 
+web = """Plan what the web browser of this person remembers. A program fills in days and times from your plan.
+
+The person: {name}, {job}. Files on their computer, which show what they work on and what they like:
+{files}
+
+- sites: nine to eleven different websites that such a person goes to, for work and in their free time: small shops, clubs, newspapers, suppliers, forums, courses and offices. You make up all of them, and none is a site that people know.
+  - address: what stands in the address bar, short and easy to say: one to three plain English words written together, such as gardenpath.com, without signs and numbers and never in Pinyin, and then .com, .org or .net.
+  - pages: two to four pages of this site that they have opened. title: the title of the page in {language}, three to eight words, as such a page would really be called, without the name of the site. short: one to three words in {language} that the person would call this page by in a list of their own.
+- folders: four folders in which they keep bookmarks. name: one or two words in {language}. titles: the titles of two to five pages from above that belong in it, exactly as they are written there. No page is in two folders.
+- new: four more websites that they have just heard of. name: what they would call it, two to four words in {language}. address: as above.
+- gone: four files that they downloaded once and have deleted since, with plain names of two to four words in {language} and without an ending.
+Titles and names have no numbers and no codes in them. No title, no name and no address appears twice."""
+
+texts = """Plan four plain text files that this person keeps and works on in the terminal, all of them in one folder. A program writes them from your plan.
+
+The person: {name}, {job}. Files on their computer, which show what they work on and what they like:
+{files}
+
+- list: a list with one thing in every line, such as names, titles, plants, spare parts or things to buy. file: the name of the file, one to three words, without an ending. lines: fourteen to eighteen different things of one to four words, in no order. more: three more such things that are not in it yet.
+- notes: short notes to oneself. file: as above. lines: eight to ten notes of four to eight words. more: three more such notes.
+- log: what a device or a program that this person has to do with writes down, such as a printer, a scanner, a heating, a scale or a web shop. file: as above. messages: seven or eight different messages of two to five words, such as this device writes them. \
+problem: one word that stands in exactly two of these messages, always written alike, and that somebody would look for when something has gone wrong.
+- script: a bash script with which this person tidies up the folder that these files are in. file: as above. lines: three to six lines, each with one command and only with mkdir, cp, mv, echo, ls and cat, such as cp *.txt somewhere. Nothing in it needs a file that is not there, asks something, deletes something, or has a date, a $, a ; or a | in it.
+- names: six names for new text files that this person could make from these files, such as for the messages about a problem, for the names of what is in a folder, for a part of a list, or for two texts together. One to three words each, without an ending.
+Everything is in {language}, the names of the files too. The lines have no numbers and no signs in front of them. All ten names are new: none of them is one of the files above, and none appears twice."""
+
 [columns]
 number = "  - number ({count}): the lowest and the highest value and the number of decimals. The heading makes clear what is counted; the cells have no unit."
 choice = "  - choice ({count}): three to five short values, such as a status or a type"
