@@ -1026,6 +1026,8 @@ class Person:
                 yield from self.press("shift+left", "leave out the last paragraph", whole)
             if not whole(self.now):
                 raise Stuck(f"the paragraphs are not selected: {self.now['chosen']}")
+            if str(m) not in self.eyes.place()["shown"]:
+                raise Stuck("the last paragraph cannot be found on the screen")
         self.target = next((box for k in range(m, n - 1, -1) for box in self.some_letters(k, 0, len(self.eyes.place(block=k)["text"])).values()), None)
 
     def reach_last_line(self, n: int) -> Moves:
