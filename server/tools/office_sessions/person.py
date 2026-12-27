@@ -522,8 +522,10 @@ class Person:
 
     def read_heading(self, sheet: str, column: int) -> Moves:
         """Turns to the heading of a column that is called by its name, if it is not on the screen. Nobody can tell from what stands far below it which column that is."""
-        if not (name := self.headings.pop((sheet, column), "")):
-            return
+        if name := self.headings.pop((sheet, column), ""):
+            yield from self.turn_to_heading(column, name)
+
+    def turn_to_heading(self, column: int, name: str) -> Moves:
         place = self.eyes.place(heading=[column, name])
         row = place["heading"]
         if row is not None and not self.shown(place, column, row):
@@ -2347,6 +2349,7 @@ class Person:
             raise Stuck(f"the number is not there: {at}")
         if self.now["chosen"]["sheet"] != at["sheet"]:
             yield from self.reach_cells({"sheet": at["sheet"]}, "")
+        yield from self.turn_to_heading(corners(at)[0], heading)
         yield from self.come_near(*corners(at)[:2])
         yield from self.bring(corners(at), True)
         there = lambda s: covers(s["chosen"], at)

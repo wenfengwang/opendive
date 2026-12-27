@@ -942,6 +942,16 @@ def test_a_number_that_another_file_needs_is_selected_where_it_stands():
     assert office.chosen == [(2, 59, 2, 59)] and moves[-1] == "click on the number" and "scroll to the row" in moves
 
 
+def test_the_heading_above_a_number_has_been_in_view_before_it_is_selected():
+    for top in (0, 30, 50):
+        office, tops = SmallOffice(used=(3, 80)), [top]
+        ask, office.top, office.words["One", 2, 0] = office.ask, top, "Price"
+        office.ask = lambda what, ask=ask, **more: {"sheet": "One", "cells": "C60", "holds": "42"} if what == "entry" else ask(what, **more)
+        person = Person(office, KNOWN, random.Random(1))
+        hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, "cell B2, column “Price” of the row “Boat”"), seen=lambda move, look, right, tops=tops: tops.append(look["chosen"]["seen"][1]))
+        assert office.chosen == [(2, 59, 2, 59)] and 0 in tops and tops[tops.index(0) :] == sorted(tops[tops.index(0) :])
+
+
 def test_what_stands_at_the_end_of_a_line_is_selected_as_a_whole():
     ways = Counter()
     for seed in range(20):
