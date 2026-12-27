@@ -75,19 +75,18 @@ def slow(stored: Sequence[StoredUnit], heard: Callable[[int], float]) -> set[int
     return out
 
 
-def prompt(stored: Iterable[StoredUnit], without: Collection[int] = ()) -> tuple[list[StoredUnit], list[int]]:
-    """Without the units in which it was late for no reason, and the numbers of those."""
-    done, held, left = [], [], []
+def prompt(stored: Iterable[StoredUnit], without: Collection[int]) -> list[StoredUnit]:
+    """Without these units. The next one gets the picture and the result that came in them."""
+    done, held = [], []
     for number, unit in enumerate(stored):
-        if unit.info.get("late") or number in without:
+        if number in without:
             held.append(unit)
-            left.append(number)
             continue
         together = [unit, *reversed(held)]
-        times = {name: round(unit.info[name] - len(left), 3) for name in TIMES if name in unit.info}
+        times = {name: round(unit.info[name] - sum(one < number for one in without), 3) for name in TIMES if name in unit.info}
         done.append(replace(unit, screen=next((u.screen for u in together if u.screen), None), result=next((u.result for u in together if u.result), None), info=unit.info | times))
         held = []
-    return done, left
+    return done
 
 
 def not_learned(unit: StoredUnit) -> StoredUnit:
@@ -164,8 +163,8 @@ def convert(row: Row, folder: Path, clips: Mapping[str, Path], out: Path, codec:
     stored = units(log, folder, out, written(log, codec), {unit: {name: value for name, value in note.items() if name != "box"} for unit, note in result["notes"].items()})
     waited = needless(log, stored, [line[-1]["end"] for line in lines]) - {number for number, unit in enumerate(stored) if unit.info.get("held")}
     stored = [replace(unit, learn=False) if number in waited else unit for number, unit in enumerate(stored)]
-    stored, late = prompt(stored, slow(stored, lambda unit: max((word["end"] - zero for word in said if word["t"] - zero < unit), default=0)))
-    stored = patient(stored, lambda one, other: far(out / one, out / other) >= SAME)
+    late = slow(stored, lambda unit: max((word["end"] - zero for word in said if word["t"] - zero < unit), default=0))
+    stored = patient(prompt(stored, late), lambda one, other: far(out / one, out / other) >= SAME)
     sound = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE).round().astype("<i2")
     words, heard, requests, spoken = [], [], [], []
     for part, line in zip(parts, lines):

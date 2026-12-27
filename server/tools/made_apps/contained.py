@@ -13,7 +13,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from desktops.desktop import IMAGES, image
+from desktops.desktop import IMAGES, CutOff, image, in_time
 
 HERE = Path(__file__).parent
 IMAGE = image(IMAGES / "made-apps")
@@ -43,8 +43,12 @@ class Closed(RuntimeError):
         self.code = code
 
 
+def called(place: Path) -> str:
+    return f"opendive{place.name}"
+
+
 def command(place: Path) -> list[str]:
-    return ["podman", "run", "--rm", "-i", "--pull=never", *LIMITS, "--tmpfs=/tmp:rw,size=2g,mode=1777", "-v", f"{HERE}:/tools:ro", "-v", f"{place / 'work'}:/work:ro", "-v", f"{place / 'out'}:/out:rw", "-e", "PYTHONDONTWRITEBYTECODE=1", IMAGE, "python3", "-I", "/tools/room.py"]
+    return ["podman", "run", "--rm", "-i", "--name", called(place), "--pull=never", *LIMITS, "--tmpfs=/tmp:rw,size=2g,mode=1777", "-v", f"{HERE}:/tools:ro", "-v", f"{place / 'work'}:/work:ro", "-v", f"{place / 'out'}:/out:rw", "-e", "PYTHONDONTWRITEBYTECODE=1", IMAGE, "python3", "-I", "/tools/room.py"]
 
 
 class Room:
@@ -58,8 +62,13 @@ class Room:
         self.process = subprocess.Popen((["taskset", "-c", cpus] if cpus else []) + command(self.place), env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self._answer()
 
-    def _answer(self) -> list:
-        line = self.process.stdout.readline()
+    def _answer(self, seconds: float = 0) -> list:
+        try:
+            with in_time(self.process, called(self.place), seconds):
+                line = self.process.stdout.readline()
+        except CutOff:
+            self.close()
+            raise
         if not line:
             code = self.process.wait()
             self.close()
@@ -74,7 +83,7 @@ class Room:
         with contextlib.suppress(OSError):  # the answer says what has happened
             self.process.stdin.write(json.dumps([program, seconds, args]) + "\n")
             self.process.stdin.flush()
-        code, said = self._answer()
+        code, said = self._answer(seconds)
         for path in inside.iterdir():
             path.unlink()
         for path in sorted((self.place / "out").rglob("*")):
@@ -92,8 +101,11 @@ class Room:
     def close(self) -> None:
         with contextlib.suppress(OSError):
             self.process.stdin.close()
-        self.process.wait()
-        shutil.rmtree(self.place, ignore_errors=True)
+        try:
+            with in_time(self.process, called(self.place)):
+                self.process.wait()
+        finally:
+            shutil.rmtree(self.place, ignore_errors=True)
 
 
 FREE: dict[tuple[Path, str], list[Room]] = defaultdict(list)

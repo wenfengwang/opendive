@@ -208,6 +208,7 @@ def claimed(folder: Path) -> Iterator[bool]:
 
 
 def tasks(args: argparse.Namespace) -> None:
+    from desktops.desktop import CutOff
     from desktops.episode import lines as said_in
     from desktops.voice import SILENT
     from desktops.voice import load as spoken
@@ -239,7 +240,7 @@ def tasks(args: argparse.Namespace) -> None:
     if args.noise and (others := [name for name in args.task or () if kind(name) not in where]):
         raise SystemExit(f"only the tasks of the first batch have a scene with noise, not {', '.join(others)}")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
-    agent, end = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes
+    agent, end, cut_off = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes, 0
     for name, (task, limits) in chosen(args).items():
         for condition in args.condition:
             if time.monotonic() > end:
@@ -265,6 +266,10 @@ def tasks(args: argparse.Namespace) -> None:
                         row = one_at_a_time(task, limits.actions, condition, asked.ask, request, folder, agent, args.pointer)
                 except ModelFailed:
                     raise
+                except CutOff:
+                    cut_off += 1
+                    print(json.dumps({"task": name, "condition": condition, "agent": agent, "stop": "cut off by the machine", "error": traceback.format_exc()}), flush=True)
+                    continue
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
@@ -284,6 +289,8 @@ def tasks(args: argparse.Namespace) -> None:
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
+    if cut_off:
+        raise SystemExit(f"runs that the machine has cut off: {cut_off}. They don't count, and the same command starts them again")
 
 
 def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:

@@ -9,9 +9,9 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from itertools import count
 from math import prod
@@ -34,6 +34,8 @@ LIMITS = ("--pids-limit", "1024", "--memory", "4g", "--cpus", "4", "--shm-size",
 START_SECONDS = 60.0
 ANSWER_SECONDS = 60.0
 STOP_SECONDS = 10.0
+# Longer than an exam waits for LibreOffice (240 s) and for OSWorld's checks (300 s). A run that ends there counts, and one that is cut off here doesn't.
+PODMAN_SECONDS = 600.0
 SETTLE_SECONDS = 15.0
 STILL_SECONDS = 1.0
 LOOK_SECONDS = 0.2
@@ -53,6 +55,38 @@ def podman(*args: str, connection: int | None = None, **options: Any) -> subproc
         command = ["bash", "-c", f'exec "$@" 3<&{connection}', "bash", *command]
         options["pass_fds"] = [connection]
     return subprocess.Popen(command, env={"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}", **os.environ}, **options)
+
+
+class CutOff(RuntimeError):
+    """The machine has ended a run. Nobody knows how it would have gone on, so it doesn't count and has to start again."""
+
+
+@contextmanager
+def in_time(run: subprocess.Popen, container: str = "", seconds: float = 0) -> Iterator[None]:
+    """Whoever waits here for a command of podman waits for PODMAN_SECONDS at most, on top of the `seconds` that what it does may take.
+
+    Then the command is killed, with the `container` that it runs if that would outlive it, and the run is cut off.
+    """
+
+    over = threading.Event()
+
+    def end() -> None:
+        over.set()
+        if container:
+            with suppress(OSError, subprocess.TimeoutExpired):
+                podman("kill", container, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait(STOP_SECONDS)
+        run.kill()
+
+    late = threading.Timer(PODMAN_SECONDS + seconds, end)
+    late.start()
+    try:
+        yield
+    finally:
+        late.cancel()
+        late.join()
+        if over.is_set():
+            run.wait()
+            raise CutOff(f"a command of podman has not ended after {late.interval:.0f} s") from None
 
 
 def build(folder: Path, stage: str = "") -> None:
@@ -163,18 +197,29 @@ class Desktop:
         self._start()
 
     def close(self) -> None:
-        if self._log:
-            self.end("error")
+        try:
+            if self._log:
+                self.end("error")
+        finally:
+            self._stop()
+
+    def _stop(self) -> None:
         with suppress(OSError):
             self._socket.shutdown(socket.SHUT_WR)
         try:
             self._process.wait(STOP_SECONDS)
         except subprocess.TimeoutExpired:
-            podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
-            self._process.wait()
-        self._reader.join()
-        self._socket.close()
-        self._stderr.close()
+            killing = podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with in_time(self._process), in_time(killing):
+                killing.wait()
+                self._process.wait()
+        finally:
+            self._process.kill()
+            with suppress(OSError):
+                self._socket.shutdown(socket.SHUT_RDWR)
+            self._reader.join()
+            self._socket.close()
+            self._stderr.close()
 
     def screen(self) -> Screen:
         """The screen as it is now."""

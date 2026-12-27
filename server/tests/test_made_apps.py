@@ -15,6 +15,7 @@ from sd_server.native.session_file import read, read_audio
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
+from desktops.desktop import CutOff  # noqa: E402
 from made_apps import contained as containers  # noqa: E402
 from made_apps import sessions  # noqa: E402
 from made_apps.agree import changes  # noqa: E402
@@ -35,6 +36,10 @@ def test_every_tenth_design_is_for_the_exam_and_a_design_never_changes():
     assert rows == [design(number, PURPOSES, 7) for number in range(1, 41)]
     assert len({row["purpose"] for row in rows}) == 40
     assert all(3 <= len(row["ways"]) <= 5 for row in rows)
+
+
+def test_what_opens_a_dialog_is_a_change():
+    assert '- CHANGED dialog: before null, NOW {"mode": "new"}' in changes({"data": {}, "ui": {"dialog": None}}, {"data": {}, "seen": {"dialog.mode": "new"}})
 
 
 def test_a_question_has_no_open_places():
@@ -155,7 +160,7 @@ TASK = {
 
 
 FAKE = """
-import json, pathlib, sys
+import json, pathlib, sys, time
 place, starts = map(pathlib.Path, sys.argv[1:])
 starts.write_text(starts.read_text() + "x")
 print(json.dumps("ready"), flush=True)
@@ -163,6 +168,8 @@ for line in sys.stdin:
     program, seconds, args = json.loads(line)
     if program == "gone.py":
         sys.exit(137)
+    if program == "hangs.py":
+        time.sleep(60)
     (place / "out" / "frames").mkdir()
     (place / "out" / "frames" / args[0]).write_text(",".join(sorted(path.name for path in (place / "work").iterdir())))
     (place / "out" / "link").symlink_to("/etc/hostname")
@@ -199,7 +206,11 @@ def test_a_container_that_ends_is_replaced_by_the_next_one(rooms):
     (root / "one" / "out").mkdir(parents=True)
     assert containers.contained("gone.py", root / "one", root / "one" / "out") == "gone.py: the container ended with 137"
     assert containers.contained("look.py", root / "one", root / "one" / "out", "1.png") == ""
-    assert starts.read_text() == "xx"
+    with pytest.MonkeyPatch.context() as soon, pytest.raises(CutOff):
+        soon.setattr("desktops.desktop.PODMAN_SECONDS", 0.1)
+        containers.contained("hangs.py", root / "one", root / "one" / "out", seconds=0)
+    assert containers.contained("look.py", root / "one", root / "one" / "out", "2.png") == ""
+    assert starts.read_text() == "xxx"
 
 
 @pytest.mark.parametrize("seed", range(30))
@@ -475,6 +486,8 @@ GOALS = [
     ("by place", "[s.data.notes[0]]", DONE, "['click', `choose('${p.id}')`], ['click', `finish('${p.id}')`]", "`The first note is marked as done.`"),
     ("closed", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is closed.`'),
     ("open", "[{}]", "s.ui.branches = ['Shop', 'Attic'];", "['click', `branch('Shed')`]", '`The branch "Shed" is open.`'),
+    ("view_place", "[s.data.notes[0]]", "s.ui.chosen = p.id;", "['click', `choose('${p.id}')`]", '`The place of "${p.title}" is Shop.`'),
+    ("view_note", "[s.data.notes[0]]", "s.ui.chosen = p.id;", "['click', `choose('${p.id}')`]", '`The note "${p.title}" is selected.`'),
 ]
 
 
@@ -496,7 +509,44 @@ def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
     assert "is the same for several choices" in proof["same"]["problems"][0]
     assert "is on no screen" in proof["number"]["problems"][0]
     assert "not that it is about \"Milk\"" in proof["nameless"]["problems"][0] and "not that it is about \"Candles\"" in proof["unsaid"]["problems"][0]
-    assert len(held["by place"]) == len(held["copy"]) == len(held["closed"]) == 1
+    assert len(held["by place"]) == len(held["copy"]) == len(held["closed"]) == len(held["view_note"]) == 1
+    assert held["view_place"] == [] and "how it has been all the time" in proof["view_place"]["problems"][0]
+
+
+@pytest.mark.container
+def test_every_application_asks_its_questions_in_a_place_of_its_own(tmp_path):
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en", "icon_row": None}
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {}}))
+    css = ".app { height: 100%; position: relative; } .menu { position: absolute; background: #fff; border: 1px solid #888; } .row { padding: 4px; }"
+    trying, places = Trying(None, tmp_path / "icons", SimpleNamespace(cut_text=lambda text, spare: [TypeText(text)]), 8, ""), []
+    code = (Path(__file__).parent / "made_app.js").read_text().replace("remove(s, id) {", "remove(s, id) { if (!confirm('Remove it?')) return;")
+    for number in range(2):
+        app = tmp_path / f"a000{number}"
+        app.mkdir()
+        made = {"design": row, "css": css, "js": f"{code}\n// {number}", "goals": [{"id": name, "before": "", "code": GOAL.format(id=name, choices=choices, goal=goal, steps=steps, result=result)} for name, choices, goal, steps, result in GOALS[:1]], "asked": 1}
+        trying.prove(app, made)
+        trying.play(app, made)
+        tasks = [json.loads(line) for line in (app / "play" / "tasks.jsonl").read_text().splitlines()]
+        firsts = [next(line for line in task["log"] if "slip" not in line) for task in tasks]
+        assert sum(line.get("label") in ("OK", "Cancel") for line in firsts) <= 1
+        [place] = {tuple(line["grid"]) for task in tasks for line in task["log"] if line.get("label") == "OK"}
+        places.append(place)
+    assert max(abs(one - other) for one, other in zip(*places, strict=True)) > 20, places
+
+
+@pytest.mark.container
+def test_a_list_has_to_show_what_has_been_chosen_in_it(tmp_path):
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en", "icon_row": None}
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {}}))
+    trying = Trying(None, tmp_path / "icons", None, 0, "")
+    code = (Path(__file__).parent / "made_app.js").read_text().replace("query: '' }", "query: '', sort: 'name' }").replace("act = {", "act = { sort(s, value) { s.ui.sort = value; },")
+    for name, chosen, problems in (("silent", "", 1), ("right", "${s.ui.sort === 'place' ? 'selected' : ''}", 0)):
+        app = tmp_path / name
+        (app / "look").mkdir(parents=True)
+        trying.save(app, {"design": row, "css": "", "js": code.replace("<b>Notes</b>", f"<b>Notes</b><select onchange=\"sort(value)\"><option value=\"name\">By name</option><option value=\"place\" {chosen}>By place</option></select>")})
+        assert [kind for kind, _ in trying.inspect(app, app / "look")["problems"]].count("choice") == problems
 
 
 @pytest.mark.container

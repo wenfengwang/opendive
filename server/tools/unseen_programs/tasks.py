@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 from closed_loop.apps import Ubuntu
-from desktops.desktop import Desktop, podman
+from desktops.desktop import Desktop, in_time, podman
 from desktops.episode import Agent, play
 from desktops.voice import Clip
 from ubuntu_tasks.desk import calm, copy_home
@@ -93,7 +93,8 @@ def load(path: Path) -> dict[str, Task]:
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Any:
     """Runs a command of inside.py in the container of the desktop."""
     run = podman("exec", "-i", "--env", "DISPLAY=:1", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    out, err = run.communicate(json.dumps(ask).encode())
+    with in_time(run):
+        out, err = run.communicate(json.dumps(ask).encode())
     if run.returncode:
         raise RuntimeError(f"{command} failed: {err.decode(errors='replace')[-800:]}")
     return json.loads(out)
