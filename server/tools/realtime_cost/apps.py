@@ -69,8 +69,9 @@ def renumbered(start: Any, wanted: Any, now: Any) -> Any:
     if not all(isinstance(each, dict) for each in (start, wanted, now)):
         return now
     now = {key: renumbered(start.get(key), wanted.get(key), each) for key, each in now.items()}
-    for key in wanted.keys() - start.keys() - now.keys():
-        same = [name for name in now.keys() - start.keys() - wanted.keys() if isinstance(now[name], dict) and now[name] | {"id": None} == wanted[key] | {"id": None}]
+    new = lambda some, other: [key for key, each in some.items() if key not in start and key not in other and isinstance(each, dict) and "id" in each]
+    for key in new(wanted, now):
+        same = [name for name in new(now, wanted) if now[name] | {"id": None} == wanted[key] | {"id": None}]
         if same:
             now[key] = now.pop(same[0]) | {"id": wanted[key]["id"]}
     return now

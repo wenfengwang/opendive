@@ -61,6 +61,12 @@ def test_a_new_entry_counts_whatever_number_the_application_gives_it(tmp_path):
     assert apps.judged(row, state([*shelf(b2=None), {"id": "b3"} | copy | {"name": "Bread (Copy)"}])) == {"success": False, "missing": ["shelf.id b4"], "unasked": ["shelf.id b2", "shelf.id b3 again"]}
 
 
+def test_only_entries_get_another_number():
+    start, wanted = {"list": {"id 1": {"id": 1, "name": "a"}}, "0": {"name": "a"}}, {"list": {"id 1": {"id": 1, "name": "a"}}, "0": {"name": "a"}, "1": {"name": "b"}, "note": "b"}
+    now = {"list": {"id 1": {"id": 1, "name": "a"}, "id 1 again": {"id": 1, "name": "a"}}, "0": {"name": "a"}, "2": {"name": "b"}, "text": {"id": 2}}
+    assert apps.renumbered(start, wanted, now) == now
+
+
 @pytest.mark.parametrize(("entries", "gone"), [
     (shelf(b1={"state": "done"}), []),
     (shelf(b1={"state": "late"}, b2={"state": "late"}, b3={"state": "late"}), []),
