@@ -19,7 +19,8 @@ def lasting(name: str) -> bool:
 
 
 def undoable(name: str) -> bool:
-    return name not in ("mail.sent", "chat.sent", "shop.orders") and not name.startswith("shop.order.")
+    """The pages cannot take back what was sent or ordered, a deleted message and a resolved comment."""
+    return name not in ("mail.sent", "chat.sent", "shop.orders") and not name.startswith("shop.order.") and name.split(".")[-1] not in ("deleted", "resolved")
 
 
 def some(**fields: Any) -> Facts:

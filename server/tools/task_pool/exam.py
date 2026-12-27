@@ -15,7 +15,8 @@ from urllib.parse import parse_qsl, urlencode
 
 from closed_loop.apps import WebApp
 from closed_loop.tasks import WORLD, Action, Obs, Task, norm
-from closed_loop.tasks_world.core import APPS, PAGE, mentions
+from closed_loop.tasks_world.core import APPS, PAGE, guarded, mentions
+from closed_loop.tasks_world.drive import restored
 from sd_server.eventlog import Episode
 from task_maker.exam import page
 from task_maker.tasks import carried_on, missing, surplus, unasked
@@ -30,6 +31,9 @@ TYPED = ("text", "body", "title", "name", "subject", "place")
 
 Row = dict[str, Any]
 Step = Callable[[Obs], list[Action]]
+
+# How the references take back what they had done before the user corrected themselves. A second click on a star puts it out.
+BACK: dict[str, Step | None] = {"mail_star.lisa": None, "drive_star.deck": None, "drive_delete.untitled": guarded(restored("f_untitled").step)}
 
 
 @dataclass(frozen=True)
@@ -139,15 +143,21 @@ def exam(row: Row) -> Task:
             wait.setdefault("since", time.monotonic())
         return time.monotonic() >= wait.get("since", math.inf) + when["after"]
 
+    def stale(o: Obs) -> list[str]:
+        now, before = lines[line(o)], lines[max(line(o) - 1, 0)]
+        return [name for name in before["goals"] if now["kind"] == "correct" and name in BACK and name not in now["goals"] and not undone(o, [name])]
+
     def step(o: Obs) -> list[Action]:
         names = lines[line(o)]["goals"]
+        if old := stale(o):
+            return (BACK[old[0]] or references()[old[0], row["lang"]])(o)
         if not (left := undone(o, names)):
             return []
         name = next((name for name in names if goals()[name].get("with") == left[0] and name not in SECOND_ONLY), left[0])
         return references()[goals()[name].get("play", name), row["lang"]](o)
 
     more = tuple((each["text"], lambda o, number=number: due(number, o)) for number, each in enumerate(lines[1:], 1))
-    return Script(row["id"], row["kind"], row["lang"], group(named(row)[0]), lines[0]["text"], opened(row), lambda o: line(o) == len(lines) - 1 and not undone(o, lines[-1]["goals"]), step, more=more)
+    return Script(row["id"], row["kind"], row["lang"], group(named(row)[0]), lines[0]["text"], opened(row), lambda o: line(o) == len(lines) - 1 and not undone(o, lines[-1]["goals"]) and not stale(o), step, more=more)
 
 
 def judge(row: Row, log: Episode) -> Row:

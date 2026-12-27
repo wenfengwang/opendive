@@ -125,6 +125,8 @@ def test_after_a_correction_the_first_wish_is_undone_unless_that_is_impossible()
     first, second = reply("maya.patel@gmail.com", "Sounds good, see you Thursday!"), reply("lisa.park@northwind.io", "I'll be there", of="m01")
     assert passes(mail, *before, state(5.0, mail__sent=[first]), state(9.0, mail__sent=[first, second])) and passes(mail, *before, state(9.0, mail__sent=[second]))
     assert not passes(mail, *before, state(9.0, mail__sent=[first])) and not passes(mail, *before, state(5.0, mail__sent=[first]), state(9.0, mail__sent=[first, first, second]))
+    resolve, early = row(line("ask", "docs_resolve"), line("correct", "docs_resolve.ken")), state(4.0, docs__c1__resolved=True)
+    assert passes(resolve, *before, early, state(9.0, docs__c1__resolved=True, docs__c2__resolved=True)) and not passes(resolve, *before, state(9.0, docs__c1__resolved=True, docs__c2__resolved=True))
 
 
 def test_what_was_asked_for_before_a_stop_or_a_new_request_may_be_done_but_not_any_later():
@@ -182,6 +184,14 @@ def test_a_task_is_done_once_the_user_has_said_everything_and_has_it():
     task = exam.exam(row(line("ask", "mail_archive"), line("add", "mail_archive", "sheet_software", begun=True)))
     assert not task.done(look()) and not task.done(look(mail__m02__folder="archive")) and not task.done(look(cue=1, mail__m02__folder="archive"))
     assert task.done(look(cue=1, said=("2,400 dollars.",), mail__m02__folder="archive")) and task.next_actions(look(cue=1, said=("2,400 dollars.",), mail__m02__folder="archive")) == []
+
+
+def test_the_reference_takes_back_what_it_did_before_the_user_corrected_themselves():
+    task, plain = exam.exam(row(line("ask", "mail_star.lisa"), line("correct", "mail_star"))), exam.references()["mail_star.lisa", "en"]
+    both, one = look(cue=1, mail__m01__starred=True, mail__m05__starred=True), look(cue=1, mail__m05__starred=True)
+    assert not task.done(both) and task.done(one) and task.next_actions(one) == [] and not exam.exam(row(line("ask", "mail_star.lisa"))).done(one)
+    page = Obs(both.state | {"os": {"active": "mail"}, "mail": {"view": "msg", "open": "m01", "loading": False}}, {"mail.m_star": (0, 0, 9, 9)})
+    assert task.next_actions(page) == plain(page) != []
 
 
 def exactly(goal, start):
