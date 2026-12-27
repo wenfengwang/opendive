@@ -314,6 +314,16 @@ def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():
         moves = lambda request: what(work(SmallOffice(), task(typed(name, value, "F6"), request=request)))
         assert "go there" in moves("Put it into F6") and "click on the cell" not in moves("Put it into F6")
         assert "go there" not in moves("Put it into the 6th row") and "click on the cell" in moves("Put it into the 6th row")
+    italic = lambda request: [what(work(SmallOffice(), task(step("Italic", {"cells": "B6"}), request=request), seed)) for seed in range(20)]
+    assert any("go there" in moves for moves in italic("Make B6 italic")) and all("click on the cell" in moves for moves in italic("Make the price in the 6th row italic"))
+
+
+def test_a_heading_that_has_been_in_view_is_not_looked_at_again():
+    for seed in range(12):
+        office, row = SmallOffice(used=(3, 80)), task(typed("formula", "=SUM(B2:B81)", "B82"), request="Under Price, put the sum of all of them")
+        row["changes"][0]["place"]["says"], office.words["One", 1, 0] = "the empty cell under the column “Price”", "Price"
+        last_in_view = [last for *_, last in before_writing(office, row, seed)]
+        assert last_in_view == sorted(last_in_view)
 
 
 def test_a_cell_is_clicked_on_if_the_one_beside_it_is_to_be_taken_first():
@@ -327,6 +337,11 @@ def test_a_row_is_selected_at_its_head_to_freeze_those_above_it():
     office = SmallOffice()
     moves = work(office, task(step("FreezePanes", {"cells": "A4"})))
     assert moves[0][0].what == "select it at its head" and office.chosen == [(0, 3, 1023, 3)] and office.given == ["FreezePanes"]
+
+
+def test_nothing_is_selected_to_freeze_the_first_row():
+    office = SmallOffice()
+    assert what(work(office, task(step("FreezePanesRow", {"cells": "A2"})))) == ["open the menu View", "menu: View > FreezePanesRow"] and office.given == ["FreezePanesRow"]
 
 
 FILLED = {"at": {"sheet": "One", "cells": "E2:E8"}, "name": "formula", "args": {"formula": "=B2*2"}}

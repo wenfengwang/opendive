@@ -490,7 +490,7 @@ class Person:
         if covers(self.now["chosen"], at):
             self.point_at(at)
             return
-        if name in TYPED and self.addressed(at) and "beside" not in self.planned and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
+        if name in TYPED and corners(at)[:2] == corners(at)[2:] and self.addressed(at) and "beside" not in self.planned and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
             self.point_at(at)
             return
         yield from self.read_heading(at["sheet"], corners(at)[0])
@@ -565,7 +565,7 @@ class Person:
             yield from self.click(self.cell(a, b), "click on the first cell", lambda s: covers(s["chosen"], {"sheet": at["sheet"], "cells": f"{letter(a)}{b + 1}"}))
             return (yield from self.press("ctrl+shift+down" if a == c and place.get("run") else "ctrl+shift+end", "select down to the last cell", done)) or True
         # What is written into a field right after the window has come up ends in the sheet.
-        if not named or self.last and self.last is self.raised or not whole and not self.said(at):
+        if not named or self.last and self.last is self.raised or not self.addressed(at):
             return False
         yield from self.name(at, done)
         return True
@@ -580,14 +580,10 @@ class Person:
         (left, top, right, bottom), (columns, rows) = place["seen"], place["fixed"]
         return (column < columns or left <= column < right) and (row < rows or top <= row < bottom)
 
-    def said(self, at: Row) -> bool:
-        """Whether somebody has said the name of these cells. Otherwise nobody can know it before they are in view."""
-        return {*re.findall(r"\d+", at["cells"])} <= {*re.findall(r"\d+", self.request)}
-
     def addressed(self, at: Row) -> bool:
-        """Whether somebody has called a cell by its letter and its number."""
+        """Whether somebody has called these cells by their letters and numbers."""
         a, b, c, d = corners(at)
-        return (a, b) == (c, d) and bool(re.search(rf"(?<![a-z\d]){letter(a)} ?{b + 1}(?!\d)", self.request, re.I))
+        return all(re.search(rf"(?<![a-z\d]){letter(column)} ?{row + 1}(?!\d)", self.request, re.I) for column, row in ((a, b), (c, d)))
 
     def point_at(self, at: Row) -> None:
         """Remembers where the cells are that are selected, for the menu of the right button."""
@@ -710,7 +706,7 @@ class Person:
                 # Dragging from inside of what is selected would move it.
                 yield from self.click(begin, "click on the first cell", slip=slip)
             yield from self.drag(begin, end, "drag across the cells", done, slip)
-        elif attempt or self.said(at):
+        elif attempt > 1 or self.addressed(at):
             yield from self.name(at, done)
             self.target = self.cell(a, b)
         else:
@@ -1807,6 +1803,8 @@ class Person:
             # Writer draws a picture above the paragraph that it belongs to, so it gets a line of its own.
             after = at["paragraphs"][1] + 1
             at = {"paragraphs": [after - 1, after - 1], "cursor": "last line"}
+        elif name in ("FreezePanesRow", "FreezePanesColumn"):
+            at = {"sheet": at["sheet"]}
         elif name == "FreezePanes" and corners(at)[0] == 0 < corners(at)[1]:
             # The upper edge of a whole row shows which rows will stay in place, a single cell does not.
             at = {"sheet": at["sheet"], "rows": [corners(at)[1] + 1] * 2}
@@ -2027,6 +2025,7 @@ class Person:
             known = True
         for a, b in new:
             yield from self.bring((a, max(b - 1, 0), a, b), free)
+            self.headings.pop((sheet, a), None)
             here = {"sheet": sheet, "cells": f"{letter(a)}{b + 1}"}
             if free and not covers(self.now["chosen"], here) and not (yield from self.click(self.cell(a, b), "click on the first cell of the column", lambda s, here=here: covers(s["chosen"], here))):
                 raise Stuck("the first cell of the column is not selected")

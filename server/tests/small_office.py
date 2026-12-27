@@ -15,7 +15,7 @@ LAST = (1023, 1048575)
 SWITCHES = ("Bold", "Italic", "Strikeout", "WrapText")
 WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height"}
 MENUS = {
-    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom", "FreezePanes"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
+    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom", "FreezePanes", "FreezePanesRow"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
     "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
 }
 LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
@@ -39,7 +39,7 @@ def items(some):
 
 def catalog():
     elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}, "popupmenu/text": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
-    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "InsertTable", "DeleteRows", "FillDown"}
+    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "FreezePanesRow", "InsertTable", "DeleteRows", "FillDown"}
     both = {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}
     more = {"textobjectbar": elements["toolbar/formatobjectbar"]} | {bar: {"name": bar, "items": []} for bar in ("tableobjectbar", "numobjectbar")}
     return {"scalc": both, "swriter": both | {"elements": elements | {f"toolbar/{bar}": some for bar, some in more.items()}}}
@@ -84,11 +84,11 @@ class SmallOffice:
             return {"as it is": (self.sheet, column, row, "text") in self.looks, "more": next((text[len(more["text"]) :] for (_, c, _), text in self.words.items() if c == column and text != more["text"] and text.startswith(more["text"])), "")}
         return {"decks": {name: {"box": [1880, 200 + 40 * n, 1904, 224 + 40 * n], "on": name == self.deck} for n, name in enumerate(DECKS)}} if what == "decks" else {}
 
-    def place(self, run=None, cells=(), find=(), **_):
+    def place(self, run=None, cells=(), find=(), heading=None, **_):
         own = [(c, r) for sheet, c, r in self.words if sheet == self.sheet]
         box = lambda c, r: [GRID[0] + (c - self.left) * WIDE, GRID[1] + (r - self.top) * HIGH, GRID[0] + (c - self.left + 1) * WIDE, GRID[1] + (r - self.top + 1) * HIGH] if self.left <= c < self.left + COLUMNS and self.top <= r < self.top + ROWS else None
         out = {"seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "fixed": [0, 0], "grid": GRID, "heads": [184, 200], "numbers": [70, 100], "tabs": {name: [100 + 80 * n, 1000, 170 + 80 * n, 1020] for n, name in enumerate(("One", "Two"))}}
-        out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}, "found": {name: self.holding(name) for name in find}, "heading": None}
+        out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}, "found": {name: self.holding(name) for name in find}, "heading": next((r for (sheet, c, r), text in self.words.items() if (sheet, c, text) == (self.sheet, *heading)), None) if heading else None}
         return out | ({"run": all((run[0], r) in own for r in range(run[1], run[2] + 1)) and (run[0], run[2] + 1) not in own, "filled": sum((run[0], r) in own for r in range(run[1], run[2] + 1)), "beyond": next(n for n in range(1000) if (run[0], run[2] + 1 + n) not in own)} if run else {})
 
     def holding(self, name):
