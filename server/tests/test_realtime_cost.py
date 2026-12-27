@@ -257,7 +257,7 @@ def test_the_first_batch_fits_every_condition():
 def test_the_page_of_a_task_can_stand_somewhere_else(tmp_path):
     listed = tmp_path / "windows.tsv"
     listed.write_text("x_order_mail_en\t30,17,1160,520,0.9\nmail_star_en\t90,52,1160,520\n", encoding="utf-8")
-    options = dict(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=False, nobody=False)
+    options = dict(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=None, made=None, pool=None, popups=False, nobody=False)
     usual, found = chosen(SimpleNamespace(**options, windows=None, task=None)), chosen(SimpleNamespace(**options, windows=listed, task=None))
     assert [*found] == ["x_order_mail_en", "mail_star_en"]
     for name, window in (("x_order_mail_en", "30,17,1160,520,0.9"), ("mail_star_en", "90,52,1160,520")):
