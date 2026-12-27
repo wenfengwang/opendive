@@ -171,9 +171,9 @@ const Hand = (() => {
     const plain = { select: 'dropdown', range: 'slider', slide: 'slider', drop: 'drag', dblclick: found.el.closest('td') ? 'table cell' : 'double click', rightclick: 'right click', type: step.part ? 'long text' : 'field' }[step.op];
     if (plain) return plain;
     const state = RT.get(), page = draw(app, state), boxes = 'dialog, [data-popup], [data-modal]', open = page.querySelectorAll(boxes).length, same = controls(page).find(c => alike(c, step)), { el } = found;
-    let next = state;
-    try { next = Plan.take(app, state, same); } catch { }
-    const turned = Object.keys(next.ui).filter(key => JSON.stringify(next.ui[key]) !== JSON.stringify(state.ui[key])), more = draw(app, next).querySelectorAll(boxes).length - open;
+    let next = state, more = 0;
+    try { next = Plan.take(app, state, same); more = draw(app, next).querySelectorAll(boxes).length - open; } catch { }
+    const turned = Object.keys(next.ui).filter(key => JSON.stringify(next.ui[key]) !== JSON.stringify(state.ui[key]));
     if (more) return more > 0 ? 'menu or dialog' : 'close';
     if (turned.some(key => TURN.test(key) && (turned.length === 1 && typeof next.ui[key] !== 'string' || TURNS.test(label(el))))) return 'date or page';
     if (turned.some(key => PLACE.test(key) && !/select|chosen|current.*id/i.test(key))) return 'tab or sidebar';
