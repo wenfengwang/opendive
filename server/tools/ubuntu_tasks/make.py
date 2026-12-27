@@ -2216,7 +2216,7 @@ def cut_short(task: Row, known: Row, said: str) -> str:
         return f"“{short}” is only written like that, and people say “{cut[short]}”"
     for name, unit in ((n[: u.start()], u["unit"]) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u["unit"]):
         read = r"\W*(每|per)?\W*".join(f"({re.escape(part)}|{UNITS_READ.get(part, '^$')})" for part in unit.split("/"))
-        if re.search(rf"{re.escape(name)}\W*{read}(?![a-z数])", said, re.IGNORECASE):
+        if re.search(rf"{re.escape(name)}\W*{read}(?![a-z数序])", said, re.IGNORECASE):
             return f"nobody reads out the unit behind “{name}”"
     months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):

@@ -312,6 +312,8 @@ def test_nobody_reads_out_the_unit_behind_a_heading():
     assert "“Coal use”" in make.cut_short(task, english, "add up the coal use TWh column")
     assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one", "what's the average height in meters"))
     assert "“Height”" in make.cut_short(task, english, "average the height meters column") and "“销量”" in make.cut_short(task, known, "销量吨那一列加起来")
+    liters = {"lang": "zh", "files": {"价格.xlsx": elsewhere(["样品", "体积（L）"], [[f"样品{n}", 5 + n] for n in range(12)])[0]}}
+    assert not make.cut_short(task, liters, "按体积升序排一下") and "“体积”" in make.cut_short(task, liters, "体积升那一列取平均")
 
 
 def test_a_unit_without_brackets_is_no_part_of_a_name_either():
