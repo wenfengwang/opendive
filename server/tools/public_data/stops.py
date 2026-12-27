@@ -256,6 +256,8 @@ def build(session: Session, order: Row, clips: Mapping[str, Clip], folder: Path,
     written = [WRITER] if any(part.get("written", True) for part in order["said"]) else []
     more = [{key: part[key] for key in ("text", "starts", "ends")} for part in note["said"] if part["kind"] == "go on"]
     info = session.info | {"requests": requests(session) + more, "words": with_words(session, placed), "midway": note, "cut from": session.id}
+    if order["kind"] in ("rest", "talk") and "functions" in info:
+        info["functions"] = []
     return replace(session, id=name, audio=str(audio), units=tuple(units), sources=tuple(dict.fromkeys([*session.sources, *voices, *written])), info=info), sound
 
 

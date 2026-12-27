@@ -221,7 +221,7 @@ def test_the_command_writes_a_list_that_passes_the_check(tmp_path):
     (old / "audio").mkdir(parents=True), (old / "screens").mkdir()
     for number in range(11):
         Image.new("RGB", (64, 64), (number * 20, 0, 0)).save(old / f"screens/{number}.webp", lossless=True)
-    first, second = recorded(), with_a_line()
+    first, second = replace(recorded(), info=recorded().info | {"functions": ["Blue"]}), with_a_line()
     for session in (first, second):
         stops.write_sound(old / session.audio, tone(session.info["words"], len(session.units), 3000))
     write(old / "list.jsonl", [first, second])
@@ -245,5 +245,6 @@ def test_the_command_writes_a_list_that_passes_the_check(tmp_path):
     assert counts["sessions"] == 4 and counts["left out: a sentence was not spoken"] == 1 and counts["left out: not in the list"] == 1 and counts["left out: no room for it"] == 0
     made = {session.id: session for session in read(out / "stops.jsonl")}
     assert made.keys() == {"new/a-go", "new/a-rest", "new/a-remark", "new/b-then"} and not check([out / "stops.jsonl"], Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)))
+    assert made["new/a-go"].info["functions"] == ["Blue"] and made["new/a-rest"].info["functions"] == []
     with wave.open(str(out / made["new/a-go"].audio)) as file:
         assert file.getnframes() == len(made["new/a-go"].units) * SAMPLE_RATE
