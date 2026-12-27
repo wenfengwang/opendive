@@ -71,4 +71,10 @@ In [our trial](https://github.com/wenfengwang/opendive/issues/53#issuecomment-81
 
 ## Measured so far
 
-An earlier version of these programs ran for three steps of 16 tasks with eight tries each. One 96 GB GPU did the tasks and another one learned. A step took 9 to 11 minutes, 7 to 8 of them for the tries and 3 for the learning, which needed up to 77 GB. The chances in the service and in the training were 1.2% to 1.3% apart on average, and 3.2% to 3.9% in the digits of points.
+We have tried the loop on two 96 GB GPUs, with 16 tasks in a step, eight tries of each and eight sessions of the model at once.
+
+- **The first step** took 16 minutes. The tries took 11 of them, including the start of the service, and the learning almost five, with up to 67 GB. The chances in the service and in the training were 1.3% apart on average, and 3.7% in the digits of points.
+- **The second step** had 108 of its 128 tries when we stopped it. With the new weights, 48 of them were right, and before the practice, 18 of 48 tries of the same tasks. So we can't tell whether they went better. But they took longer, with 24 actions on average instead of 17. The 95% interval of the difference goes from 1 to 18, and we don't know yet whether the learning did that.
+- **Eight sessions were too many for one GPU.** In the first step, 19 of 3,428 answers came more than a second late. In the second one, with its longer tries, 234 of 4,549 did.
+
+An earlier version went through three whole steps. The chances were 1.2% to 1.3% apart in them, and 3.2% to 3.9% in the digits of points.
