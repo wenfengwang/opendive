@@ -131,6 +131,9 @@ ACTIONS = [
     Action("win.bookmark-current-location", "own folder", "it has been added to the bookmarks at the side of the file manager", lambda known, p, v: {"bookmarks": [f"file:///home/user/{p}"]}, clicks=1),
 ]
 BY_ID = {a.id: a for a in ACTIONS}
+# What sounds nearly the same and cannot be taken back, and the other way round.
+FOR_GOOD = {f"view.move-to-trash{sort}": f"view.delete-permanently-menu-item{sort}" for sort in ("", " folder", " several")}
+OTHER_WAY = FOR_GOOD | {b: a for a, b in FOR_GOOD.items()}
 
 
 def meant(place: Row) -> list[str]:
@@ -243,13 +246,13 @@ def apart(change: Row) -> list[Row]:
     return each(change["function"].removesuffix(" several"), change["value"])
 
 
-def together(all_paths: list[str], folder: str) -> list[tuple[str, list[str]]]:
-    """Files in a folder that somebody may do the same with: all of a kind, everything, or some that are named."""
-    inside = [p for p in all_paths if str(Path(p).parent) == folder]
 def in_words(some: list[str]) -> str:
     return " and ".join([", ".join(f"“{Path(p).name}”" for p in some[:-1]), f"“{Path(some[-1]).name}”"])
 
 
+def together(all_paths: list[str], folder: str) -> list[tuple[str, list[str]]]:
+    """Files in a folder that somebody may do the same with: all of a kind, everything, or some that are named."""
+    inside = [p for p in all_paths if str(Path(p).parent) == folder]
     files = [p for p in inside if not is_folder(all_paths, p)]
     out = []
     for end, sort in SORTS.items():

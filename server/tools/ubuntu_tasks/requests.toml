@@ -36,6 +36,9 @@ part_of_one = "What will stand there is a part of one, such as 0.35, so nobody s
 like = "Somebody else in front of the same screen has said: “{request}”. This person wants something else, and exactly what is written above. But they say it with as many of the same words as possible, in the same order, and it is about as long."
 points_only = "There is more in this part of the document than its list, so the request says that it is about the points of the list."
 far_down = "It stands far down in a long table, so they say the number of the row, {row}."
+by_part = "“{words}” stands in {many} places of this document, so the request makes clear which of them is meant. It says the heading of the part."
+by_paragraph = "“{words}” stands in {many} places of this document, so the request makes clear which of them is meant. It says the heading of the part, and which paragraph below this heading it is."
+by_count = "“{words}” stands in {many} places of this document, so the request makes clear which of them is meant. It counts them from the top, and this is the {nth} one. It says neither a heading nor a paragraph."
 cell_said = " The cell is called by its name, {cell}, because nothing is in it."
 exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
 read_out = "What goes into the empty cell is said with just these words: “{words}”. "
@@ -122,10 +125,10 @@ simpress = """`file` is the presentation and `tab` is empty. `where` is what is 
 all_but = """If something is left out of a place, as in all rows but one, `where` is all of it, and `except` is the row, the column, the cell or the paragraph that is left out, such as "7", "C", "B7" or "12". Otherwise `except` is empty."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
 browsing = """`what`, `where` and `value` are what it says in brackets behind each change, with names as they are written above, and empty otherwise. The same thing for several bookmarks or several downloads is one change for each of them, but all pages of one site are one change."""
+terminal = """`path` is what the change is about, as it is written in the list of files and folders above, and with all files of one sort the folder that they are in, with `ending` as what their names end with. `ending` is empty for one file or one folder. `name`, `to`, `line` and `word` are what it says in brackets behind each change, and empty otherwise. `number` is 0 if none is asked for. The same thing for all files of one sort is one change."""
 files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty. Several files that get the same are one change for each of them. If one file gets two things, one after the other, these are two changes with the same `file`, and a file that is only made on the way goes by its new name."""
 
 [screen]
-terminal = """`path` is what the change is about, as it is written in the list of files and folders above, and with all files of one sort the folder that they are in, with `ending` as what their names end with. `ending` is empty for one file or one folder. `name`, `to`, `line` and `word` are what it says in brackets behind each change, and empty otherwise. `number` is 0 if none is asked for. The same thing for all files of one sort is one change."""
 folder = "The file manager shows the folder “{folder}”."
 trash = "The file manager shows the trash."
 selected = "{what} is selected."
@@ -140,14 +143,38 @@ settings = "The settings of the computer are open, on the page “{page}”."
 browser = "The web browser is open and shows its settings, on the page “{page}”."
 "empty page" = "The web browser is open with an empty page."
 web = "The web browser is open and shows {page}."
+terminal = "A terminal is open, in the folder “{folder}”."
+"terminal behind" = "Behind it there is an open terminal, in the folder “{folder}”."
 dialog = "A dialog window that has nothing to do with it is in the way."
 
 [programs]
-terminal = "A terminal is open, in the folder “{folder}”."
-"terminal behind" = "Behind it there is an open terminal, in the folder “{folder}”."
 xlsx = "The spreadsheet program"
 docx = "The word processor"
 pptx = "The presentation program"
+
+# What somebody could want to mark in a text of their own.
+[marked]
+who = "You know how people work with their documents. You copy words exactly as they stand in a text."
+en = """{text}
+
+The owner of this document goes through it once more, to mark some words, to cross some out and to write notes about others. Which words could that be? They stand there exactly like this, and come from all parts of the text:
+- `words`: sixteen expressions of two to five words, such as a thing with what is said about it, an amount, a day, a place, a name, a condition. Nothing that begins or ends in the middle of an expression, and no whole sentence.
+- `again`: up to eight words or expressions that come up in two, three or four different paragraphs.
+- `single`: twelve single words that tell something by themselves, most of them things."""
+zh = """{text}
+
+The owner of this document goes through it once more, to mark some words, to cross some out and to write notes about others. Which words could that be? They stand there exactly like this, in Chinese, and come from all parts of the text:
+- `words`: sixteen expressions of two to ten characters, such as a thing with what is said about it, an amount, a day, a place, a name, a condition. Nothing that begins or ends in the middle of an expression, and no whole sentence.
+- `again`: up to eight words or expressions that come up in two, three or four different paragraphs."""
+
+notes = """{text}
+
+The owner of this document writes two notes about each of the words below, in {language}:
+{words}
+
+- `comment`: two to eight words for themselves or for somebody they work with, such as what is still open, to be checked or to be changed about just these words.
+- `footnote`: two to eight words for whoever reads the document, which say something more about just these words.
+Everyday words without digits and without any punctuation. Every note is another one, and says nothing that the document already says."""
 
 # Whether anybody would want this. A task is only given up if both models see no sense in it, but one of them is enough to say that new words have nothing to
 # do with a file, that a result means nothing, or that nothing is asked for.
@@ -185,6 +212,15 @@ First say in a few words what the numbers or words that are used stand for, and 
 - useful = the owner of the file could really want to know it
 - odd = it can be worked out, but hardly anybody would want to know it
 - meaningless = it is no quantity at all, for example because things of different kinds are added up, subtracted or compared, or because prices, rates, years or marks are added up from row to row"""
+
+whole = """This stands in a document:
+{text}
+
+Somebody picks out these words in it, to mark them or to write a note about them: “{words}”
+How do these words look by themselves?
+- whole = they are a word, a name, an amount, a day or an expression that can stand by itself
+- cut = they begin or end in the middle of a word or of a name, or they are pieces of two different expressions
+- empty = nothing is cut, but they say nothing without the rest of the sentence"""
 
 asks = """Somebody says this to a computer that does things on their screen:
 "{request}"
