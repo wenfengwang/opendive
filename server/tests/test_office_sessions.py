@@ -1094,6 +1094,87 @@ def talked(codec, monkeypatch, row, seed, units=40):
     return office, wrote, hand, user
 
 
+def test_another_value_is_written_over_the_first_one_without_taking_that_back(codec, monkeypatch):
+    for seed in range(4):
+        line = {"kind": "correct", "text": "wait make that twelve", "when": {"done": 1, "into": False}, "undo": [], "over": [0], "changes": task(value("B2", "twelve"), SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve"), SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"), SECOND)), seed)
+        assert office.words["One", 1, 1] == "twelve" and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # Both values belong to the same wish, so both are gone if it is dropped.
+        line |= {"changes": line["changes"][:1], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve")]]}}
+        drop = {"kind": "cancel", "text": "no leave that cell as it was", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"file": "Table.xlsx", "ways": [[]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"),)) | {"lines": [line, drop]}, seed, 60)
+        assert office.words["One", 1, 1] == "B2" and office.given.count("Undo") == 2 and not hand.problem and not hand.missed
+
+
+def test_what_is_going_on_is_finished_before_an_earlier_value_is_written_over(codec, monkeypatch):
+    crossed, late = step("Strikeout", {"cells": "D4"}), "the first one has to be twelve as ten was the number of last week and that is no longer what we need"
+    twice = 0
+    for seed in range(6):
+        for text, when, over in (("wait make that first one twelve", {"done": 1, "into": True}, [0]), (late, {"done": 0, "into": True}, [])):
+            line = {"kind": "correct", "text": text, "when": when, "undo": [], "over": over, "changes": task(value("B2", "twelve"), crossed)["changes"], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve"), crossed]]}}
+            office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"), crossed)), seed, 60)
+            whats = [note["what"] for note in hand.notes.values() if "what" in note]
+            assert office.words["One", 1, 1] == "twelve" and marked(office, "Strikeout") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+            assert "close the menu" not in whats
+            twice += whats.count("take it") == 2
+    assert twice
+
+
+def called(name):
+    return {"at": {"sheet": "One"}, "name": "rename sheet", "args": {"to": name}}
+
+
+def test_a_tab_gets_another_name_once_more_and_is_found_under_it(codec, monkeypatch):
+    for seed in range(4):
+        for when, over in (({"done": 1, "into": False}, [0]), ({"done": 0, "into": True}, [])):
+            line = {"kind": "correct", "text": "wait call it stock", "when": when, "undo": [], "over": over, "changes": task(called("Stock"), SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[called("Stock"), SECOND]]}}
+            office, _, hand, _ = talked(codec, monkeypatch, both(line, (called("Goods"), SECOND)), seed)
+            assert office.tabs == ("Stock", "Two") and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # A tab that has got its old name back is looked for under that one.
+        other = {"kind": "switch", "text": "no leave the name and make D 4 bold", "when": {"done": 1, "into": False}, "undo": [0], "changes": task(SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(other, (called("Goods"),)), seed)
+        assert office.tabs == ("One", "Two") and marked(office, "Bold") == {"D4"} and office.given.count("Undo") == 1 and not hand.problem and not hand.missed
+
+
+GOLD, TEAL = (step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color) for color in (0xFFBF00, 0x158466))
+LOW, HIGH = (step("RowHeight", {"rows": [2, 2]}, RowHeight=height) for height in (1000, 2000))
+
+
+@pytest.mark.parametrize("first, second, holds", [(GOLD, TEAL, lambda office: office.looks["One", 1, 1, "BackgroundColor"] == "Teal"), (LOW, HIGH, lambda office: office.height == "2 cm")])
+def test_another_value_goes_into_what_is_still_open_for_the_first_one(codec, monkeypatch, first, second, holds):
+    monkeypatch.setattr(pace, "named", lambda *_: True)
+    opened = Counter()
+    for seed in range(8):
+        line = {"kind": "correct", "text": "wait make that the other one", "when": {"done": 0, "into": True}, "undo": [], "changes": task(second)["changes"], "goal": {"file": "Table.xlsx", "ways": [[second]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, task(first, request="change B 2", lines=[line]), seed)
+        whats = [note["what"] for note in hand.notes.values() if "what" in note]
+        assert holds(office) and "Undo" not in office.given and not hand.problem and not hand.missed and not {"close the list", "close the dialog", *(["close the menu"] if first is LOW else [])} & {*whats}
+        opened[sum(what.startswith(("open the colors", "menu: Format > Rows")) for what in whats)] += 1
+    assert opened[1] and max(opened) <= 2
+
+
+def test_what_is_still_selected_gets_another_value_right_away(codec, monkeypatch):
+    left, back = [], Person.back
+    monkeypatch.setattr(Person, "back", lambda person: left.append(person) or back(person))
+    monkeypatch.setattr(pace, "named", lambda *_: True)
+    for seed in range(4):
+        line = {"kind": "correct", "text": "make that the other one", "when": {"done": 1, "into": False}, "undo": [], "over": [0], "changes": task(TEAL)["changes"], "goal": {"file": "Table.xlsx", "ways": [[TEAL]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, task(GOLD, request="change B 2", lines=[line]), seed)
+        assert office.looks["One", 1, 1, "BackgroundColor"] == "Teal" and not left and "Undo" not in office.given and not hand.problem and not hand.missed
+
+
+@pytest.mark.parametrize("back", [step("Italic", {"cells": "B2"}, Italic=False), step("Italic", {"cells": "B2"})])
+def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch, back):
+    plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [back]}]
+    for seed in range(4):
+        line = {"kind": "drop", "text": "no not the italics after all", "when": {"done": 2, "into": False}, "undo": [0], "back": plain, "changes": task(SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line), seed)
+        assert marked(office, "Italic") == set() and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # With the bold letters, the italics would come back too.
+        drop = {"kind": "cancel", "text": "stop that and leave it as it was", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"file": "Table.xlsx", "ways": [[]]}}
+        assert "taken back too" in talked(codec, monkeypatch, both(line) | {"lines": [line, drop]}, seed, 60)[2].problem
+
+
 @pytest.mark.parametrize("kind, wanted, looks, text", LATER)
 @pytest.mark.parametrize("when", [{"done": 0, "into": True}, {"done": 1, "into": False}, {"done": 2, "into": False}])
 def test_somebody_who_says_more_gets_what_they_want_in_the_end(codec, monkeypatch, kind, wanted, looks, text, when):
