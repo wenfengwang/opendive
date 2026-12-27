@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from urllib.parse import parse_qs
 
 import pytest
@@ -84,6 +85,12 @@ def test_every_request_is_complete_and_stays_in_its_group():
             assert ("aside" in one) == any(turn.who == "aside" for turn in spoken.turns), each["id"]
     both = lambda lang: [(each["id"][:-3], each["kind"], [one["goals"] for one in each["lines"]]) for each in rows if each["lang"] == lang]
     assert both("en") == both("zh")
+
+
+def test_a_model_may_do_nothing_until_what_the_user_waits_for_has_come():
+    late = {name: int(found[1]) for name, goal in pool.goals().items() if (found := re.search(r"(?:newmail=\w+@|calremind=|upload=|popat=)(\d+)", goal.get("query", "")))}
+    assert late == {name: goal["wait"] for name, goal in pool.goals().items() if "wait" in goal}
+    assert exam.wait(row(line("ask", "mail_wait_priya"))) == 12 and exam.wait(row(line("ask", "mail_archive"))) == 0
 
 
 def test_only_the_test_opens_its_own_applications():

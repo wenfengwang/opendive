@@ -595,6 +595,7 @@ def test_our_own_requests_come_with_all_that_the_user_says(monkeypatch, tmp_path
     assert found.keys() == rows.keys() and all(len(task.cues()) == len(rows[name]["lines"]) - 1 for name, (task, _) in found.items())
     task, limits = chosen(SimpleNamespace(**options, pool="practice", task=["stop-mail_mark_unread-en"]))["stop-mail_mark_unread-en"]
     assert (task.lang, task.utterance, limits) == ("en", rows[task.id]["lines"][0]["text"], Limits(max(12, 3 * exam.steps(rows[task.id]))))
+    assert chosen(SimpleNamespace(**options, pool="familiar", task=["plain-mail_wait_priya-en"]))["plain-mail_wait_priya-en"][1] == Limits(12, seconds_without_action=22)
 
     monkeypatch.setattr("task_pool.exam.judge", lambda row, log: {"moment": "planned", "right": True, "damage": [], "went_on": [], "passed": len(log.all("state")) == 1})
     for name, states in ((task.id, [(0, None)]), ("plain-sheet_bold-zh", [(0, None), (1, None)])):

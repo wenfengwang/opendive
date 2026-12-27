@@ -65,10 +65,10 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
         return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else (6, 60) if rows[name].get("way") else ())))
                 for name in args.task or rows}
     if args.pool:
-        from task_pool.exam import exam, steps
+        from task_pool.exam import exam, steps, wait
 
         rows = pooled(args.pool)
-        return {name: (exam(rows[name]), Limits(most_actions(steps(rows[name]), 12, 60))) for name in args.task or rows}
+        return {name: (exam(rows[name]), Limits(most_actions(steps(rows[name]), 12, 60), 10 + wait(rows[name]))) for name in args.task or rows}
     if args.popups:
         from .popups import popups
 

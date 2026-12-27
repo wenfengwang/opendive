@@ -76,6 +76,11 @@ def steps(row: Row) -> int:
     return sum(goals()[name]["steps"] for name in named(row))
 
 
+def wait(row: Row) -> int:
+    """After how many seconds something comes up that the user has asked to wait for, such as an email."""
+    return max(goals()[name].get("wait", 0) for name in named(row))
+
+
 def opened(row: Row) -> WebApp:
     """The page a task opens. Mail that arrives by itself is off unless a goal is about it."""
     first, *_ = names = named(row)
