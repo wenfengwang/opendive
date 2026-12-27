@@ -219,6 +219,14 @@ def test_the_service_learns_when_the_model_can_only_listen(codec):
     assert [unit["only_listen"] for unit in service.units] == [True, False]
 
 
+def test_the_service_gets_the_tokens_that_the_model_has_to_write(codec):
+    service, engine = play(codec, Reply("Look."), Reply())
+    first = engine.step(SOUND)
+    assert codec.text(first.ids) == first.wrote == "<think>Look.</think><|listen|>"
+    engine.step(SOUND, given=first.ids)
+    assert [unit["given"] for unit in service.units] == [[], [*first.ids]]
+
+
 def test_sound_keeps_its_samples(codec):
     service, engine = play(codec, Reply())
     samples = np.random.default_rng(0).integers(-32768, 32768, SAMPLE_RATE, dtype=np.int16)

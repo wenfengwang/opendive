@@ -1,5 +1,9 @@
+import importlib
 import json
+import os
 import random
+import sys
+import threading
 from collections.abc import Iterable
 from dataclasses import replace
 from types import SimpleNamespace
@@ -20,7 +24,7 @@ from desktop_programs.eyes import Eyes
 from desktop_programs.pace import Pace
 from desktop_programs.person import SIZE, Person, Stuck
 from desktop_programs.record import record
-from desktop_programs.stage import Stage, differ, idle, place
+from desktop_programs.stage import Stage, added, differ, idle, place
 from desktop_programs.steps import find, front, seen
 
 FINISH = Status("finish")
@@ -309,6 +313,33 @@ def test_a_recording_counts_if_nothing_else_has_changed():
     row = {"id": "a", "program": "notes", "changed": {"wrap": ["off", "on"]}}
     assert sessions.right(row, RIGHT)
     assert not sessions.right(row, RIGHT | {"unasked": {"font": ["a", "b"]}}) and not sessions.right(row, RIGHT | {"done": False}) and not sessions.right(row, RIGHT | {"ended": "limit"})
+
+
+def test_a_window_has_opened_although_a_small_one_has_closed():
+    def window(app, title, box, role="frame"):
+        return {"app": app, "role": role, "title": title, "box": box}
+
+    player, tip, words = window("player", "Songs", [100, 100, 900, 700]), window("player", "", [300, 200, 420, 230], "window"), window("words", "Letter", [0, 0, 800, 600])
+    assert not added([player], [player | {"title": "Songs (2)"}]) and not added([player], [player | {"box": [0, 0, 1920, 1080]}])
+    assert not added([player], [player, window("player", "Plays the song", [300, 200, 420, 230], "tool tip")]) and not added([player, tip], [player])
+    assert added([player, tip], [player, words]) == [words] and added([tip], [player]) == [player] and added([words], [words, words]) == [words]
+
+
+def test_only_what_is_a_file_is_read(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "gi", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "gi.repository", SimpleNamespace(Gio=None))
+    monkeypatch.delitem(sys.modules, "desktop_programs.kept", raising=False)
+    kept = importlib.import_module("desktop_programs.kept")
+    monkeypatch.delitem(sys.modules, "desktop_programs.kept")
+    monkeypatch.setattr(kept, "HOME", tmp_path)
+    (tmp_path / "Music").mkdir()
+    os.mkfifo(tmp_path / "Music" / "control")
+    (tmp_path / "Music" / "list.txt").write_text("one\n")
+    found = []
+    reading = threading.Thread(target=lambda: found.append([name for name in kept.files() if name.startswith("file ")]), daemon=True)
+    reading.start()
+    reading.join(20)
+    assert found == [["file Music/list.txt"]]
 
 
 def test_what_changes_whatever_is_done_comes_from_the_program():

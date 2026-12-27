@@ -35,8 +35,9 @@ def made_by(row: Row) -> list[Source]:
         authors = "; ".join(file.get("authors", []))
         out.append(Source(file["title_of_source"], file["version"], file["license"], f"{file['source']}, by {authors}" if authors else file["source"]))
     for part in ("contents", "request", "understood"):
-        name, _, version = row["sources"].get(part, "").rpartition(" ")
-        if name:
+        maker = row["sources"].get(part, "")
+        name, _, version = maker.rpartition(" ")
+        if name and maker != "see files":
             out.append(Source(name, version, row["sources"]["license"], f"{part} of {row['id']}"))
     return out
 
