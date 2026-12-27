@@ -37,7 +37,7 @@ class Scripted:
     def start(self, sampling=None):
         self.sampling, self.sounds, self.screens, self.results, self.answers, self.waits = sampling, [], [], [], [], []
 
-    def step(self, sound, screen, result, send, only_listen=False):
+    def step(self, sound, screen, result, send, only_listen=False, given=()):
         reply = self.replies[len(self.sounds)] if len(self.sounds) < len(self.replies) else Reply()
         if reply == "full":
             raise ContextFull("the context is full")
@@ -48,7 +48,7 @@ class Scripted:
         time.sleep(self.seconds)
         if reply.action:
             self.answers.append(send(reply.action))
-        return Step(reply, f"unit {len(self.sounds) - 1}", None)
+        return Step(reply, f"unit {len(self.sounds) - 1}", None, ids=tuple(given))
 
 
 class Desktop:
@@ -177,7 +177,7 @@ def test_the_link_passes_everything_on_unchanged(tmp_path):
     sound, sent = np.random.default_rng(0).uniform(-1, 1, 1600).astype(np.float32), []
     screen = Image.fromarray(np.random.default_rng(0).integers(0, 256, (72, 128, 3), np.uint8))
     remote.start()
-    assert remote.step(sound, screen, None, lambda action: sent.append(action) or True) == Step(replies[0], "unit 0", None)
+    assert remote.step(sound, screen, None, lambda action: sent.append(action) or True, given=(5, 7)) == Step(replies[0], "unit 0", None, ids=(5, 7))
     assert remote.step(sound, None, Result("failed", "secure_field"), lambda action: sent.append(action) or False, True).reply == replies[1]
     with pytest.raises(ContextFull):
         remote.step(sound, None, None, None)
@@ -204,10 +204,10 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
             assert service == (tmp_path, None, 2)
             engines.append(self)
 
-        def step(self, sound, screen=None, result=None, send=None, only_listen=False):
+        def step(self, sound, *more):
             if sound.any():
                 both.wait()
-            return super().step(sound, screen, result, send, only_listen)
+            return super().step(sound, *more)
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)

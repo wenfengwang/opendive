@@ -51,6 +51,8 @@ Points on the screen stay the first choice, because a neighbouring digit can mis
 
 The last column is calculated from the share of right draws in each task.
 
+**To go through a session again,** give the model the tokens that it wrote in that second, `engine.step(sound, screen, result, send, given=earlier.ids)`. It writes them whatever it would choose. With the same sound, screens and results, it then has the same history as before, and without `given` it goes on by itself. Somebody else can also take a step for it. `given` then has the tokens of `engine.codec.encode_reply(reply)`.
+
 ## What it does
 
 - **Only what is new goes through the model.** What it has computed for everything before stays in GPU memory.

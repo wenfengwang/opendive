@@ -23,7 +23,7 @@ def first_choice(scores: Any) -> int:
 
 @dataclass(frozen=True)
 class Step:
-    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why.
+    """What the model wrote in one unit. wrote also has what the Writer took out again, and problem says why. ids are the tokens of wrote.
 
     If tokens were drawn at random, odds has the logarithm of the chance of each token in wrote.
     """
@@ -32,6 +32,7 @@ class Step:
     wrote: str
     problem: str | None
     odds: tuple[float, ...] = ()
+    ids: tuple[int, ...] = ()
 
 
 class Engine:
@@ -45,15 +46,18 @@ class Engine:
         self.stream.start(self.history.ids)
 
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
-             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False) -> Step:
-        """send gets an action as soon as it is complete and says whether it left for the desktop. With only_listen the model can't do anything."""
+             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False, given: Sequence[int] = ()) -> Step:
+        """send gets an action as soon as it is complete and says whether it left for the desktop. With only_listen the model can't do anything.
+
+        The model writes the tokens `given` first, whatever it would choose, and then goes on by itself. With the ids of an earlier Step, it has the same history as then.
+        """
         unit = Unit(sound, () if screen is None else self.stream.views(screen), result)
         if not self.history.fits(unit):
             self.shorten()
         scores = self.stream.read(self.history.observe(unit))
         start, writer, picked = self.stream.length, Writer(self.history, send, only_listen), []
         while True:
-            picked.append(self.pick(scores))
+            picked.append(given[len(picked)] if len(picked) < len(given) else self.pick(scores))
             kept = len(writer.ids)
             writer.add(picked[-1])
             if writer.done:
@@ -62,7 +66,7 @@ class Engine:
         written = self.history.generated(writer.ids)
         self.stream.rewind(start)
         self.stream.feed([token for span in written for token in span.ids])
-        return Step(self.codec.read_reply(written[:-1]), self.codec.text(picked), writer.problem)
+        return Step(self.codec.read_reply(written[:-1]), self.codec.text(picked), writer.problem, ids=tuple(picked))
 
     def shorten(self) -> None:
         kept = {id(span) for span in self.history.without_old_screens()}
