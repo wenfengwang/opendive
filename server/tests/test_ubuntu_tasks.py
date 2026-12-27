@@ -882,6 +882,16 @@ def test_the_parts_of_a_text_without_numbers_are_counted():
     assert not make.misnumbered(task({"table": 0, "cells": "A2"}, "row 2 of the table in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, "In the second section, make the first row of the table bold.")
 
 
+@pytest.mark.parametrize(("said", "wrong"), [
+    ("In the second table, make the row with seeds bold.", True), ("Make the row with seeds bold in table two.", True), ("把第二个表格里种子那一行加粗", True), ("把第二张表里种子那一行加粗", True),
+    ("In the first table, make the row with seeds bold.", False), ("Make the second table row bold.", False), ("Make the second row of the table bold.", False), ("把第一个表格里第二行加粗", False), ("把表格第二行加粗", False),
+])
+def test_a_request_numbers_a_table_as_it_is(said, wrong):
+    place = {"kind": "table row", "at": [{"table": 0, "cells": "A2"}], "says": "row 2 of the table in the part “Costs per Month”, “seeds, 12”"}
+    why = make.misnumbered({"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": place, "value": None}]}, {"files": {"a.docx": GARDEN}}, said)
+    assert ("another table" in why) == wrong and bool(why) == wrong
+
+
 def test_a_single_word_is_whole_and_no_word_for_a_place():
     text = {"kind": "docx", "blocks": [{"words": "Care", "style": "Heading 1"}, {"words": "The self-care plan names the garden's owner before the owner of the pump, and it is a good plan for all of them."}]}
     assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "before", "pump", "plan names"))} == {"pump", "plan names"}

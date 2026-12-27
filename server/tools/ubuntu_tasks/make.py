@@ -192,10 +192,11 @@ COUNTED_FROM_THE_TOP = {
     False: r"\b(first|second|third|fourth|fifth|last|final)\b(?= (time|mention|occurrence|instance|appearance|spot|place|one\b))|\b(first|last)\b(?= (appear|come|show|occur|mention|stand|pop))",
     True: r"(?:第([一二两三四五1-5])|(首|最后)一?|(头)一)(?:次|处|回|个(?!部分|段|章|节|标题|要点|小节))",
 }
-# How people number the paragraphs and the parts of a text.
+# How people number the paragraphs, the parts and the tables of a text.
 NUMBERED = {
     "paragraph": {False: r"\b({nth}) paragraph\b|\bparagraph (?:number )?({n})\b", True: r"第({n})个?(?:自然|小)?段"},
     "part": {False: r"\b({nth}) (?:section|part|chapter)\b|\b(?:section|part|chapter) (?:number )?({n})\b(?! (?:place|position|spot|step|line|row)\b)", True: r"第({n})个?(?:大?部分|章|节(?!课)|[大小]?标题)"},
+    "table": {False: r"\b({nth}) table\b(?! (?:row|column|cell|line|head)\w*)|\btable (?:number )?({n})\b", True: r"第({n})[个张]表格?(?![头示])"},
 }
 # How much of two requests that sound alike is the same.
 ALIKE_WORDS = 0.5
@@ -2051,9 +2052,9 @@ def one_of_them(place: Row, file: Row, said: str) -> str:
 
 
 def misnumbered(task: Row, known: Row, said: str) -> str:
-    """What number a request gives to a paragraph or to a part of a text although it is another one, or nothing."""
+    """What number a request gives to a paragraph, a part or a table of a text although it is another one, or nothing."""
     places = [(c["place"], file) for c in task["changes"] if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and c["place"].get("at")]
-    here, right = chinese(said), {"paragraph": {int(n) for p, _ in places for n in re.findall(r"\bparagraph (\d+)", p.get("says", ""))}, "part": set()}
+    here, right = chinese(said), {"paragraph": {int(n) for p, _ in places for n in re.findall(r"\bparagraph (\d+)", p.get("says", ""))}, "part": set(), "table": {str(p["at"][0]["table"] + 1) for p, _ in places if "table" in p["at"][0]}}
     for place, file in places:
         headings, at = [n for n, b in enumerate(file["blocks"]) if b.get("style", "").startswith("Heading")], place["at"][0]
         first = next(n for n, b in enumerate(file["blocks"]) if "table" in b) if "table" in at else at["paragraphs"][0] if "paragraphs" in at and at["paragraphs"] != "all" else -1
