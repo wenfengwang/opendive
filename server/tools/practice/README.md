@@ -30,6 +30,7 @@ CUDA_VISIBLE_DEVICES=0 python -m practice serve ROOT "$MODEL_DIR" ROOT/a ROOT/b 
 CUDA_VISIBLE_DEVICES=1 python -m practice learn ROOT "$MODEL_DIR"
 ```
 
+- Each socket is a session of the model. One GPU keeps up with [four of them in LibreOffice](../../../docs/serving.md#several-sessions-at-once).
 - To do the tasks on more GPUs, start `serve` once for each of them, every time with other sockets. The loop gets all of these sockets. To learn on more, start `learn` with `python -m torch.distributed.run --standalone --nproc-per-node 2 -m practice learn ...`.
 - The same commands go on where they were stopped, even in the middle of a step.
 - `--help` lists how many tasks and tries a step has, how many desktops take turns with a session of the model, and how long to wait for something that hangs.
