@@ -21,7 +21,7 @@ from sd_server.native.format import Action, Click, Codec, Drag, Hover, Point, Pr
 from sd_server.native.stream import Step
 
 from .eyes import Row
-from .person import SIZE, Move, Moves, Person, Stuck, steps_in
+from .person import SIZE, Move, Moves, Person, Stuck, grid, steps_in
 
 # How long an action of a trained model left after the end of its unit (desktop_sessions/program.py).
 DELAY = (0.18, 0.44)
@@ -161,7 +161,10 @@ class Pace:
         action = None if self.open or self.over or self.off or not self.whole and not self.part else self.next()
         if self.before and self.unit == 0 or self.after and self.over and self.unit == self.ended + self.after:
             ticks = self.rng.randint(*STIR) * self.rng.choice((1, -1) if self.unit else (-1,))
-            for command in to_commands(Scroll("y", ticks), (screen.size if screen else (1, 1))):
+            if box := self.person.document():
+                # Above a field or a list the wheel changes what is chosen there.
+                self.at = grid(*(self.rng.uniform(a + (b - a) / 5, b - (b - a) / 5) for a, b in zip(box[:2], box[2:])))
+            for command in chain(to_commands(Hover(self.at), SIZE) if box else (), to_commands(Scroll("y", ticks), SIZE)):
                 self.session.desktop.act(command)
             self.notes[self.unit] = {"stir": ticks}
         if action:

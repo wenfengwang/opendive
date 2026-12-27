@@ -11,6 +11,7 @@
 import base64
 import io
 import json
+import re
 import secrets
 import subprocess
 import tarfile
@@ -55,7 +56,7 @@ def otherwise(steps: list[Row]) -> list[list[Row]]:
 
 def fitted(file: str, steps: list[Row], wanted: Row) -> Row:
     """How wide a column gets that fits its text depends on how large the window shows it."""
-    names = {f"{file}: sheet {s['at']['sheet']}.{s['at']['columns'][0]}.Width" for s in steps if s.get("name") == "optimal width"}
+    names = {f"{file}: sheet {s['at']['sheet']}.{(s['at'].get('columns') or re.match('[A-Z]+', s['at']['cells']))[0]}.Width" for s in steps if s.get("name") == "optimal width"}
     return {k: {"about": v} if k in names else v for k, v in wanted.items()}
 
 

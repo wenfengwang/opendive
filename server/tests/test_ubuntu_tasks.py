@@ -15,6 +15,7 @@ import time
 import zipfile
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -260,6 +261,39 @@ def test_letters_in_a_cell_may_look_like_before_or_like_in_the_end():
     assert not desk.Started._aside(name, [look], [look, ["Text", "", None]], {name: [look]}) and desk.Started._aside(name, [look], [["Text", "Paid", [150.0, "NONE"]]], {name: [look]})
 
 
+def test_words_of_which_a_part_keeps_its_old_look_are_found():
+    part = lambda words, weight, color=-1: [words, *({"CharWeight": weight, "CharColor": color}.get(name, 0) for name in compare.OF_PARTS)]
+    one = lambda cell, weight, color, *parts: {f"sheet A.1.{cell}": "REM 阶段", f"sheet A.1.{cell}.CharWeight": weight, f"sheet A.1.{cell}.CharColor": color} | ({f"sheet A.1.{cell}.portions": [*parts]} if parts else {})
+    before = {"sheets": ["A.1"]} | one("B2", 100.0, -1) | one("B3", 100.0, -1, part("REM", 100.0), part("阶段", 100.0)) | one("C3", 100.0, -1, part("REM", 100.0), part("阶段", 100.0))
+    found = lambda *cells, among=("sheet A.1.B2", "sheet A.1.B3"): compare.left_behind(compare.settled(before), compare.settled(before | {k: v for cell in cells for k, v in cell.items()}), [*among])
+    bold, red = one("B2", 150.0, -1), one("B2", 100.0, 0xFF0000)
+    assert found() == [] and found(bold) == ["sheet A.1.B3"] and found(bold, among=("sheet A.1.B2",)) == []
+    assert found(bold, one("B3", 150.0, -1, part("REM", 150.0), part("阶段", 100.0))) == ["sheet A.1.B3"]
+    assert found(bold, one("B3", 150.0, -1, part("REM", 150.0), part(" ", 100.0), part("阶段", 150.0))) == []
+    assert found(red, one("B3", 100.0, 0xFF0000, part("REM", 100.0, 0xE01010), part("阶段", 100.0, 0xFF0000))) == []
+    assert found(red, one("B3", 100.0, 0xFF0000, part("REM", 100.0), part("阶段", 100.0, 0xFF0000))) == ["sheet A.1.B3"]
+    assert ast.literal_eval(re.search(r"^OF_PARTS = (\(.*?\))$", (TOOLS / "ubuntu_tasks/office.py").read_text(encoding="utf-8"), re.MULTILINE)[1]) == compare.OF_PARTS
+
+
+def test_nobody_is_asked_for_a_look_that_reaches_only_a_part_of_the_words(person, monkeypatch):
+    p = picker(person)
+    path, tab = next((path, file["tabs"][0]) for path, file in p.known["files"].items() if file["kind"] == "xlsx")
+    first, second = (f"sheet {tab['name']}.A{tab['top'] + n}" for n in (1, 2))
+    facts = lambda whole, *parts: {first: "Total", f"{first}.CharWeight": whole, second: "REM 阶段", f"{second}.CharWeight": parts[0], f"{second}.portions": [[words, weight, *[0] * 8] for words, weight in zip(("REM ", "阶段"), parts)]}
+    p.before[path] = facts(100.0, 100.0, 100.0)
+    change = lambda *rows: {"function": "Bold", "place": {"at": [{"sheet": tab["name"], "cells": f"A{tab['top'] + rows[0]}:A{tab['top'] + rows[-1]}"}]}, "value": None, "alters": 0.1}
+    monkeypatch.setattr(p, "ways", lambda *_: [[], ["another way"]])
+    monkeypatch.setattr(p, "wrong", lambda *_: 3)
+    then = lambda one, other: monkeypatch.setattr(p, "office", SimpleNamespace(after=lambda path, steps: other if steps else one))
+    then(facts(150.0, 150.0, 150.0), facts(150.0, 150.0, 150.0))
+    assert p.judged("scalc", path, [change(1, 2)]) == ({"file": path, "ways": [[], ["another way"]]}, 3)
+    for left in (facts(150.0, 150.0, 100.0), facts(150.0, 100.0, 100.0)):
+        then(facts(150.0, 150.0, 150.0), left)
+        assert p.judged("scalc", path, [change(1)])[1] == 3
+        with pytest.raises(make.Bad, match="old look"):
+            p.judged("scalc", path, [change(1, 2)])
+
+
 def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
@@ -285,9 +319,10 @@ def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half
     assert all(t["use"] == "exam" and t["app"] in KEPT_OUT for t in exam)
 
 
-def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower():
+@pytest.mark.parametrize("at", [{"columns": ["E", "E"]}, {"cells": "E2:E66"}])
+def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower(at):
     fits, other = "a.xlsx: sheet Machines.E.Width", "a.xlsx: sheet Machines.F.Width"
-    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines", "columns": ["E", "E"]}, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
+    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines"} | at, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
     assert compare.same(fits, 1379, wanted[fits]) and not compare.same(fits, 1760, wanted[fits]) and not compare.same(other, 2100, wanted[other])
 
 
@@ -504,6 +539,7 @@ def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_writte
     assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
     assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
     assert "to the right of the table" in english("add a due date column right next to the who column with the day a week later in every row") and not english("add a due date column next to the boxes with the day a week later in every row")
+    assert "to the right of the table" in chinese("Who那一列右边写上标题到期日，每一行填上七天以后的日子") and not chinese("在Who表最右边的空列写上标题到期日，每一行填上七天以后的日子")
     assert "first empty one" in chinese("第一列标题写到期日，每一行填上七天以后的日子") and "first empty one" in english("call the first column due date and put the day a week later in every row")
 
 
@@ -761,6 +797,8 @@ def test_places_are_understood_in_all_the_ways_they_are_written():
         return make.understood(file, place, where) in make.named(file, place)[1]
 
     assert all(named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, x) for x in ("7:12", "7-12", "A7:B12")) and not named(sheet, "some rows", {"sheet": "Orders", "rows": [7, 12]}, "7:11")
+    # The table ends in column B. Whoever names column D has counted one empty column too many, and column B is not empty.
+    assert all(named(sheet, "new column", {"sheet": "Orders", "cells": "C2:C21"}, x) for x in ("C2:C21", "C", "D2:D21", "E1")) and not any(named(sheet, "new column", {"sheet": "Orders", "cells": "C2:C21"}, x) for x in ("B2:B21", "A:C"))
     assert all(named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, x) for x in ("B", "B4, B9", "B2:B21")) and not named(sheet, "empty cells", {"sheet": "Orders", "cells": "B4"}, "A4, B9")
     assert all(named(sheet, kind, {"sheet": "Orders", "cells": "C3:C21"}, x) for kind in make.NEW_COLUMN for x in ("C", "C1", "C2", "C3", "C3:C21")) and not named(sheet, make.NEW_COLUMN[0], {"sheet": "Orders", "cells": "C3:C21"}, "B3")
     assert all(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B9:B21", "B9:B")) and not any(named(sheet, "rest of a column", {"sheet": "Orders", "cells": "B9:B21"}, x) for x in ("B", "B2:B21", "B8:B21", "B9:B20"))
@@ -983,6 +1021,7 @@ def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(per
     assert {c["value"] for t in tasks for c in t["changes"] if c["function"] in notes} <= {*notes.values()}
     named = lambda what, *some: "FontDialog color = " in make.answers(tasks[0] | {"what": what, "functions": [*some]}, p.known)[0]
     assert named("few words") and named("", "FontDialog color") and not named("", "Bold")
+    assert make.answers(tasks[0], p.known)[1]["properties"]["value"] == {"type": "string"}
 
 
 def test_what_a_model_would_mark_stands_in_the_text_and_its_notes_can_be_said():
@@ -1977,6 +2016,14 @@ def test_few_people_say_stop(person):
         assert 0.05 < sum(stop for _, stop in some) / len(some) < 0.09 and all((first == "Stop it") == stop for first, stop in some if first)
 
 
+@pytest.mark.parametrize(("written", "said"), [
+    ("everything after the @ symbol.", "everything after the at sign."), ("the name before @, please", "the name before the at sign, please"), ("write to ada@example.org", "write to ada@example.org"),
+    ("把邮箱里@前面的部分填上", "把邮箱里艾特符号前面的部分填上"), ("取@符号后面的内容", "取艾特符号后面的内容"), ("发给ada@example.org", "发给ada@example.org"),
+])
+def test_nobody_says_the_at_sign_as_it_is_written(written, said):
+    assert make.at_said(written) == said
+
+
 def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
@@ -2539,6 +2586,20 @@ def test_a_day_in_a_table_is_shown_as_a_day(real):
     known = json.loads((folder / "files.json").read_text())
     path, name = next((p, f"sheet {t['name']}.{files.letter(c)}{t['top'] + 1 + r}") for p, f in known["files"].items() for t in f.get("tabs", ()) for r, cells in enumerate(t["rows"]) for c, x in enumerate(cells) if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)))
     assert office.ask(open=office.put("days.xlsx", (folder / "home" / path).read_bytes()))[f"{name}.NumberFormat"] == "YYYY-MM-DD"
+
+
+@container
+def test_words_with_a_look_of_their_own_do_not_get_the_new_one_of_their_cell(real, tmp_path):
+    """LibreOffice cuts a text with both Chinese and other letters into pieces with a font each when it writes a workbook."""
+    folder, office = real
+    office.ask(make={"sheets": [{"name": "A", "cells": {"A1": "阶段", "A2": "REM阶段占比 <5%", "A3": "REM"}}]}, to="/files/mixed.xlsx")
+    path = tmp_path / "mixed.xlsx"
+    path.write_bytes(office.get("mixed.xlsx"))
+    before = office.after(path, [])
+    assert [words for words, *_ in before["sheet A.A2.portions"]] == ["REM", "阶段占比 ", "<5%"]
+    for name, args in (("Bold", {}), ("Italic", {}), ("UnderlineSingle", {}), ("Strikeout", {}), ("Color", {"Color": 0xFF0000})):
+        now = office.after(path, [{"at": {"sheet": "A", "cells": "A1:A3"}, "command": name, "args": args}])
+        assert compare.left_behind(before, now, [f"sheet A.A{n}" for n in (1, 2, 3)]) == ["sheet A.A2"], name
 
 
 @container
