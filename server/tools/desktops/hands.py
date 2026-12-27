@@ -16,6 +16,8 @@ SCROLL_GAP_SECONDS = 0.015
 CHARACTER_GAP_SECONDS = 0.018
 DRAG_STEP_SECONDS = 0.01
 DRAG_STEP_PIXELS = 10
+NEAR_SECONDS = 0.02
+NEAR_PIXELS = 2
 REBIND_SECONDS = 0.2
 SETTLE_SECONDS = 0.05
 
@@ -55,6 +57,10 @@ def plan(command: dict[str, Any], pointer: Point, held: int | None, size: Point)
             to = tuple(axis(command.get(name), now, side) for name, now, side in zip("xy", pointer, size))
         if kind == "computer.move" and held:
             return path(pointer, to)
+        if kind == "computer.move":
+            # The first input beside a thing only makes GTK hide the label of that thing. Another label comes after the next input.
+            beside = to[0] + NEAR_PIXELS if to[0] < NEAR_PIXELS else to[0] - NEAR_PIXELS
+            return [("move", (beside, to[1]), NEAR_SECONDS), ("move", to, 0.0)]
         inputs = [("move", to, 0.0)]
         if kind == "computer.drag":
             inputs.append(("down", int(BUTTONS[command.get("button", "left")]), HOLD_SECONDS))
