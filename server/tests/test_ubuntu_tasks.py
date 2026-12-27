@@ -2045,6 +2045,11 @@ def test_numbers_are_said_as_people_say_them(written, said):
     assert make.numbers_said("the tab Plan 2027, 1月10日", ["Room 12"], written) == said
 
 
+def test_a_layout_that_comes_out_differently_by_hand_is_not_asked_for():
+    layout = make.FUNCTIONS["simpress", "AssignLayout"]
+    assert {layout.value(random.Random(n), {}, {}, {}) for n in range(60)} == {*functions.LAYOUTS} - {functions.NOT_ALIKE}
+
+
 def test_a_number_in_a_name_may_be_said_in_words():
     place = {"kind": "table column", "at": [{"table": 0, "cells": "C1"}], "says": "column 3 of the table in the document, “10月”"}
     task = {"app": "swriter", "functions": ["DeleteColumns"], "goal": {"file": "汇总.docx"}, "changes": [{"function": "DeleteColumns", "place": place, "value": None}], "start": {}}
