@@ -20,7 +20,6 @@ How things are once it is done:
 
 {rules}The tone this time, which is not mentioned: {style}."""
 
-chosen = "The person has already selected it, so they say this or these and do not describe it."
 not_chosen = "It is not selected, so the request has to make clear which one is meant."
 file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
 looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
@@ -30,11 +29,16 @@ formula_said = "The person wants a formula, so that the result changes when the 
 here = " It goes into the selected cell or cells, so they say that it goes here."
 every_row = " Every row of the table gets one, and the request says so."
 together = "both {one}, and {other}"
+part_of_one = "What will stand there is a part of one, such as 0.35, so nobody speaks of percent."
+like = "Somebody else in front of the same screen has said: “{request}”. This person wants something else, and exactly what is written above. But they say it with as many of the same words as possible, in the same order, and it is about as long."
+points_only = "There is more in this part of the document than its list, so the request says that it is about the points of the list."
 far_down = "It stands far down in a long table, so they say the number of the row, {row}."
 cell_said = " The cell is called by its name, {cell}, because nothing is in it."
 exact = "These words are going to be typed, so they occur in the request exactly as they are: {words}"
+read_out = "What goes into the empty cell is said with just these words: “{words}”. "
 again = "Earlier tries were no good: {why}"
 
+same_style = "the same as that of the other person"
 styles = ["short and direct", "short and direct", "with half a sentence in front that says why now, such as a meeting or being in a hurry", "politely, as a question", "a little rambling, with one filler word", "in a hurry, clipped", "relaxed, thinking aloud", "matter-of-fact, in one plain sentence",
   "by somebody who does not know much about computers", "by saying what the person would like or needs"]
 
@@ -60,6 +64,10 @@ What the screen shows: {screen}
 Somebody says to this computer:
 "{request}\""""
 
+reason = """
+
+You have said that this sounds {sounds}. In a few words, what is it that is left open, not so, or odd?"""
+
 formula = """formula = a sum, a count, an average, the largest or smallest number, a word that depends on another cell, a rank, a share or anything else that is worked out from the table stands there, also if nobody says the word formula; \
 one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
 where: the one cell, or the new column; the new column to the right of the table and a heading that is asked for above it belong to this change and are not listed)"""
@@ -68,6 +76,25 @@ lookup = "number from another file = a cell gets the number or word that another
 switch = "Everything that can be switched or chosen on the pages below, each by the page and its name, such as “Sound: Over-Amplification” (value: on, off, or one of the choices as they are written below)"
 open = "open = something is opened, shown, selected or looked for on the way to a change, or a window is closed; nothing in the files is different after that"
 other = "other = a wish that is none of these, such as answering a question or explaining something"
+
+# What people say who mean what is already selected, or where the cursor stands.
+[this]
+selected = "The person has already selected it, so they say this or these and do not describe it."
+cursor = "The cursor stands in it already, so they say this row, this column, this paragraph or whatever it is, and do not describe it."
+others = " That is only so for the first of the things above. The others have to be made clear."
+
+# What a spreadsheet program makes of it if nobody takes care.
+[kept]
+zeros = "They add in their own words that the zeros in front have to stay."
+parts = "They add in their own words that this is not a date."
+version = "They add in their own words that the zero at the end has to stay."
+month = "They add in their own words that it stays like that and does not become a date with numbers."
+place = "They make clear in their own words that only this goes in, and nothing after it."
+
+# Most people do not know what the functions of the program are called.
+[worded]
+name = "The person knows the program and says what they want with the word that it uses for that, such as {names}, or one that is close to it."
+outcome = "The person does not know what the program calls this and only says how things are to be or to look afterwards, in everyday words. None of these words occurs, nor another form of them: {names}"
 
 # Half of the people who need a formula know that word, and the others only what they want to see.
 [asked]
@@ -86,8 +113,10 @@ column = "its heading is “{heading}”, and in every row of the table there st
 [where]
 scalc = """`file` is the spreadsheet and `tab` the name of the tab. `where` is what is changed there: "C" for a whole column, "B:D" for whole columns next to each other, "7" for a whole row, "7:12" for rows below each other, "B7" for one cell, "B7:B12" for cells below each other, "B7:D12" for a block of cells, "C40:C132" for a column from one row down to the last one of the table, "all" for the tab or its table as a whole. \
 A new column goes by the letter it gets, also when something else is done with its cells afterwards. Two places that are not next to each other are two changes, also if they get the same."""
-swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "12 since last week" for just the words since last week in the paragraph with this number, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same."""
+swriter = """`file` is the document and `tab` is empty. `where` is what is changed there: "12" for the paragraph, heading or point with this number, "12-15" for all of a list or for paragraphs below each other, "row 3", "row 3, cells 1-2", "row 3, column 2" for one cell, "column 2" or "table" for the table, "all" for the document as a whole. Two places that are not next to each other are two changes, also if they get the same. \
+If only some words in a paragraph are changed, and not all of it, `where` is its number and `words` has just these words, as they stand there. Otherwise `words` is empty."""
 simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
+all_but = """If something is left out of a place, as in all rows but one, `where` is all of it, and `except` is the row, the column, the cell or the paragraph that is left out, such as "7", "C", "B7" or "12". Otherwise `except` is empty."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
 files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty. Several files that get the same are one change for each of them. If one file gets two things, one after the other, these are two changes with the same `file`, and a file that is only made on the way goes by its new name."""
 
@@ -95,6 +124,7 @@ files = """`file` is the path of the file or folder as it is written above, `tab
 folder = "The file manager shows the folder “{folder}”."
 trash = "The file manager shows the trash."
 selected = "{what} is selected."
+cursor = "The cursor stands in {what}."
 nothing = "No window is open."
 behind = "The file manager is open behind it, with the folder “{folder}”."
 file = "{program} with the file “{name}” fills the screen{at}."
@@ -155,6 +185,33 @@ Do these words ask for something to be done?
 - ask = yes, it is clear that something is to be done
 - tell = no, they only say how something is, as if it were so already"""
 
+# For two starts that differ in one spot only. The person says what is to be done and on what it depends, but has not looked.
+[either]
+case = "- if {when}: {then}"
+nothing = "- if {when}: nothing is to be done, everything stays as it is"
+one = "- it is about {what}, and only this tells which one: {mark}. Afterwards: {then}"
+row = "a whole row"
+cell = "one cell"
+text = "one paragraph or point"
+file = "one file"
+holds = "in the tab “{tab}”, the one with {value} under “{head}”"
+largest = "in the tab “{tab}”, the one with the largest number under “{head}”"
+smallest = "in the tab “{tab}”, the one with the smallest number under “{head}”"
+empty = "in the tab “{tab}”, the only one with nothing under “{head}” yet"
+looks = "in the tab “{tab}”{within}, the only {sort} that is {look}"
+sort = "the only {sort} in the folder “{folder}”"
+called = "the only one in the folder “{folder}” with “{word}” in its name"
+same = "the same as what stands now in {source}"
+name_of = "exactly like {source}, without the ending of that file"
+which = "- there are two switches, {one} and {other}. One of them is on and the other one is off. The one that is {now} now is {then} afterwards"
+unsure = "The person has not looked and does not know which of these is the case. The request says on what it depends and what is to be done then, for every case in which something is to be done, in one or two sentences. It does not say how things are now, and does not mention that somebody has to look."
+only_by = "The person knows it only by what tells which one it is. So the request says this, in full and the way somebody says it who has only glanced at the screen, and nothing else about it: neither where it is, nor what else stands there, nor what it is called."
+which_rule = "The person names both of them and does not know which one it is, but says how it is now, so that it is clear."
+not_said = "The person does not know by heart what stands there and does not say it. The request says from where it is taken and where it goes."
+folder = "The folder “{folder}” is open in front of the person, so they may say here or this folder."
+depends = "What is to be done may depend on how something is. So `now` says first what the request refers to and how that is at the moment, as you see it above. After that, `changes` has only what is to be done as things are now, and not what would be right if they were different. If nothing is to be done then, `changes` is empty."
+styles = ["short and direct", "short and direct", "short and direct", "matter-of-fact, in one plain sentence", "matter-of-fact, in one plain sentence", "politely, as a question", "relaxed, thinking aloud", "a little rambling, with one filler word", "in a hurry, clipped", "by somebody who does not know much about computers"]
+
 # What people say while the computer is still at it.
 
 [turn]
@@ -180,7 +237,8 @@ Now the same person says something more. {what}
 none_done = "The computer is still at it, and nothing is finished yet."
 some_done = "This much is finished:\n{things}"
 all_done = "The computer has just finished all of it:\n{things}"
-to_come = "This is still to come:\n{things}"
+to_come = "This is still to come, and nothing of it is there yet:\n{things}"
+gone = "This was wanted at first and is off since then. Nothing of it is there any more, and nobody speaks of it again:\n{things}"
 into = "It has just begun with this: {thing}"
 first = "The first words are “{words}”, as natural speech, and what follows goes with them."
 late = "The very first words are the file, the column, the row or whatever else it is about, or a reason. Only what follows tells that something is different now. So it does not begin with a word that makes somebody stop, such as stop, no, wait, actually, sorry, forget, cancel or never mind."
@@ -226,7 +284,24 @@ What this asks for:
 Then the same person said:
 "{line}\""""
 
-which = "Which of the numbered things does this person mean, because they are off, have to be put back or are wanted in another way? There is at least one."
+each = """{contents}
+
+Somebody asked this computer:
+"{request}"
+
+What this asks for, one thing after the other, and how far the computer is with it:
+{things}
+
+Then the same person said:
+"{line}"
+
+Go by these words alone, as somebody would who has to go on with the work now. Say first in one short sentence what the person wants from now on. Then say for each of the things by its number what is to become of it:
+- stays = it is finished, and stays as the computer has made it
+- back = it is finished, and the computer has to take it back, so that everything there is as it was before
+- wanted = it is not finished yet, and is still to be done just as it was asked for
+- off = it is not finished yet, and is not to be done any more
+- other = it is wanted in another way or in another place, whether it is finished or not
+- unclear = these words leave open which of these is meant"""
 
 # With which first words the writing model thinks that people begin, and how the reading model takes them.
 [turn.openings]
@@ -255,13 +330,14 @@ drop_rest = "What is finished can stay. The rest is not wanted any more, namely 
 drop_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. The person says that this part is off, so that it is clear which one. Everything else still holds, and they do not mention it."
 drop_only = "Of the request, only the first thing is wanted. The others are off, namely these:\n{old}\nThe person says that the first thing is enough, or which ones are off."
 drop_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already, so the person says that this part has to be put back the way it was. Everything else still holds, and they do not mention it."
+drop_back_rest = "These parts of the request are not wanted after all:\n{old}\nThe first of them is done already and has to be put back the way it was. The others have not been done yet. What was finished before them stays. The person says both: that the last thing has to be put back, and that the rest is off."
 switch_all = "All of the request is off, which is this:\n{old}\nThe person wants something else instead of all that. How things are once that is done:\n{new}\nThe person says both: that nothing of the first request is wanted any more, and what to do instead."
 switch_all_back = "All of the request is off, which is this:\n{old}\nWhat is finished of it has to be put back the way it was. The person wants something else instead of all that. How things are once that is done:\n{new}\nThe person says all three: that nothing of the first request is wanted any more, that what is done has to be put back, and what to do instead."
-switch_stays = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person wants something else instead of the rest. How things are once that is done:\n{new}\nThe person says both: that the rest is off, and what to do instead."
+switch_stays = "What is finished can stay. The rest is not wanted any more, namely this:\n{old}\nThe person wants something else instead of the rest. How things are once that is done:\n{new}\nThe person says all three, if only in a few words: that what is there can stay, that the rest is off, and what to do instead."
 switch_one = "One part of the request is not wanted any more, namely this:\n{old}\nIt has not been done yet. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says both: which part is off, and what to do instead. Everything else still holds, and they do not mention it."
 switch_one_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already and has to be put back the way it was. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says all three: which part is off, that it has to be put back, and what to do instead. Everything else still holds, and they do not mention it."
-correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
-correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail and says the right one, so that it is clear that it takes the place of the wrong one and does not come on top of it."
+correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
+correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
 cancel = "All of the request is off, and nothing else is wanted. The person says so."
 cancel_back = "All of the request is off, and nothing else is wanted. What is finished of it has to be put back the way it was, and the person says that too."
 add = "The request still holds. On top of it the person wants one more thing. How things are once that is done:\n{new}"
