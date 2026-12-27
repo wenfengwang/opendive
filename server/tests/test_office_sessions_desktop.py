@@ -17,7 +17,7 @@ from sd_server.native import session_file
 from sd_server.native.format import Click, Codec, Settings, Status
 from test_native_format import ByteTokenizer
 from test_ubuntu_tasks import ada, of_kind  # noqa: F401
-from ubuntu_tasks.desk import Started
+from ubuntu_tasks.desk import Started, calm
 
 pytestmark = pytest.mark.container
 APPS = {"supplier orders": "scalc", "warehouse report": "swriter", "safety talk": "simpress"}
@@ -79,6 +79,19 @@ def test_a_row_or_a_column_can_be_seen_if_nothing_of_it_is_cut_off(ada):  # noqa
             (_, _, right, bottom), edge = eyes.place()["seen"], eyes.place()["grid"]
             last = eyes.place(cells=[name := f"{letter(right - 1)}{bottom}"])["cells"][name]
             assert eyes.look()["chosen"]["seen"][2:] == [right, bottom] and 0 <= edge[3] - last[3] < last[3] - last[1] and last[2] <= edge[2]
+
+
+def test_a_search_leaves_nothing_selected_where_it_began(ada):  # noqa: F811
+    file = json.loads((ada / "files.json").read_text())["files"][of_kind(ada, "supplier orders")]
+    tab = next(t for t in file["tabs"] if t["name"] == "Orders")
+    with Desktop(Ubuntu(for_training=True)) as desktop:
+        Started(desktop, task(ada, "supplier orders", ORDERS | {"cells": "C30", "row": 20}, step({"sheet": "Orders", "cells": "A1"}, "Bold")), ada.parent)
+        with Eyes(desktop) as eyes:
+            assert eyes.look()["chosen"]["cells"] == ["C30"]
+            for command in ({"type": "computer.hotkey", "keys": ["ctrl", "f"]}, {"type": "computer.text", "text": tab["rows"][6][0]}, {"type": "computer.hotkey", "keys": ["enter"]}):
+                desktop.act(command)
+                calm(desktop)
+            assert eyes.look()["chosen"]["cells"] == [f"A{tab['top'] + 7}"]
 
 
 def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811
