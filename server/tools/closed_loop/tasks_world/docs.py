@@ -54,7 +54,8 @@ def selected_block(o: Obs, i: int) -> list[Action] | None:
     if sel and s["focus"] and sel["block"] == i and sel["collapsed"]:
         return [Key(("shift+end",))] if sel["start"] == 0 else [Key(("home",))]
     if sel and s["focus"] and sel["block"] == i:
-        return [Key(("home",))]
+        # A long paragraph goes on in the next line.
+        return [Key(("shift+down",))] if sel["start"] == 0 and sel["endBlock"] == i else [Key(("home",))]
     return to_block(o, i)
 
 
