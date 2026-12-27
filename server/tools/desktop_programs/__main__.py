@@ -15,10 +15,11 @@ from closed_loop.apps import Ubuntu
 from desktop_sessions.convert import read_clip
 from desktops.desktop import Desktop
 from desktops.voice import Clip
+from made_apps.model import Model
 from sd_server.native.format import Codec
 from sd_server.native.session_file import write
 
-from . import gates
+from . import gates, meant
 from .checks import check
 from .eyes import Eyes, Row
 from .record import record
@@ -69,6 +70,8 @@ def record_some(rows: Sequence[Row], args: argparse.Namespace) -> list[str]:
 
 def record_all(args: argparse.Namespace) -> None:
     rows = [row for row in listed(args.tasks) if not (args.runs / row["id"] / "result.json").exists()]
+    if unasked := [row["id"] for row in rows if meant.elsewhere(row) and not row.get("meant")]:
+        raise SystemExit("\n".join(["Another window is in front in these tasks. Find out first whether the request tells which program is meant (python -m desktop_programs meant):", *unasked]))
     args.runs.mkdir(parents=True, exist_ok=True)
     parts = [rows[at : at + EACH] for at in range(0, len(rows), EACH)]
     with ProcessPoolExecutor(args.at_once, initializer=share, initargs=(Value("d", 0.0),)) as pool:
@@ -98,6 +101,15 @@ def check_all(args: argparse.Namespace) -> None:
     for name, some in found.items():
         print(name, *(f"{kind}: {what}" for kind, what in some), sep="\n    ")
     raise SystemExit(bool(found))
+
+
+def meant_all(args: argparse.Namespace) -> None:
+    rows = listed(args.tasks)
+    said = meant.heard([row for row in rows if meant.elsewhere(row)], Model(args.model, args.name, args.at_once), args.at_once)
+    vague = {row["id"]: row["request"] for row in rows if row["id"] in said and not meant.clear(row, said[row["id"]])}
+    good = [row | {"meant": True} if row["id"] in said else row for row in rows if row["id"] not in vague]
+    args.out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in good), encoding="utf-8")
+    print(f"In {len(said)} of {len(rows)} tasks the program is not in front. {len(vague)} of these don't tell which one is meant:", *("\t".join([name, request, ", ".join(said[name])]) for name, request in vague.items()), sep="\n")
 
 
 def gates_all(args: argparse.Namespace) -> None:
@@ -137,6 +149,12 @@ r = commands.add_parser("check", help="look for things in a list of sessions tha
 r.add_argument("sessions", type=Path)
 r.add_argument("runs", type=Path, nargs="+", help="where the recordings of its sessions are")
 r.set_defaults(do=check_all)
+m = commands.add_parser("meant", help="leave out the tasks that begin with another window in front if the request does not tell which program is meant")
+m.add_argument("tasks", type=Path)
+m.add_argument("out", type=Path, help="gets the tasks that `record` may take")
+m.add_argument("--model", required=True, help="address or socket file of an OpenAI-compatible server with an open-weight model")
+m.add_argument("--name", required=True, help="what the server calls the model")
+m.set_defaults(do=meant_all)
 g = commands.add_parser("gates", help="find out which tasks a program can judge. The same command goes on after a stop")
 g.add_argument("tasks", type=Path, help="tasks that name the `image` of their program, too")
 g.add_argument("out", type=Path, help="gets passed.jsonl, gates.tsv with the reason for every other task, and usual.json with what each program writes down by itself")
@@ -147,8 +165,8 @@ g.set_defaults(do=gates_all)
 for each in (p, q):
     each.add_argument("--clips", type=Path, nargs="+", required=True, help="folders that `python -m voices.speak` wrote, with a clip for the id of each request")
     each.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
-for each in (p, q, r, g):
-    each.add_argument("--at-once", type=int, default=1, help="how many desktops or processes work at the same time")
+for each in (p, q, r, m, g):
+    each.add_argument("--at-once", type=int, default=1, help="how many desktops, processes or questions there are at the same time")
 
 if __name__ == "__main__":
     args = parser.parse_args()
