@@ -156,6 +156,14 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
         assert given is None or len(office.given) == given and office.given[1] == "Undo"
 
 
+def test_the_wrong_place_is_the_column_beside_and_never_the_same_column_with_its_heading():
+    taken = set()
+    for seed in range(30):
+        person = Person(SmallOffice(), KNOWN, random.Random(seed))
+        taken |= {(cells, person.mistaken({"sheet": "One", "cells": cells})["cells"]) for cells in ("B2:B5", "C2:C5")}
+    assert taken == {("B2:B5", "A2:A5"), ("B2:B5", "C2:C5"), ("C2:C5", "B2:B5"), ("C2:C5", "D2:D5")}
+
+
 def test_it_points_anywhere_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
     places = set()
     for seed in range(10):

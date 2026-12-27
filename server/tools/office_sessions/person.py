@@ -1712,7 +1712,7 @@ class Person:
         if name == "StyleApply":
             return step | {"args": args | {"Style": self.rng.choice([s for s in STYLES if s != args["Style"]])}} if args["Style"] in STYLES else None
         if name == "value":
-            other = self.mistaken(step["at"], name) if self.rng.random() < 0.6 else None
+            other = self.mistaken(step["at"]) if self.rng.random() < 0.6 else None
             return step | ({"at": other} if other else {"args": {"value": mistyped(args["value"], self.rng)}})
         if name == "formula":
             return step | {"args": {"formula": misspelled(args["formula"], self.rng)}}
@@ -1730,7 +1730,7 @@ class Person:
         """Changes something else than what was asked for, sees that, and takes it back."""
         yield from self.clear()
         yield from self.show(step["at"])
-        if not (other := self.mistaken(step["at"], step.get("command") or step["name"])):
+        if not (other := self.mistaken(step["at"])):
             return
         count = self.now["undo"][-1]
         yield from self.wrongly(self.step(step | {"at": other}), "undone")
@@ -1791,15 +1791,15 @@ class Person:
         elif "slide" in at:
             yield from self.reach_slide({"slide": at["slide"]}, "")
 
-    def mistaken(self, at: Row, name: str) -> Row | None:
-        """What stands beside something and could be taken for it, or cells with their heading."""
+    def mistaken(self, at: Row) -> Row | None:
+        """What stands beside something and could be taken for it. The words can leave open whether a column is meant with its heading, but not which column."""
         if "sheet" in at and {"cells", "columns", "rows"} & {*at} and at.get("cells") != EVERYTHING:
             a, b, c, d = corners(at)
-            place = self.eyes.place()
-            if a >= 0 and b > 0 and d > b + 1 and not name.startswith("NumberFormat") and self.shown(place, a, b - 1) and self.shown(place, c, d) and self.rng.random() < 0.6:
-                return {"sheet": at["sheet"], "cells": f"{letter(a)}{b}:{letter(c)}{d + 1}"}
             by = self.rng.choice((-1, 1))
-            if b < 0:
+            if beside := [n for n in (-1, 1) if a + n >= 0 and self.filled(a - 1 if n < 0 else c + 1, b, d) > (d - b) / 2] if a >= 0 and d > b else []:
+                by = self.rng.choice(beside)
+                a, c = a + by, c + by
+            elif b < 0:
                 a, c = (a + by, c + by) if a + by >= 0 else (a + 1, c + 1)
             else:
                 b, d = (b + by, d + by) if b + by >= 1 else (b + 1, d + 1)
