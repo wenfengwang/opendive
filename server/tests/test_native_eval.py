@@ -204,10 +204,10 @@ def test_one_service_works_for_several_runs_at_once(tmp_path, monkeypatch):
             assert service == (tmp_path, None, 2)
             engines.append(self)
 
-        def step(self, sound, *more):
+        def step(self, sound, screen=None, result=None, send=None, *more):
             if sound.any():
                 both.wait()
-            return super().step(sound, *more)
+            return super().step(sound, screen, result, send, *more)
 
     monkeypatch.setattr(realtime, "Service", lambda weights, checkpoint, sessions: (weights, checkpoint, sessions))
     monkeypatch.setattr(realtime, "Engine", Session)
