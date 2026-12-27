@@ -299,6 +299,8 @@ def slip(changes: list[Row], start: Row, request: str) -> str:
     first = re.split(r"[.?!。！？;；]", request)[0] if len(changes) > 1 else request
     if "terminal" not in start and not re.search(r"\bterminal\b|command line|终端|命令行", first, re.IGNORECASE):
         return "it does not say that all of this is to be done in the terminal, which is not open"
+    if any(re.search(r"[到进在][^，。；]{0,20}%s\s?(这个|那个)?(文件夹)?(里|下|中|内)|\binto\b[^.,;]{0,30}\b%s\b" % ((re.escape(last(c["place"]["path"])),) * 2), request, re.IGNORECASE) for c in changes if c["function"] == "cp folder"):
+        return "the copy goes next to the folder, and not into it"
     if any(c["function"] in ("echo", "nano") for c in changes):
         ends = {c["function"]: re.search({"echo": r"\b(end|bottom|last|append)\b|末|最后|结尾|底", "nano": r"\b(top|first|start|beginning)\b|顶|最前|第一行|开头|最上"}[c["function"]], request, re.IGNORECASE) for c in changes if c["function"] in ("echo", "nano")}
         if not all(ends.values()):

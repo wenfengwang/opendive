@@ -1120,7 +1120,7 @@ def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
     p = picker(person, office=Twice(), window=Twice())
     for n in range(30):
         case, tasks, mine = pair(p, "limit", tmp_path / str(n))
-        if case.decides == "what" and all(c["function"].startswith("FormatCellDialog") for t in tasks for c in t["changes"]):
+        if case.decides == "what" and all(c["function"] == "FormatCellDialog background" for t in tasks for c in t["changes"]):
             break
     zh = p.known["lang"] == "zh"
 
@@ -1129,7 +1129,7 @@ def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
         file = p.known["files"][case.path]
         return {"sounds": "vague", "now": "it is so", "changes": [{"change": make.called(c["function"]), "file": case.path, "tab": c["place"]["at"][0]["sheet"], "where": [*make.named(file, c["place"])[1]][0], "value": c["value"], "source": ""} | other]}
 
-    said, a, b = "如果超过了就把那一行标红，没超过就标绿" if zh else "make the row red if it is over the limit and green otherwise", *tasks
+    said, a, b = "如果超过了就把那一行的背景标红，没超过就标绿" if zh else "fill the row with red if it is over the limit and with green otherwise", *tasks
     writer, reader = Says({"request": said}, {"request": said}), Says(heard(a), heard(a), heard(a), heard(b))
     assert either.say(case, tasks, mine, writer, reader, random.Random(1)) == {"request": said, "tries": 2} and len(reader.asked) == 4 and "Earlier tries were no good" in writer.asked[1]
 
@@ -1661,6 +1661,9 @@ def test_a_request_for_the_terminal_is_understood_by_what_it_is_about():
     line, shown = asked_for("echo", "text", value={"line": "Radishes"}), {"terminal": "Documents"}
     assert not terminal.slip([line], shown, "put radishes at the end of the list") and terminal.slip([line], shown, "put radishes on the list") and terminal.slip([line], {}, "put radishes at the end of the list")
     assert not terminal.slip([line], {}, "用终端在清单最后加一行樱桃萝卜") and terminal.slip([line], shown, "grep the list and put radishes at the end")
+    copied = [asked_for("cp folder", "own folder", "Documents/Garden", {"name": "Plans"})]
+    assert "not into it" in terminal.slip(copied, shown, "copy the garden folder into the garden folder in documents and call it plans") and "not into it" in terminal.slip(copied, shown, "把 garden 文件夹复制一份到文档下的 garden 文件夹里，名字叫 plans")
+    assert not terminal.slip(copied, shown, "make a copy of the garden folder in documents and call it plans")
     both = [asked_for("mkdir", "folder", "Downloads", {"name": "new"}), line]
     assert terminal.slip(both, {}, "make a folder called new in downloads. then open the terminal and put radishes at the end of the list") and not terminal.slip(both, {}, "in the terminal, make a folder called new in downloads. then put radishes at the end of the list")
 
