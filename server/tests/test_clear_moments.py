@@ -10,7 +10,7 @@ from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUn
 
 from clear_moments import mandarin, marks
 from clear_moments.early import MARKER, early
-from clear_moments.later import later
+from clear_moments.later import later, wait
 
 DONE, FINISH = Result("succeeded"), Reply(action=Status("finish"))
 
@@ -140,7 +140,7 @@ class Answers(marks.Server):
 
 
 def request(text, *steps, language="en"):
-    return {"id": "one", "language": language, "words": [{"t": n, "end": n + 0.4, "text": word} for n, word in enumerate(text.split())], "screen": "Mail is open.", "steps": [{"text": step} for step in steps]}
+    return {"id": "one", "language": language, "words": [{"t": n, "end": n + 0.8, "text": word} for n, word in enumerate(text.split())], "screen": "Mail is open.", "steps": [{"text": step} for step in steps]}
 
 
 def test_steps_that_cannot_be_undone_wait_for_the_end():
@@ -177,6 +177,57 @@ def test_nothing_after_a_condition_is_clear_before_the_end():
     server = Answers('{"steps": []}', "Marks:\na: start 2\nb: start 9\nc: never", '{"steps": ["a", "b"]}')
     found = server.mark(request("Open Mail and if Dana wrote star her mail", "open Mail", "star the mail", "say which"), "The rules.")["steps"]
     assert [step.get("hold") for step in found] == [None, True, True]
+
+
+def paused(text, *steps, language="en"):
+    """A request in which "|" is a short pause."""
+    parts = [part.split() for part in text.split("|")]
+    begins = [sum(map(len, parts[:n])) for n in range(1, len(parts))]
+    asked = request(" ".join(word for part in parts for word in part), *steps, language=language)
+    for n in begins:
+        asked["words"][n]["t"] += 0.3
+    return asked
+
+
+def needing(words, early=True):
+    return json.dumps({"needs": "a place", "in the first part": "", "in the second part": words, "too early": early})
+
+
+def test_a_step_waits_for_what_it_needs_from_after_a_pause():
+    marked = ['{"steps": []}', "Marks:\na: start 2\nb: start 5\nc: start 5", '{"steps": ["a", "b", "c"]}']
+    asked = paused("In notes add a line | below the shopping list please", "open the notes", "click under the groceries", "write a new line") | {"listed": True}
+    server = Answers(*marked, *[needing("")] * 2, needing("the shopping list"), needing(""), needing("Below the shopping list."), *[needing("", False)] * 4)
+    found = server.mark(asked, "The rules.")["steps"]
+    assert [(asked["words"][step["word"]]["text"], step.get("needs")) for step in found] == [("notes", None), ("list", 8), ("list", None)]
+    assert 'First part: "In notes add a line"\nSecond part: "below the shopping list please"' in server.asked[5]
+    assert "Before that, it did: open the notes\n" in server.asked[5] and not server.answers
+
+
+def test_a_step_does_not_wait_if_only_one_answer_says_so_or_if_it_is_not_too_early():
+    marked = ['{"steps": []}', "Marks:\na: start 2", '{"steps": ["a"]}']
+    for more in ([needing("in June"), *[needing("")] * 4], [needing("in June", False)] * 5):
+        server = Answers(*marked, *more)
+        found = server.mark(paused("Open notes | the ones in June", "open the notes") | {"listed": True}, "The rules.")["steps"]
+        assert found[0]["word"] == 1 and "needs" not in found[0] and not server.answers
+
+
+def test_nothing_is_asked_about_steps_without_a_later_pause_or_that_wait_for_the_end():
+    server = Answers('{"steps": ["b"]}', "Marks:\na: start 6\nb: start 6", '{"steps": ["a", "b"]}')
+    found = server.mark(paused("Please | open Mail and send it", "open Mail", "send it"), "The rules.")["steps"]
+    assert [step["word"] for step in found] == [5, 5] and not server.answers
+
+
+def test_what_was_copied_from_the_request_is_found_in_it():
+    words = request("把 它 放 在 第 一 页 上 面", language="zh")["words"]
+    assert marks.spot("第一页。", words, 2) == 6 and marks.spot("第二页", words, 2) == 8
+    words = request("On the on the Costs tab, please")["words"]
+    assert marks.spot("On the Costs tab", words, 1) == 5
+
+
+def test_everything_after_a_step_that_waits_waits_with_it():
+    places = [{"word": 1}, {"word": 2, "pause": True}, {"word": 3}, {"word": 6}, {"word": 9, "hold": True}]
+    assert wait(places, [None, 4, None, None, None]) == [{"word": 1}, {"word": 4}, {"word": 4}, {"word": 6}, {"word": 9, "hold": True}]
+    assert wait(places, [None] * 5) == places
 
 
 def test_a_request_without_a_readable_answer_is_asked_again():

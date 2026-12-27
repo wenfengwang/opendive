@@ -78,6 +78,7 @@ What a step waits for:
 - **Names, texts, numbers, days, times and colors in a step wait for their last character**, wherever the user says them. After 十点 it could still be 十点半. A formula waits for what it computes, such as 平均. The model's tokenizer tells the program where a word ends.
 - **A step that decides where something goes waits for that place.** Clicking "Add to cart" waits for 购物车, and for the end if the user never says it. Opening the shop and searching do not wait.
 - **If nobody knows what else is on the screen, a step that was marked at a verb also waits for what follows it.** In 把标题改成红色 even the click on the title waits for 色. The steps are in English, so the program cannot see which of them already contain the color.
+- **A step that needs something from after a pause waits for it.** People often sound finished and then add a detail. After 新建一张空白幻灯片, a pause and 放在第一张后面, the click on slide 1 waits for 面. For each step that would go out before a pause of 0.3 seconds or more, the model gets a short extra question: does this step already use something that only the words after the pause say?
 - **Deleting, sending and paying wait for the end** even if the model did not see that they cannot be undone.
 - **In real programs, everything else that is hard to undo waits for the end too**, such as moving, sorting, pasting, merging cells, replacing everything, protecting a sheet and changing permissions. After 把表格按价格排序 the user could still go on with 最后一行不要动. Opening the window for such a change does not wait.
 
