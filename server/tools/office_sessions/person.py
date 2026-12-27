@@ -129,6 +129,11 @@ def grid(x: float, y: float) -> tuple[int, int]:
     return to_grid(x, SIZE[0]), to_grid(y, SIZE[1])
 
 
+def visible(box: Box | None, page: Box) -> bool:
+    """Whether nothing of it is hidden. In a narrow window, the side bar stands in front of the ends of the lines."""
+    return bool(box) and page[0] <= box[0] and box[2] <= page[2] and page[1] < box[1] and box[3] < page[3]
+
+
 def split(name: str) -> tuple[int, int]:
     letters, number = re.fullmatch(r"([A-Z]*)(\d*)", name).groups()
     column = 0
@@ -426,7 +431,7 @@ class Person:
                     continue
                 raise Stuck("the picture is not there")
             if box and view[1] + 30 < middle < view[3] - 30:
-                yield from self.scroll(view, 3 if box[0] < view[0] else -3, "scroll to the picture", "x")
+                yield from self.scroll(view, -3 if box[0] < view[0] else 3, "scroll to the picture", "x")
                 continue
             shown = sorted(map(int, place["shown"])) if app == "swriter" else []
             up = middle <= view[1] + 30 if box else bool(shown) and at["paragraphs"][0] < shown[0]
@@ -760,7 +765,7 @@ class Person:
                 a = [round(a[0] + 0.75 * (a[2] - a[0])), a[1], a[2], a[3]]
             if within is None:
                 few = [*(self.rng.randrange(min(len(text), 40)) for _ in range(4)), *(self.rng.randrange(len(text)) for _ in range(20))]
-                spot = next((box for box in self.eyes.place(block=n, letters=few)["letters"] if box and page[1] < box[1] and box[3] < page[3]), None)
+                spot = next((box for box in self.eyes.place(block=n, letters=few)["letters"] if visible(box, page)), None)
             else:
                 spot = [a[0] - 1, a[1], a[0] + 2, a[3]]
             if not spot:
@@ -773,13 +778,16 @@ class Person:
                     return
             raise Stuck("the cursor does not stand there")
         if BY_PARAGRAPH.match(name) and last:
-            begin, end, chosen = self.rng.randrange(len(text) // 3 + 1), len(self.eyes.place(block=m)["text"]), self.now["chosen"]
-            first, self.target = self.eyes.place(block=n, letters=[begin, min(begin + 2, len(text) - 1)])["letters"]
-            if chosen["words"] and chosen["from"] and chosen["from"][0] <= n <= chosen["to"][0]:
-                # Dragging from inside of what is selected would move it.
-                yield from self.click(first, "click into the paragraph", near=0.1)
-            if (yield from self.drag(first, self.eyes.place(block=m, letters=[self.rng.randrange(end * 2 // 3, end)])["letters"][0], "drag across the paragraphs", there)):
-                return
+            end, chosen = len(self.eyes.place(block=m)["text"]), self.now["chosen"]
+            begins, ends = self.some_letters(n, 0, len(text) // 3 + 1), self.some_letters(m, end * 2 // 3, end)
+            if begins and ends:
+                begin, first = next(iter(begins.items()))
+                self.target = self.eyes.place(block=n, letters=[min(begin + 2, len(text) - 1)])["letters"][0]
+                if chosen["words"] and chosen["from"] and chosen["from"][0] <= n <= chosen["to"][0]:
+                    # Dragging from inside of what is selected would move it.
+                    yield from self.click(first, "click into the paragraph", near=0.1)
+                if (yield from self.drag(first, next(iter(ends.values())), "drag across the paragraphs", there)):
+                    return
         yield from self.select_paragraphs(n, m)
 
     def reach_words(self, n: int, words: str) -> Moves:
@@ -796,10 +804,11 @@ class Person:
             several = self.eyes.place(find=[words])["found"][words] != [n] or text.casefold().count(words.casefold()) > 1
             missed = not click and not several and self.slips("beside")
             if click or missed or not self.heard(words):
-                yield from self.turn_to(n, n, marks=(begin, end - 1))
+                for mark in (begin, end - 1):
+                    yield from self.turn_to(n, n, marks=(mark,))
             if click:
                 yield from self.click_beside(n, "select a word in the wrong paragraph", count=2)
-                self.target = self.eyes.place(block=n, letters=[self.rng.randrange(begin, end - 1) if sentence else (begin + end) // 2])["letters"][0]
+                self.target = next(iter(self.some_letters(n, begin + 1, end - 1).values())) if sentence else self.eyes.place(block=n, letters=[(begin + end) // 2])["letters"][0]
                 yield from self.click(self.target, "select the sentence" if sentence else "select the word", chosen, near=0.1, count=3 if sentence else 2)
             elif missed:
                 yield from self.drag_past(n, begin, end)
@@ -807,7 +816,7 @@ class Person:
                 yield from self.search(words, lambda s: s["chosen"]["from"] if s["chosen"]["words"].casefold() == words.casefold() else None, lambda place: place == [n, begin], several)
             if not chosen(self.now):
                 raise Stuck(f"the words are not selected: {self.now['chosen']}")
-        self.target = self.eyes.place(block=n, letters=[(begin + end) // 2])["letters"][0]
+        self.target = next(iter(self.some_letters(n, begin, end).values()), None)
 
     def heard(self, words: str) -> bool:
         """Whether the request tells how some words are written: it has them, and no numbers, names or marks are among them."""
@@ -815,22 +824,31 @@ class Person:
 
     def can_be_seen(self, n: int, *letters: int) -> bool:
         place = self.eyes.place(block=n, letters=[*letters])
-        return all(box and place["page"][1] < box[1] and box[3] < place["page"][3] for box in place.get("letters", [None]))
+        return all(visible(box, place["page"]) for box in place.get("letters", [None]))
+
+    def some_letters(self, n: int, begin: int, end: int) -> dict[int, Box]:
+        """Up to a dozen letters from a part of a paragraph, in any order, without those that are hidden."""
+        some = self.rng.sample(range(begin, end), min(12, end - begin))
+        place = self.eyes.place(block=n, letters=some)
+        return {k: box for k, box in zip(some, place.get("letters", ())) if visible(box, place["page"])}
 
     def drag_past(self, n: int, begin: int, end: int) -> Moves:
         """Drags across some words, but not from the first letter to the last one."""
-        size = len(self.eyes.place(block=n)["text"])
-        some = [(x, y) for x in range(max(0, begin - 9), begin + 4) for y in range(end - 4, min(size, end + 6)) if x < y and abs(x - begin) + abs(y - end + 1) > 2]
+        first = max(0, begin - 9)
+        place = self.eyes.place(block=n, letters=[*range(first, end + 6)])
+        seen = {k: box for k, box in enumerate(place["letters"], first) if visible(box, place["page"])}
+        some = [(seen[x], seen[y]) for x in seen for y in seen if x < y and x < begin + 4 and y > end - 5 and abs(x - begin) + abs(y - end + 1) > 2]
         if not some or self.now["chosen"]["words"]:
             return
-        a, b = self.eyes.place(block=n, letters=self.rng.choice(some))["letters"]
+        a, b = self.rng.choice(some)
         yield from self.do(Drag(grid(a[0] + 0.5, (a[1] + a[3]) / 2), grid(b[2] - 0.5, (b[1] + b[3]) / 2)), "drag across the words, but not to the right letters", slip="beside")
 
     def neighbors(self, n: int) -> dict[int, Box]:
-        """The paragraphs before and after one of them, if all of them can be seen."""
+        """The paragraphs before and after one of them whose lines can all be seen, without what is hidden at the sides."""
         place = self.eyes.place()
-        some = {k: place["shown"].get(str(k)) for k in (n - 1, n + 1) if k not in place["tables"]}
-        return {k: box for k, box in some.items() if box and place["page"][1] < box[1] and box[3] < place["page"][3] and self.eyes.place(block=k)["text"]}
+        left, top, right, bottom = place["page"]
+        some = {k: [max(box[0], left), box[1], min(box[2], right), box[3]] for k in (n - 1, n + 1) if k not in place["tables"] and (box := place["shown"].get(str(k))) and top < box[1] and box[3] < bottom}
+        return {k: box for k, box in some.items() if box[2] - box[0] > 60 and self.eyes.place(block=k)["text"]}
 
     def click_beside(self, n: int, what: str, count: int = 1) -> Moves:
         """Clicks into the paragraph before or after the right one, if that is to go wrong."""
@@ -846,7 +864,7 @@ class Person:
         line = [box for box in boxes if box and abs(box[1] - boxes[0][1]) < 4]
         yield from self.click_beside(n, "click into the wrong paragraph")
         # In front of the first letter of a point in a list, the key goes on to its number.
-        self.target = self.rng.choice(line[2:] or line[-1:])
+        self.target = self.rng.choice([box for box in line[2:] or line[-1:] if visible(box, place["page"])])
         stands = lambda s: s["chosen"]["from"] and s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"][0] == n
         if not (yield from self.click(self.target, "click into the first line of the paragraph", stands, near=0.1)) or not (yield from self.press("home", "go to the beginning of the line", lambda s: stands(s) and s["chosen"]["from"][1] == 0)):
             raise Stuck("the cursor does not stand in front of the paragraph")
@@ -876,10 +894,10 @@ class Person:
         text = self.eyes.place(block=n)["text"]
         ends = lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, len(text)]
         self.context = "text"
-        yield from self.turn_to(n, n, marks=(len(text) - 1,) if text else ())
+        place, _, _ = yield from self.turn_to(n, n, marks=(len(text) - 1,) if text else ())
         few = [*range(max(0, len(text) - IN_A_LINE), len(text))]
         boxes = self.eyes.place(block=n, letters=few)["letters"] if text else []
-        line = {k: box for k, box in zip(few, boxes) if box and abs(box[1] - boxes[-1][1]) < 4}
+        line = {k: box for k, box in zip(few, boxes) if visible(box, place["page"]) and abs(box[1] - boxes[-1][1]) < 4}
         if text:
             self.target = line[self.rng.choice([*line][:-2] or [*line])]
             yield from self.click_beside(n, "click into the wrong paragraph")
@@ -901,7 +919,11 @@ class Person:
             if first and marks and (some := place.get("letters")) and all(some):
                 first, last = some[0], some[-1]
             if first and last and within([0, first[1], 0, last[3]]):
-                return place, first, last
+                side = next((side for box in (first, last) if (side := (box[2] > page[2]) - (box[0] < page[0]))), 0) if marks or begin else 0
+                if not side:
+                    return place, first, last
+                yield from self.scroll(page, 3 * side, "scroll to the side", "x")
+                continue
             if first and not marks and not begin and (first[1] <= page[1] and last and last[3] >= page[3] if n == m else page[1] < first[1] < page[1] + (page[3] - page[1]) / 4 and first[3] < page[3]):
                 return place, first, first if n == m else None
             shown = sorted(map(int, place["shown"]))
@@ -909,8 +931,8 @@ class Person:
                 searched = True
                 yield from self.look_for(n, 2 * len(shown))
                 continue
-            # Between two pages no paragraph can be seen, and the way that has been taken is still the right one.
-            before, up = up, first[1] <= page[1] if first else n < shown[0] if shown else bool(up)
+            # Between two pages no paragraph can be seen, and the way that has been taken is still the right one. A note stands below the text.
+            before, up = up, first[1] <= page[1] if first else n < shown[0] if shown else not self.now["chosen"]["from"] if up is None else up
             turns += before is not None and up != before
             ticks = self.rng.randint(2, 3) if first else self.half((page[3] - page[1]) / TICK_PIXELS["swriter"])
             yield from self.scroll(page, (1 if up else -1) * max(1, ticks // (1 + turns)), "scroll to the paragraph")
@@ -1248,7 +1270,7 @@ class Person:
                 if not chosen["from"] or chosen["from"] != chosen["to"]:
                     raise Stuck("a click would end the selection")
                 place = self.eyes.place(block=chosen["from"][0], letters=[self.rng.randrange(20) for _ in range(6)])
-                box = next((b for b in place.get("letters", ()) if b and abs(b[0] - self.target[0]) > 20 and place["page"][1] < b[1] and b[3] < place["page"][3]), None)
+                box = next((b for b in place.get("letters", ()) if visible(b, place["page"]) and abs(b[0] - self.target[0]) > 20), None)
             if not box:
                 raise Stuck("there is nothing to click on again")
             yield from self.in_vain(box, "click on it, although it is selected already", times)

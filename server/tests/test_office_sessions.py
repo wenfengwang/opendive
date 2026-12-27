@@ -348,6 +348,32 @@ def test_whole_paragraphs_are_selected_with_keys_after_a_click_anywhere_in_the_f
     assert len(clicks) > 8 and max(y for _, y in clicks) - min(y for _, y in clicks) < 8
 
 
+NARROW = [300, 200, 720, 920]
+
+
+@pytest.mark.parametrize("words, request_, sides", [("bottle", "make bottle bold", []), ("bottle of water", "make bottle of water bold", []), ("bottle of water", "make the drink bold", [3, 3]), ("The tools are in the shed behind the old mill.", "", [3])])
+def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, request_, sides):
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [2, 2], "words": words}, request=request_, seed=seed, page=NARROW)
+        assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
+
+
+def test_the_beginning_of_a_line_comes_back_after_the_window_has_gone_to_its_end():
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [2, 3]}, seed=seed, page=NARROW, left=15)
+        assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == [-3, -3] and all(right for _, right in moves) and writer.bold() == {2: LONG, 3: TEXT[3]}
+
+
+def test_the_text_is_above_a_note_below_which_nothing_can_be_seen():
+    writer = SmallWriter(*TEXT)
+    writer.top = 40
+    person = Person(writer, KNOWN, random.Random(1))
+    person.now["chosen"]["from"] = None
+    ticks = []
+    hurry(writer, person, person.show({"paragraphs": [3, 3]}), seen=lambda move, look, right: ticks.append(getattr(move.action, "delta", 1)))
+    assert min(ticks) > 0 and person.in_view({"paragraphs": [3, 3]})
+
+
 def test_what_is_done_to_paragraphs_does_not_need_every_letter_of_them():
     starts, targets = set(), []
     for seed in range(12):

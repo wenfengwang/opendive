@@ -252,7 +252,9 @@ class SmallOffice:
 
 
 class SmallWriter(SmallOffice):
-    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place."""
+    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar."""
+
+    page = PAGE
 
     def __init__(self, *paragraphs):
         super().__init__()
@@ -268,7 +270,7 @@ class SmallWriter(SmallOffice):
         return [(p, j) for p in range(n, m + 1) for j in range(i if p == n else 0, k if p == m else len(self.text[p]))]
 
     def box(self, n, i):
-        left, top = PAGE[0] + 20 + i % IN_LINE * LETTER, PAGE[1] + 10 + (self.lines.index((n, i - i % IN_LINE)) - self.top) * LINE
+        left, top = PAGE[0] + 20 + (i % IN_LINE - self.left) * LETTER, PAGE[1] + 10 + (self.lines.index((n, i - i % IN_LINE)) - self.top) * LINE
         return [left, top, left + LETTER, top + LINE - 4]
 
     def look(self, **_):
@@ -279,8 +281,8 @@ class SmallWriter(SmallOffice):
         return out | {"title": "Text.docx - LibreOffice Writer", "app": "swriter", "open": ["Text.docx"], "chosen": {"from": begin, "to": end, "words": words, "page": 1, "cells": "", "things": []}}
 
     def place(self, block=None, letters=(), find=(), **_):
-        boxes = {str(n): [PAGE[0] + 20, self.box(n, 0)[1], PAGE[2] - 20, self.box(n, max(0, len(text) - 1))[3]] for n, text in enumerate(self.text)}
-        out = {"page": PAGE, "count": len(self.text), "tables": [], "shown": {n: box for n, box in boxes.items() if box[3] > PAGE[1] and box[1] < PAGE[3]}}
+        boxes = {str(n): [*self.box(n, 0)[:2], self.box(n, 0)[0] + min(IN_LINE, len(text)) * LETTER, self.box(n, max(0, len(text) - 1))[3]] for n, text in enumerate(self.text)}
+        out = {"page": self.page, "count": len(self.text), "tables": [], "shown": {n: box for n, box in boxes.items() if box[3] > PAGE[1] and box[1] < PAGE[3]}}
         out["found"] = {name: [n for n, text in enumerate(self.text) if name.casefold() in text.casefold()] for name in find}
         return out | ({"text": self.text[block], "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
 
@@ -297,8 +299,9 @@ class SmallWriter(SmallOffice):
             self.ends = [[n, begin], [n, end]]
 
     def nearest(self, x, y):
+        assert self.page[0] < x < self.page[2], "this is behind the side bar"
         n, first = self.lines[min(max(0, (y - PAGE[1] - 10) // LINE + self.top), len(self.lines) - 1)]
-        return [n, min(max(0, first + round((x - PAGE[0] - 20) / LETTER)), first + IN_LINE, len(self.text[n]))]
+        return [n, min(max(first, first + self.left + round((x - PAGE[0] - 20) / LETTER)), first + IN_LINE, len(self.text[n]))]
 
     def release(self, _):
         begin = self.nearest(*self.begin)
@@ -319,6 +322,8 @@ class SmallWriter(SmallOffice):
                 p, first = next((where for where in found if where >= max(self.ends)), found[0]) if keys == "enter" else next((where for where in found[::-1] if where < min(self.ends)), found[-1])
                 line = self.lines.index((p, first - first % IN_LINE))
                 self.ends, self.top = [[p, first], [p, first + len(self.sought)]], self.top if self.top <= line < self.top + 29 else max(0, line - 9)
+                if not self.page[0] < self.box(p, first)[0] < self.page[2] - len(self.sought) * LETTER:
+                    self.left = max(0, first % IN_LINE - 20)
         elif self.sought is not None and keys == "escape":
             self.last_sought, self.sought = self.sought, None
         elif keys == "home":
