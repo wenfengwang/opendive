@@ -171,9 +171,21 @@ def letters(app: str, dialog: str, places: tuple[str, ...], weight: float) -> li
 NOTHING = {"en": ("None", "Unknown"), "zh": ("无", "未知", "待定", "暂无")}
 
 
-def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
+def completed(value: Any, column: list[Any]) -> bool:
+    """Whether LibreOffice makes a longer word of it while it is typed, one that stands in the same column already."""
+    typed = str(value).casefold()
+    return any(isinstance(x, str) and len(x) > len(typed) and x.casefold().startswith(typed) for x in column)
+
+
+def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     """The same for all empty cells of a column: a zero among numbers, and among words one that says so or one that stands in this column already."""
-    value = 0 if place["numbers"] else rng.choice([*NOTHING[known["lang"]], *place["words"] * 2])
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    c = next(c for c in range(len(t["headings"])) if letter(c) == place["empty"][0].rstrip("0123456789"))
+    column = [t["headings"][c], *(row[c] for row in t["rows"])]
+    some = [v for v in ([0] if place["numbers"] else [*NOTHING[known["lang"]], *place["words"] * 2]) if not completed(v, column)]
+    if not some:
+        return None
+    value = rng.choice(some)
     return {"value": value, "cells": place["empty"], "named": "the number 0" if value == 0 else f"“{value}”", "typed": [] if value == 0 else [value]}
 
 
@@ -186,11 +198,11 @@ def a_code(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
     return code | {"kept": KEPT[code["kind"]], "said": spoken.signs(code["value"], known["lang"])}
 
 
-# The results are what a formula that was asked for just before gives. They are not there at the start.
 # The names of what is counted in money.
 MONEY = re.compile(r"price|cost|fee|amount|budget|total|salar|wage|rent|revenue|sales|spen[dt]|expense|paid|payment|balance|income|profit|usd|dollar|euro|[$€¥]|价|费|金额|额|成本|预算|工资|薪|租金|收入|支出|营收|利润|元|钱|款", re.IGNORECASE)
 # What is counted or compared, although its name speaks of money as well, such as the number of sales.
 NO_MONEY = re.compile(r"\b(number|count|units?|qty|quantity|ratio|percent\w*|rate|discount|margin)\b|%|率|折扣|占比|比例|数量|人数|次数|个数|起订", re.IGNORECASE)
+# The results are what a formula that was asked for just before gives. They are not there at the start.
 CELLS = ("header", "row", "column", "cell", "some rows", "rest of a column", "some columns", "block", "results")
 NUMBERS = ("numbers", "rest of the numbers", "some columns with numbers", "block of numbers", "results that are numbers")
 # From how many rows on a table is long, and how many of them may be without a value for the column still to be one with numbers.
@@ -526,20 +538,23 @@ def calc_places(file: Row) -> list[Place]:
         if len(heads) > 3 and len(rows) > 3:
             for c, head in enumerate(heads):
                 if heard[c]:
-                    sides = [[{"columns": [a, b]}, {"cells": f"{a}{top}:{b}{last}"}, {"cells": f"{a}{first}:{b}{last}"}] for a, b in ((letter(x), letter(y)) for x, y in ((0, c - 1), (c + 1, len(heads) - 1)) if x <= y)]
+                    sides = [[{"columns": [a, b]}, {"cells": f"{a}{top}:{b}{last}"}, {"cells": f"{a}{first}:{b}{last}"}, *[{"cells": f"{a}{top}:{b}{last + len(below)}"}] * bool(below)] for a, b in ((letter(x), letter(y)) for x, y in ((0, c - 1), (c + 1, len(heads) - 1)) if x <= y)]
                     others = [n for x, n in enumerate(number) if x != c]
                     without(("some columns", *(("some columns with numbers",) if all(others) else ())), sides, f"all columns except column {letter(c)}, “{head}”, in", ", ".join(heads))
-            near = [r for r in named if r <= FAR_DOWN]
+            # Not the first one, because nobody could say then whether the headings are meant too.
+            near = [r for r in named if first < r <= FAR_DOWN]
             for r in spread(near, 6) if not below else ():
-                upper = [{"rows": [first, r - 1]}, {"cells": f"A{first}:{end}{r - 1}"}, {"rows": [top, r - 1]}, {"cells": f"A{top}:{end}{r - 1}"}]
-                lower = [{"rows": [r + 1, last]}, {"cells": f"A{r + 1}:{end}{last}"}] * 2
-                without(("some rows",), [upper] * (r > first) + [lower] * (r < last), f"all rows under the headings except row {r}, “{rows[r - first][0]}”, in", ", ".join(heads))
+                upper = [{"rows": [first, r - 1]}, {"cells": f"A{first}:{end}{r - 1}"}, {"rows": [top, r - 1]}, {"cells": f"A{top}:{end}{r - 1}"}, *[{"rows": [1, r - 1]}] * (top > 1)]
+                lower = ([{"rows": [r + 1, last]}, {"cells": f"A{r + 1}:{end}{last}"}] * 3)[: len(upper)]
+                without(("some rows",), [upper] + [lower] * (r < last), f"all rows under the headings except row {r}, “{rows[r - first][0]}”, in", ", ".join(heads))
             if below:
-                without(("some rows",), [[{"rows": [first, last]}, {"cells": f"A{first}:{end}{last}"}, {"rows": [top, last]}]], f"all rows under the headings except the last one, “{below[0][0]}”, in", ", ".join(heads))
+                without(("some rows",), [[{"rows": [first, last]}, {"cells": f"A{first}:{end}{last}"}, {"rows": [top, last]}, *[{"rows": [1, last]}] * (top > 1)]], f"all rows under the headings except the last one, “{below[0][0]}”, in", ", ".join(heads))
             for c, head in enumerate(heads):
                 if c and heard[c] and near:
                     col, r = letter(c), near[(7 * c + 1) % len(near)]
-                    sides = [[{"cells": f"{col}{first}:{col}{r - 1}"}, {"cells": f"{col}{top}:{col}{r - 1}"}]] * (r > first) + [[{"cells": f"{col}{r + 1}:{col}{last}"}] * 2] * (r < last)
+                    # The row with the totals may belong to it or not, and so may the heading.
+                    ends = [last, *[last + len(below)] * any(row[c] != "" for row in below)]
+                    sides = [[{"cells": f"{col}{a}:{col}{r - 1}"} for a in (first, top) for _ in ends]] + [[{"cells": f"{col}{r + 1}:{col}{b}"} for _ in range(2) for b in ends]] * (r < last)
                     without(("block", *(("block of numbers",) if number[c] else ())), sides, f"all cells in column {col}, “{head}”, except the one in row {r}, “{rows[r - first][0]}”, in", ", ".join(cut(v, 24) for v in columns[c][:4]) + ", ...")
         for c in (c for c in range(1, len(heads)) if number[c] and "" not in columns[c]):
             labels = columns[c - 1]
@@ -561,6 +576,8 @@ def calc_places(file: Row) -> list[Place]:
             place("cell for a code", [{"cells": cell}], f"the empty cell {cell}, column “{heads[c]}” of the row “{row[0]}”, in", ", ".join(cut(r[c]) for r in rows[:4]), code=code)
         for cell, corrected in t.get("corrected", {}).items():
             c, row = ord(cell[0]) - 65, rows[int(cell[1:]) - first]
+            if completed(corrected["value"], [heads[c], *columns[c]]):
+                continue
             place("corrected cell", [{"cells": cell}], f"cell {cell}, column “{heads[c]}” of the row “{row[0]}”, in", cut(row[c]), corrected=corrected)
         for r in named:
             row = rows[r - first]
@@ -604,6 +621,8 @@ def without_people(file: Row, places: list[Place]) -> list[Place]:
 
 SMALL_WORDS = frozenset("""a an and any are as at be been both but by can could did do does each either even every for from had has have he her here his how i if in into is it its just may me might more most must my no nor not of off on
 once only onto or our out over own per shall she should so some such than that the their them then there these they this those though through to too under until up us very was we were what when where which while who whom whose why will with would yet you your""".split())
+# With these a request says where something is.
+WORDS_FOR_PLACES = frozenset("above after before behind below beside between bottom comment document end file final first footnote heading last line list next page paragraph part phrase second section sentence start table text third title top word words".split())
 
 
 def phrases(text: str) -> list[str]:
@@ -702,6 +721,43 @@ def writer_places(file: Row) -> list[Place]:
                 for p in some if own else [] if b.get("mixed") else spread(some, 3):
                     place("words", [{"paragraphs": [n, n], "words": p}], f"the words “{p}” in {which}", b["words"])
         n += 1
+    return without_people(file, out)
+
+
+# How often a search may come across something that has to be found.
+MOST_FOUND = 5
+
+
+def found(file: Row, words: str) -> list[int]:
+    """The blocks in which a search comes across these words, one after the other: inside other words too, and without minding capitals."""
+    said = lambda b: [b["words"]] if "words" in b else [str(cell) for row in b.get("table", ()) for cell in row]
+    return [n for n, b in enumerate(file["blocks"]) for x in said(b) for _ in range(x.casefold().count(words.casefold()))]
+
+
+def standing(file: Row, words: str) -> list[int]:
+    """The same for whoever reads the text, and only minds whole words."""
+    if chinese(words):
+        return found(file, words)
+    said = lambda b: [b["words"]] if "words" in b else [str(cell) for row in b.get("table", ()) for cell in row]
+    return [n for n, b in enumerate(file["blocks"]) for x in said(b) for _ in re.findall(rf"(?<!\w){re.escape(words)}(?!\w)", x, re.IGNORECASE)]
+
+
+def few_words(file: Row, picked: Iterable[str]) -> list[Place]:
+    """The paragraphs that can be told and in which some of these words stand. `found` says as what a search comes across them, and how often it finds something."""
+    out: list[Place] = []
+    own = "source" not in file
+    for place in writer_places(file):
+        if place["kind"] != "paragraph":
+            continue
+        [n, _], text = place["at"][0]["paragraphs"], place["holds"]
+        for words in dict.fromkeys(w for w in picked if w in text and len(w) < 0.7 * len(text) and not re.search(r"\d", w)):
+            places = found(file, words)
+            if places.count(n) == 1 == standing(file, words).count(n) and len(places) <= MOST_FOUND and (own or sayable(words)):
+                what = "word" if re.fullmatch(r"[^\W\d_]+", words) and not chinese(words) else "words"
+                # A double click does not stop at a hyphen or an apostrophe.
+                if what == "word" and (words.casefold() in SMALL_WORDS | WORDS_FOR_PLACES or re.search(rf"[-‑–'’]{words}\b|\b{words}[-‑–'’]", text)):
+                    continue
+                out.append({"kind": "words", "at": [{"paragraphs": [n, n], "words": words}], "says": f"the {what} “{words}” in {place['says']}", "holds": text, "found": [places.index(n) + 1, len(places)]})
     return without_people(file, out)
 
 
