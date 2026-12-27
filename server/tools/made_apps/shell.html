@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; }
+*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+#app { width: 100vw; height: 100vh; overflow: auto; box-sizing: border-box; user-select: none; }
+#app *, #app *::before, #app *::after { box-sizing: border-box; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; }
+#app .rt-off { opacity: .45; cursor: default; }
+.rt-shade { position: fixed; inset: 0; z-index: 99990; background: rgba(0,0,0,.18); }
+.rt-box { position: absolute; left: 50%; top: 32%; translate: -50% -50%; min-width: 300px; max-width: 460px; padding: 18px 20px 14px; background: #fff; color: #1b1b1b; border: 1px solid #b4b4b4; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.3); font: 14px/1.5 'Open Sans', 'Noto Sans CJK SC', sans-serif; }
+.rt-box p { margin: 0 0 16px; white-space: pre-wrap; }
+.rt-box div { display: flex; justify-content: flex-end; gap: 8px; }
+.rt-box button { min-width: 76px; padding: 5px 14px; border: 1px solid #a8a8a8; border-radius: 4px; background: #f4f4f4; color: #1b1b1b; font: inherit; }
+.rt-box button:last-child { background: #2b6cd4; border-color: #2b6cd4; color: #fff; }
+.rt-list { position: fixed; z-index: 9999; max-height: 320px; overflow: auto; background: #fff; color: #111; border: 1px solid #767676; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.rt-option { padding: 2px 12px 2px 6px; white-space: nowrap; }
+.rt-option.chosen { background: #cfe0fb; }
+.rt-option.hover { background: #1967d2; color: #fff; }
+</style>
+<style id="style">
+{css}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="application/json" id="given">{given}</script>
+<script type="text/plain" id="code">{code}</script>
+<script>
+{runtime}
+</script>
+</body>
+</html>
