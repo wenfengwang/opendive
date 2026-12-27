@@ -158,13 +158,13 @@ def work(socket: str, todo: Sequence[Try], taken: Any, desks: int, **options: An
 
 def run(todo: Sequence[Try], sockets: Sequence[str], desks: int, **options: Any) -> list[Row]:
     """All tries, each with its result. The same command goes on where it was stopped."""
-    taken = Value("i", 0)
-    workers = [Process(target=partial(work, socket, todo, taken, desks, **options)) for socket in sockets]
+    paths = [options["out"] / each.name / "result.json" for each in todo]
+    missing, taken = [each for each, path in zip(todo, paths) if not path.exists()], Value("i", 0)
+    workers = [Process(target=partial(work, socket, missing, taken, desks, **options)) for socket in sockets if missing]
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join()
-    paths = [options["out"] / each.name / "result.json" for each in todo]
     return [json.loads(path.read_text(encoding="utf-8")) for path in paths if path.exists()]
 
 
