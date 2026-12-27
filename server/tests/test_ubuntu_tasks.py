@@ -2,7 +2,9 @@ import ast
 import contextlib
 import csv
 import importlib
+import io
 import json
+import os
 import pickle
 import random
 import re
@@ -10,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import time
+import zipfile
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +28,7 @@ from desktops import dock  # noqa: E402
 from desktops.desktop import CutOff, Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
 from task_pool import pool  # noqa: E402
-from ubuntu_tasks import browsing, colors, compare, contents, desk, docks, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
+from ubuntu_tasks import browsing, colors, compare, contents, desk, docks, either, files, formulas, functions, home, keep, make, switches, terminal, turns, whole_texts  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -89,6 +92,14 @@ def plan(lang):
     }
 
 
+def spreadsheet(*texts):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for part, there in (("xl/worksheets/sheet1.xml", "<worksheet/>"), (whole_texts.TEXTS, f"<sst>{''.join(f'<si>{text}</si>' for text in texts)}</sst>")):
+            z.writestr(zipfile.ZipInfo(part, (2026, 1, 1, 0, 0, 0)), there)
+    return out.getvalue()
+
+
 class Pretended:
     """In place of LibreOffice: every different step leads to a different file."""
 
@@ -96,7 +107,7 @@ class Pretended:
         return {}
 
     def get(self, name):
-        return name.encode()
+        return spreadsheet() if name.endswith(".xlsx") else name.encode()
 
     def after(self, path, steps):
         return {f"step {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
@@ -2500,6 +2511,26 @@ def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
     assert "3 tasks" in capsys.readouterr().out
 
 
+PIECE = '<r><rPr>{look}<rFont val="{font}"/><family val="2"/></rPr><t xml:space="preserve">{words}</t></r>'
+
+
+def test_a_text_is_in_one_piece_unless_a_part_of_it_looks_different(tmp_path, capsys):
+    size, bold = '<sz val="10"/>', '<b val="true"/><sz val="10"/>'
+    mixed = PIECE.format(look=size, font="Liberation Sans", words="7") + PIECE.format(look=size, font="Noto Sans CJK SC", words="月 &amp; 8")
+    others = ["<t>Boxes</t>", PIECE.format(look=size, font="Arial", words="Open: ") + PIECE.format(look=bold, font="Arial", words="7"), "<r><t>CO</t></r>" + PIECE.format(look='<vertAlign val="subscript"/>', font="Arial", words="2")]
+    data, count = whole_texts.workbook(spreadsheet(mixed, *others))
+    assert count == 1 and data == whole_texts.workbook(data)[0] and whole_texts.workbook(plain := spreadsheet(*others)) == (plain, 0)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.namelist() == ["xl/worksheets/sheet1.xml", whole_texts.TEXTS] and {part.date_time for part in z.infolist()} == {(2026, 1, 1, 0, 0, 0)}
+        assert z.read(whole_texts.TEXTS).decode() == f"""<sst><si><t xml:space="preserve">7月 &amp; 8</t></si>{''.join(f'<si>{text}</si>' for text in others)}</sst>"""
+    path = tmp_path / "en000" / "home" / "beds.xlsx"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(spreadsheet(mixed, *others))
+    os.utime(path, (1700000000, 1700000000))
+    whole_texts.write([tmp_path])
+    assert path.read_bytes() == data and path.stat().st_mtime == 1700000000 and "1 spreadsheets, 1 of them changed: 1 texts" in capsys.readouterr().out
+
+
 # On real desktops.
 
 
@@ -2569,6 +2600,19 @@ def test_words_with_a_look_of_their_own_do_not_get_the_new_one_of_their_cell(rea
     for name, args in (("Bold", {}), ("Italic", {}), ("UnderlineSingle", {}), ("Strikeout", {}), ("Color", {"Color": 0xFF0000})):
         now = office.after(path, [{"at": {"sheet": "A", "cells": "A1:A3"}, "command": name, "args": args}])
         assert compare.left_behind(before, now, [f"sheet A.A{n}" for n in (1, 2, 3)]) == ["sheet A.A2"], name
+
+
+@container
+def test_a_new_look_reaches_every_letter_of_a_cell(tmp_path):
+    path, step, weights = tmp_path / "months.xlsx", {"at": {"sheet": "数量", "cells": "A2:A3"}, "command": "Bold", "args": {}}, []
+    with desk.Office() as office:
+        office.ask(make=files.made({"kind": "xlsx", "tabs": [files.tab("数量", ["月份", "箱数"], [["7月", 3], ["便携式WiFi", 2]])]}), to="/files/made.xlsx")
+        saved = office.get("made.xlsx")
+        for data in (saved, whole_texts.workbook(saved)[0]):
+            path.write_bytes(data)
+            found = office.after(path, [step])
+            weights.append([found[f"sheet 数量.{cell}.CharWeight"] for cell in ("A2", "A3")])
+    assert weights == [[100, 100], [150, 150]]
 
 
 @container
