@@ -201,7 +201,9 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     late = needless(log, stored, ends) - {*right_to_wait(stored, says, ends[1] - zero if len(ends) > 1 else 0.0, broken_off)} - held
     if own and says and (rng := random.Random(f"own/{name}")).random() < OWN:
         itself, voice = hear_itself(sound, says, loudness(read_clip(clips, (row.get("clips") or [*map(clip_id, row["lines"])])[0])[1]), own, rng)
-    stored = [replace(unit, learn=False) if number in late else unit for number, unit in enumerate(stored)]
+    places = [unit.info["place"] for unit in stored if "place" in unit.info]
+    wrong = made["looks"].get("wrong", 0) if made and "looks" in made else 0
+    stored = [replace(unit, learn=False) if number in late or unit.info.get("place", wrong) < wrong else unit for number, unit in enumerate(stored)]
     with wave.open(str(out / "audio" / f"{name}.wav"), "wb") as file:
         file.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
@@ -216,7 +218,8 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             "pointer": row.get("pointer", True), "slips": [unit.info["slip"] for unit in stored if "slip" in unit.info],
             **({"by itself": made["alone"]["comes"]} if made and "alone" in made else {}),
             **(further([line["kind"] for line in made["lines"]], [clip["intended"] for clip in spoken], lines, zero) if made and len(lines) > 1 else {}),
-            **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
+            **({"says": says} if says else {}), **({"asks": made["asks"]["what"]} if made and "asks" in made else {}), **({"twin": made["twin"]} if made and "twin" in made else {}),
+            **({"looks": len(made["looks"]["places"]) if "asks" in made else max(places, default=0)} if made and "looks" in made else {}), **({"broken off": True} if broken_off else {}), **({"hears itself": itself} if itself else {}),
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),

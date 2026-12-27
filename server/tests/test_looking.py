@@ -38,20 +38,27 @@ def seen_as(name, shown, app="mail", loading=False, covered=()):
 
 
 def test_it_goes_through_every_list_until_all_of_it_has_been_in_view():
-    seen, places = set(), [["list", "first"], ["list", "second"]]
-    look = lambda *given, **more: next_look(None, places, seen, seen_as(*given, **more))
+    seen, toward, places = set(), [], [["list", "first"], ["list", "second"]]
+    look = lambda *given, **more: next_look(None, places, seen, toward, seen_as(*given, **more))
     assert look("second", ["b.1"], app="chat") and look("second", [], loading=True) == []
-    assert look("second", ["b.1"]) == [Click(("open.first",))]
+    assert look("second", ["b.1"]) == [Click(("open.first",))] and toward == [0]
     down = look("first", ["a.1", "a.2"])
     assert any(isinstance(step, Scroll) and step.sign == looking.scroll(seen_as("first", []), "the.list", 1)[-1].sign for step in down)
     # What has been in view once need not be there again.
-    assert look("first", ["a.2", "a.3"]) == [Click(("open.second",))]
+    assert look("first", ["a.2", "a.3"]) == [Click(("open.second",))] and toward == [1]
     assert look("second", ["b.1"]) == [] and {0, 1} <= seen
+
+
+def test_what_comes_in_at_the_top_of_a_scrolled_list_does_not_count(monkeypatch):
+    seen, step = set(), lambda shown: next_look(None, [["list", "first"]], seen, [], seen_as("first", shown))
+    assert step(["a.1", "a.2"])
+    monkeypatch.setitem(LISTS, "first", ["a.0", *LISTS["first"]])
+    assert step(["a.2", "a.3"]) == [] and 0 in seen
 
 
 def test_what_a_banner_covers_is_not_looked_for_further_down():
     o = seen_as("first", ["a.1", "a.2", "os.close"], covered=["a.3"])
-    step = lambda o: next_look(None, [["list", "first"]], set(), o)
+    step = lambda o: next_look(None, [["list", "first"]], set(), [], o)
     assert step(o) == [Click(("a.3",))] and looking.guarded(step)(o) == [Click(("os.close",))]
 
 
@@ -73,8 +80,8 @@ def test_once_the_thing_is_in_view_the_usual_steps_go_on(worlds, monkeypatch):
     usual = [Click(("the.mail",))]
     monkeypatch.setattr(looking, "build", lambda row, worlds: SimpleNamespace(spec="en", app=None, done=lambda o: False, next_actions=lambda o: usual))
     task = look_task(row(worlds), worlds.folder.parent)
-    assert task.next_actions(seen_as("first", LISTS["first"])) == [Click(("open.second",))]
-    assert task.next_actions(seen_as("second", ["b.1"])) == usual and FOUND in task.seen and AT_ONCE not in task.seen
+    assert task.next_actions(seen_as("first", LISTS["first"])) == [Click(("open.second",))] and task.toward == [1]
+    assert task.next_actions(seen_as("second", ["b.1"])) == usual and FOUND in task.seen and AT_ONCE not in task.seen and not task.toward
     assert look_task(row(worlds), worlds.folder.parent).next_actions(seen_as("second", ["b.1"])) == usual
     at_once = look_task(row(worlds), worlds.folder.parent)
     at_once.next_actions(seen_as("second", ["b.1"]))

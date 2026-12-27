@@ -50,7 +50,7 @@ class SmallOffice:
         self.words = {("One", c, r): f"{letter(c)}{r + 1}" for c in range(used[0] + 1) for r in range(used[1] + 1)}
         self.looks, self.undo, self.given = {}, [], []
         self.sheet, self.chosen, self.top, self.left = "One", [(0, 0, 0, 0)], 0, 0
-        self.menus, self.window, self.deck, self.typed, self.field, self.more, self.sticky = [], None, "Properties", "", None, False, False
+        self.menus, self.window, self.deck, self.typed, self.field, self.sought, self.more, self.sticky = [], None, "Properties", "", None, None, False, False
         self.pointer, self.commands, self.height = (0, 0), [], "0.45 cm"
 
     def screen(self):
@@ -65,6 +65,7 @@ class SmallOffice:
         menus = [[{"name": name, "box": box, "on": name not in map(shown, self.gray), "more": bool(more)} for name, box, _, more in self.entries(depth)] for depth in range(len(self.menus))]
         tools = [{"bar": bar, "index": n, "name": shown(c), "role": "push button", "on": c not in self.gray, "box": [80 + 60 * n, 100 + 30 * line, 104 + 60 * n, 124 + 30 * line]} for line, (bar, some) in enumerate(BARS.values()) for n, c in enumerate(some)]
         tools.append({"bar": "Formula", "index": 0, "name": "", "role": "text", "on": True, "box": [80, 164, 160, 180], "text": self.field if self.field is not None else names[0].partition(":")[0] if len({*names[0].split(":")}) == 1 else names[0]})
+        tools += [{"bar": "Find", "index": 0, "name": "Find Values", "role": "text", "on": True, "box": [80, 1000, 300, 1020], "text": self.sought}] if self.sought is not None else []
         side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
         items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
         items += [{"role": "text", "name": "Height", "box": [700, 500, 900, 524], "on": True, "text": self.height}] if self.window == "Row Height" else []
@@ -80,12 +81,15 @@ class SmallOffice:
             return {"as it is": (self.sheet, column, row, "text") in self.looks, "more": next((text[len(more["text"]) :] for (_, c, _), text in self.words.items() if c == column and text != more["text"] and text.startswith(more["text"])), "")}
         return {"decks": {name: {"box": [1880, 200 + 40 * n, 1904, 224 + 40 * n], "on": name == self.deck} for n, name in enumerate(DECKS)}} if what == "decks" else {}
 
-    def place(self, run=None, cells=(), **_):
+    def place(self, run=None, cells=(), find=(), **_):
         own = [(c, r) for sheet, c, r in self.words if sheet == self.sheet]
         box = lambda c, r: [GRID[0] + (c - self.left) * WIDE, GRID[1] + (r - self.top) * HIGH, GRID[0] + (c - self.left + 1) * WIDE, GRID[1] + (r - self.top + 1) * HIGH] if self.left <= c < self.left + COLUMNS and self.top <= r < self.top + ROWS else None
         out = {"seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "fixed": [0, 0], "grid": GRID, "heads": [184, 200], "numbers": [70, 100], "tabs": {name: [100 + 80 * n, 1000, 170 + 80 * n, 1020] for n, name in enumerate(("One", "Two"))}}
-        out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}}
-        return out | ({"run": all((run[0], r) in own for r in range(run[1], run[2] + 1)) and (run[0], run[2] + 1) not in own, "filled": sum((run[0], r) in own for r in range(run[1], run[2] + 1))} if run else {})
+        out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}, "found": {name: self.holding(name) for name in find}, "heading": None}
+        return out | ({"run": all((run[0], r) in own for r in range(run[1], run[2] + 1)) and (run[0], run[2] + 1) not in own, "filled": sum((run[0], r) in own for r in range(run[1], run[2] + 1)), "beyond": next(n for n in range(1000) if (run[0], run[2] + 1 + n) not in own)} if run else {})
+
+    def holding(self, name):
+        return [[c, r] for r, c, text in sorted((r, c, text) for (sheet, c, r), text in self.words.items() if sheet == self.sheet) if name.casefold() in text.casefold()]
 
     def square(self, box):
         return [box[2] - 4, box[3] - 4, box[2] + 1, box[3] + 1]
@@ -201,11 +205,21 @@ class SmallOffice:
             self.height = command["text"]
         elif self.field is not None:
             self.field = command["text"]
+        elif self.sought is not None:
+            self.sought = command["text"]
         else:
             self.typed = command["text"]
 
     def press(self, keys):
-        if keys == "escape":
+        if keys == "ctrl+f":
+            self.sought = ""
+        elif self.sought is not None and keys in ("enter", "escape"):
+            if keys == "enter" and (some := self.holding(self.sought)):
+                a, b, _, _ = self.chosen[0]
+                c, r = next(((c, r) for c, r in some if (r, c) > (b, a)), some[0])
+                self.chosen, self.top = [(c, r, c, r)], max(0, r - ROWS // 2)
+            self.sought = self.sought if keys == "enter" else None
+        elif keys == "escape":
             self.menus, self.window, self.typed = self.menus[:-1], None if not self.menus else self.window, ""
         elif keys == "enter" and self.field is not None:
             named = re.fullmatch(r"[A-Z]+\d+(:[A-Z]+\d+)?", self.field)
@@ -219,10 +233,13 @@ class SmallOffice:
             self.chosen = [(0, 0, *LAST)] if self.field is None and not self.window else self.chosen
         elif keys in ("ctrl+end", "ctrl+home", "ctrl+down", "ctrl+shift+end", "ctrl+shift+down"):
             c, r = (0, 0) if keys == "ctrl+home" else self.place()["used"]
-            a, b, _, _ = self.chosen[0]
-            c = a if keys.endswith("down") else c
+            a, b, wide, _ = self.chosen[0]
+            c = {"ctrl+down": a, "ctrl+shift+down": wide}.get(keys, c)
             self.chosen = [(a, b, c, r) if "shift" in keys else (c, r, c, r)]
             self.top = max(0, r - ROWS + 5) if r > ROWS else 0
+        elif keys == "shift+up":
+            a, b, c, d = self.chosen[0]
+            self.chosen = [(a, b, c, d - 1)]
         elif keys == "f8":
             self.sticky = not self.sticky
         elif keys == "shift+f8":
