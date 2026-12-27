@@ -510,7 +510,7 @@ def topic(a: str, b: str, said: str, lang: str) -> str:
 
 
 def looks(w: World, f: Found, said: str, rng: random.Random) -> list[list[str]] | None:
-    """Where the computer looks: in every place that there is, and what is there instead is on the screen in the last one. None if the person has said no word that can be typed."""
+    """Where the computer looks: in every place that there is. None if the person has said no word that can be typed."""
     lists, a = [[*x] for x in f.lists], f.second["args"]
     match f.sort:
         case "mail":
