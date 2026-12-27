@@ -4,6 +4,7 @@ The pages were written by a model, so they stay in a container without a network
 """
 
 import json
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from .contained import contained
 from .design import ASK, fill, wanted
 from .model import Model
 from .page import brands, chosen, improved, page
-from .steps import Row, after_goals
+from .steps import Row, after_goals, last
 
 REPAIRS, JUDGED = 3, 2
 FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank", "lost"}
@@ -33,6 +34,27 @@ def rare(task: Row, screen: list[float]) -> bool:
         return all((box[side + 2] - box[side]) * screen[side] / 1000 <= SMALL for side in (0, 1))
 
     return any(line["kind"] == "scroll" or line.get("count") == 2 or line["kind"] == "click" and small(line["box"]) for line in task["log"])
+
+
+def unseen(task: Row) -> bool:
+    """Whether what a task is about can't be seen on its first screen."""
+    return bool(task.get("hidden")) or task.get("first") in ("scroll", "tab or sidebar", "date or page") or any(line["kind"] == "scroll" for line in task["log"])
+
+
+def without(app: Path, out: Path, cpus: str) -> Counter:
+    """Looks for the entry that a task is about in the application without this entry (absent.py), for all tasks that need one entry which can't be seen at first."""
+    said = {task["id"] for task in last(app).get("said", []) if "request" in task}
+    rows = [json.loads(line) for name in ("tasks", "versions") if (path := app / "play" / f"{name}.jsonl").exists() for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = [task for task in rows if task["id"] in said and len(task["goals"]) == 1 and not task["look"] and unseen(task)]
+    if not rows:
+        return Counter()
+    (out / "play").mkdir(parents=True)
+    for name in ("app.html", "design.json", "goals.json", "pieces.json"):
+        shutil.copyfile(app / name, out / name)
+    (out / "twins.jsonl").write_text("".join(json.dumps(task, ensure_ascii=False) + "\n" for task in rows), encoding="utf-8")
+    bad = contained("absent.py", out, out / "play", "1", seconds=900, cpus=cpus)
+    sought = out / "play" / "sought.json"
+    return Counter(json.loads(sought.read_text(encoding="utf-8")) if sought.exists() else {bad[-200:]: 1})
 
 
 class Trying:

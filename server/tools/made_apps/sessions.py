@@ -9,6 +9,7 @@ The applications have no time of their own, so all times are set by rule. The sh
   computer is slow, the pictures with a sign that turns come first.
 - If nothing changes on the screen, the next action follows after one to three units.
 - The task ends in the unit that shows that it is done, or one or two units later if hardly anything can be seen of it. After that, the user goes on without asking for anything.
+- If the thing is missing (absent.py), the model says that it is impossible in the unit that shows the last part of the list.
 """
 
 import hashlib
@@ -157,7 +158,7 @@ def timeline(task: Row, spoken: float, little: bool, rng: random.Random, late: b
             at += waited(NEXT_LATE)
         elif new != old and little:
             at += rng.randint(0, 2)
-    units[at]["reply"] = Reply(action=Status("finish"))
+    units[at]["reply"] = Reply(action=Status("impossible" if "absent" in task else "finish"))
     rest = rng.randint(*(LONG_AFTER if rng.random() < LONG else AFTER))
     pictures = task["after"][:rest]
     for unit, picture in zip(sorted(rng.sample(range(at + 1, at + rest), min(len(pictures), rest - 1))), pictures):
@@ -175,7 +176,7 @@ def sources(design: Row, task: str, icons: Row, runtime: str, clip: Row) -> tupl
 def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str, name: str, seed: int, late: bool) -> Session:
     app, task, clip, sound = job
     design = json.loads((app / "design.json").read_text(encoding="utf-8"))
-    title = f"{name}-{task['id']}" + (f"v{task['version']}" if "version" in task else "")
+    title = called(name, task)
     rng, shots = random.Random(f"{seed}/{title}"), [app / "play" / "frames" / f"{shot}.png" for shot in task["shots"]]
     wait, whole, spoken = start_of_clip(clip["words"], rng), may_be_all(clip, len(task["goals"]) > 1), end_of_request(clip["words"])
     words = [word for word in clip["words"] if word["role"] != "other"]
@@ -199,9 +200,13 @@ def build(job: tuple[Path, Row, Row, Path], out: Path, icons: Path, runtime: str
         sources=sources(design, task["id"], json.loads((icons / f"{design['icons']}.json").read_text(encoding="utf-8"))["source"], runtime, clip),
         info={
             "language": clip["lang"], "request": clip["intended"], "timing": "set by rule, not recorded", "pointer": False, "app": design["id"], "app language": design["language"], "look": design["look"], "pixels": design["screen"][:2],
-            "task": task["id"], "version": task.get("version", 1), "asked": task["asked"], "goals": [goal for goal, _ in task["goals"]], "saves": not task["look"], "inputs": task["inputs"], "length": length(task["inputs"]), "first": task.get("first", ""), "easily mixed up": task.get("near", False), "words": words,
-        } | ({"pause": {"seconds": round(max(quiet), 1), "before word": quiet.index(max(quiet)) + 1}} if max(quiet) >= 1 else {}),
+            "task": task["id"], "version": task.get("version", 1), "asked": task["asked"], "goals": [goal for goal, _ in task["goals"]], "saves": not task["look"] and "absent" not in task, "inputs": task["inputs"], "length": length(task["inputs"]), "first": task.get("first", ""), "easily mixed up": task.get("near", False), "words": words,
+        } | {key: task[key] for key in ("absent", "pair") if key in task} | ({"pause": {"seconds": round(max(quiet), 1), "before word": quiet.index(max(quiet)) + 1}} if max(quiet) >= 1 else {}),
     )
+
+
+def called(name: str, task: Row) -> str:
+    return f"{name}-{task['id']}" + (f"v{task['version']}" if "version" in task else "") + ("x" if "absent" in task else "")
 
 
 def listed(path: Path) -> list[Row]:
@@ -243,15 +248,38 @@ def jobs(root: Path, speech: list[Path]) -> Iterator[tuple[Path, Row, Row, Path]
             yield from ((app, task, *clips[said[task["id"]]]) for task in tasks if said.get(task["id"]) in clips)
 
 
+def pairs(root: Path, absent: Path, speech: list[Path], count: int, seed: int, only: set[str] | None) -> list[tuple[Path, Row, Row, Path]]:
+    """Played tasks, each followed by the same request in an application that lacks the thing it is about. They come from as many applications as there are, and `only` has the names of those that may be taken."""
+    done = {(app.name, task["id"], task.get("version", 1)): (app, task, clip, sound) for app, task, clip, sound in jobs(root, speech) if only is None or called("", task).lstrip("-") in only}
+    found: dict[str, list[Row]] = {}
+    for path in sorted(absent.glob("*/play/absent.jsonl")):
+        name = path.parts[-3]
+        found[name] = [task for task in listed(path) if (name, task["id"], task.get("version", 1)) in done]
+    rng, out, asked = random.Random(seed), [], set()
+    for tasks in found.values():
+        rng.shuffle(tasks)
+    while len(out) < 2 * count and any(found.values()):
+        for name in rng.sample([*found], len(found)):
+            while found[name] and len(out) < 2 * count:
+                task = found[name].pop()
+                if (name, task["id"]) in asked:
+                    continue
+                asked.add((name, task["id"]))
+                app, twin, clip, sound = done[name, task["id"], task.get("version", 1)]
+                pair = f"pair-{len(out) // 2 + 1:03d}"
+                out += [(app, twin | {"pair": pair}, clip, sound), (absent / name, task | {"pair": pair}, clip, sound)]
+                break
+    return out
+
+
 def version() -> str:
     """A hash of the program that runs the applications, because it has no version of its own."""
     return hashlib.sha256(b"".join((HERE / name).read_bytes() for name in ("runtime.js", "shell.html"))).hexdigest()[:12]
 
 
-def build_all(root: Path, speech: list[Path], icons: Path, out: Path, name: str, seed: int, at_once: int, late: bool = True) -> Counter:
+def build_all(todo: list[tuple[Path, Row, Row, Path]], icons: Path, out: Path, name: str, seed: int, at_once: int, late: bool = True) -> Counter:
     for each in ("audio", "screens"):
         (out / each).mkdir(parents=True, exist_ok=True)
-    todo = [*jobs(root, speech)]
     with ProcessPoolExecutor(at_once) as pool:
         sessions = [*pool.map(partial(build, out=out, icons=icons, runtime=version(), name=name, seed=seed, late=late), todo, chunksize=8)]
     write(out / f"{name}.jsonl", sessions)

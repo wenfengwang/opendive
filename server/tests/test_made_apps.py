@@ -24,7 +24,7 @@ from made_apps.model import Gate  # noqa: E402
 from made_apps.page import Unusable, improved, mark, mended, page, parts, renamed, still  # noqa: E402
 from made_apps.say import Saying, strange  # noqa: E402
 from made_apps.steps import last, leave, work  # noqa: E402
-from made_apps.trying import Trying, rare  # noqa: E402
+from made_apps.trying import Trying, rare, without  # noqa: E402
 
 PURPOSES = [f"purpose {i}" for i in range(50)]
 
@@ -308,7 +308,7 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, set()) == 1
     assert sessions.requests(tmp_path / "apps", tmp_path / "plain", 10, {name}) == 0
     assert sessions.spoken(task | {"request": "Tick off the bread."}) != name
-    assert sessions.build_all(tmp_path / "apps", [speech], icons, out, "made", seed=1, at_once=1) == {"train": 2}
+    assert sessions.build_all([*sessions.jobs(tmp_path / "apps", [speech])], icons, out, "made", seed=1, at_once=1) == {"train": 2}
     [session, other] = read(out / "made.jsonl")
     assert (session.id, other.id) == ("made-a0001-001", "made-a0001-001v2")
     assert [[each.info[name] for name in ("task", "version", "first", "saves", "inputs", "length")] for each in (session, other)] == [["a0001-001", 1, "", True, 5, "4 to 8"], ["a0001-001", 2, "scroll", True, 1, "1"]]
@@ -321,7 +321,7 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     spoken_clip(speech / "clips" / f"{name}.wav", said["words"])
     (speech / "clips.jsonl").write_text(json.dumps({**json.loads((speech / "clips.jsonl").read_text()), **said}) + "\n")
     monkeypatch.setattr(sessions, "PAUSED", {"en": 1, "zh": 1})
-    sessions.build_all(tmp_path / "apps", [speech], icons, out, "paused", seed=1, at_once=1, late=False)
+    sessions.build_all([*sessions.jobs(tmp_path / "apps", [speech])], icons, out, "paused", seed=1, at_once=1, late=False)
     session = next(iter(read(out / "paused.jsonl")))
     pause, words = session.info["pause"], session.info["words"]
     assert pause["before word"] == 3 and words[3]["t"] - words[2]["end"] == pytest.approx(pause["seconds"], abs=0.1) and pause["seconds"] >= 1.5
@@ -330,6 +330,22 @@ def test_sessions_are_built_from_played_tasks_and_speech(tmp_path, monkeypatch):
     sound = np.concatenate([*read_audio(session, out)])
     between = sound[round((words[2]["end"] + 0.1) * 16_000) : round((words[3]["t"] - 0.1) * 16_000)]
     assert len(sound) == len(session.units) * 16_000 and 0 < np.abs(between).max() < 200
+
+
+    absent = tmp_path / "absent" / "a0001"
+    (absent / "play" / "frames").mkdir(parents=True)
+    (absent / "design.json").write_text(json.dumps(row))
+    for number, frame in enumerate("ef"):
+        Image.new("RGB", (64, 48), (0, number * 90, 0)).save(absent / "play" / "frames" / f"{frame}.png")
+    gone = {"id": TASK["id"], "goals": TASK["goals"], "asked": TASK["asked"], "look": False, "absent": ["Milk"], "log": [{"kind": "scroll", "axis": "y", "ticks": 5, "grid": [500, 500]}], "shots": ["e", "f"], "before": [], "after": [], "inputs": 1}
+    (absent / "play" / "absent.jsonl").write_text(json.dumps(gone) + "\n" + json.dumps(gone | {"id": "a0001-002"}) + "\n")
+    assert sessions.pairs(tmp_path / "apps", tmp_path / "absent", [speech], 5, 1, {"a0001-001v2"}) == []
+    todo = sessions.pairs(tmp_path / "apps", tmp_path / "absent", [speech], 5, 1, {"a0001-001"})
+    sessions.build_all(todo, icons, out, "pairs", seed=1, at_once=1)
+    [done, missing] = read(out / "pairs.jsonl")
+    assert (done.id, missing.id) == ("pairs-a0001-001", "pairs-a0001-001x")
+    assert done.info["pair"] == missing.info["pair"] and done.info["request"] == missing.info["request"] and missing.info["absent"] == ["Milk"] and "absent" not in done.info
+    assert [[unit.reply.action.value for unit in each.units if isinstance(unit.reply.action, Status)] for each in (done, missing)] == [["finish"], ["impossible"]]
 
 
 def test_an_exam_has_as_much_as_there_is_of_every_kind_and_no_goal_twice():
@@ -473,6 +489,30 @@ def test_the_sentence_of_a_goal_has_to_name_what_changes(tmp_path):
     assert len(held["by place"]) == len(held["copy"]) == len(held["closed"]) == 1
 
 
+@pytest.mark.container
+def test_what_a_task_is_about_is_looked_for_where_it_is_missing(tmp_path):
+    app, out = tmp_path / "a0001", tmp_path / "absent" / "a0001"
+    app.mkdir()
+    row = design(1, PURPOSES, 7) | {"screen": [1280, 720, 1.0], "language": "en", "icon_row": None}
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {}}))
+    css = ".app { height: 100%; position: relative; } .list { height: 120px; overflow: auto; } .menu { position: absolute; background: #fff; border: 1px solid #888; } .row { padding: 8px; }"
+    trying = Trying(None, tmp_path / "icons", SimpleNamespace(cut_text=lambda text, spare: [TypeText(text)]), 24, "")
+    made = {"design": row, "css": css, "js": (Path(__file__).parent / "made_app.js").read_text(), "goals": [{"id": name, "before": "", "code": GOAL.format(id=name, choices=choices, goal=goal, steps=steps, result=result)} for name, choices, goal, steps, result in GOALS[:1]], "asked": 1}
+    trying.prove(app, made)
+    trying.play(app, made)
+    tasks = {task["id"]: task for task in map(json.loads, (app / "play" / "tasks.jsonl").read_text().splitlines())}
+    leave(app, "say", {"next": "ready", "said": [{"id": name, "request": "Remove it."} for name in tasks]})
+    counts = without(app, out, "")
+    found = [json.loads(line) for line in (out / "play" / "absent.jsonl").read_text().splitlines()]
+    assert len(found) == counts["found"] > 0, counts
+    for task in found:
+        [name] = task["absent"]
+        assert name in tasks[task["id"]]["asked"][0] and name in json.dumps(tasks[task["id"]]["start"]["data"]) and name not in json.dumps(task["start"])
+        assert task["wanted"]["data"] == task["start"]["data"] and "scroll" in {line["kind"] for line in task["log"]}
+        assert len(task["shots"]) == len(task["log"]) + 1 and task["looked_at"] == "9 of 9"
+
+
 LETTERS = [
     ("one word", "[['letter-1', 'Tuesday', 'Friday'], ['letter-3', 'Saturday', 'Sunday']]", "s.data.letters.find(l => l.id === p[0]).text = s.data.letters.find(l => l.id === p[0]).text.replace(p[1], p[2]);", "['click', `read('${p[0]}')`], ['replace', 'write', p[1], p[2]], ['click', 'save()']",
      '`The text of "${s.data.letters.find(l => l.id === p[0]).title}" says "${p[2]}" where it said "${p[1]}".`'),
@@ -492,7 +532,7 @@ def test_words_in_a_text_are_replaced_and_mistakes_are_noticed(tmp_path):
     (tmp_path / "icons" / f"{row['icons']}.json").write_text(json.dumps({"icons": {name: drawing.format(4 + 3 * i) for i, name in enumerate(("flag", "star", "bin"))}}))
     css = ".app { height: 100%; display: flex; } .list { width: 300px; } .row { padding: 6px; } .chosen { background: #cde; } .page { flex: 1; padding: 20px; } textarea { width: 520px; height: 60px; font: 15px/1.5 serif; padding: 6px 9px; } .shade { position: fixed; inset: 0; background: rgba(0,0,0,.3); } .dialog { width: 400px; margin: 160px auto; padding: 20px; background: #fff; }"
     goals = [{"id": name, "before": "", "code": GOAL.format(id=name, choices=choices, goal=goal, steps=steps, result=result)} for name, choices, goal, steps, result in LETTERS]
-    trying = Trying(None, tmp_path / "icons", SimpleNamespace(cut_text=lambda text, spare: [TypeText(text)]), 24, "")
+    trying = Trying(None, tmp_path / "icons", SimpleNamespace(cut_text=lambda text, spare: [TypeText(text)]), 48, "")
     app = {"design": row, "css": css, "js": (Path(__file__).parent / "made_letters.js").read_text(), "goals": goals, "asked": 1}
     trying.prove(tmp_path, app)
     proof = json.loads((tmp_path / "play" / "proof.json").read_text())

@@ -6,10 +6,14 @@
     python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer tokenizer.json     where the browsers are
     python -m made_apps requests ROOT plain/
     python -m made_apps sessions ROOT ICONS OUT --speech clips/ --name made
+    python -m made_apps absent ROOT ABSENT     where the browsers are
+    python -m made_apps sessions ROOT ICONS OUT --speech clips/ --name pairs --absent ABSENT
     python -m made_apps exam ROOT --icons ICONS --out EXAM
 """
 
 import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .model import Model
@@ -80,10 +84,19 @@ def exam(args: argparse.Namespace) -> None:
         print(f"{number:4} {name}")
 
 
-def sessions(args: argparse.Namespace) -> None:
-    from .sessions import build_all
+def absent(args: argparse.Namespace) -> None:
+    from .trying import without
 
-    print(dict(build_all(args.root, args.speech, args.icons, args.out, args.name, args.seed, args.at_once, not args.on_time)))
+    with ThreadPoolExecutor(args.at_once) as pool:
+        print(dict(sum(pool.map(lambda app: without(app, args.out / app.name, args.cpus), sorted(path.parent for path in args.root.glob("*/steps"))), Counter())))
+
+
+def sessions(args: argparse.Namespace) -> None:
+    from .sessions import build_all, jobs, pairs
+
+    only = set(args.only.read_text(encoding="utf-8").split()) if args.only else None
+    todo = pairs(args.root, args.absent, args.speech, args.pairs, args.seed, only) if args.absent else [*jobs(args.root, args.speech)]
+    print(dict(build_all(todo, args.icons, args.out, args.name, args.seed, args.at_once, not args.on_time)))
 
 
 def main() -> None:
@@ -149,6 +162,13 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=SEED)
     p.set_defaults(run=exam)
 
+    p = commands.add_parser("absent", help="takes the things out of the applications that tasks are about, and looks for them")
+    p.add_argument("root", type=Path)
+    p.add_argument("out", type=Path, help="a new folder")
+    p.add_argument("--at-once", type=int, default=6)
+    p.add_argument("--cpus", default="")
+    p.set_defaults(run=absent)
+
     p = commands.add_parser("sessions", help="puts the spoken requests in front of the tasks")
     p.add_argument("root", type=Path)
     p.add_argument("icons", type=Path)
@@ -156,6 +176,9 @@ def main() -> None:
     p.add_argument("--speech", type=Path, nargs="+", required=True, help="folders from voices.speak")
     p.add_argument("--name", required=True, help="name of the list, which is also the first part of the ids")
     p.add_argument("--on-time", action="store_true", help="no action comes late, for lists that another program makes late in places")
+    p.add_argument("--absent", type=Path, help="the folder from the command absent. Then the list has only pairs: a task that can be done, and the same request where the thing is missing")
+    p.add_argument("--pairs", type=int, default=100, help="how many pairs")
+    p.add_argument("--only", type=Path, help="a file with the names of the tasks that may be in pairs")
     p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("--at-once", type=int, default=16)
     p.set_defaults(run=sessions)
