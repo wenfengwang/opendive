@@ -18,6 +18,7 @@ from sd_server.native.format import Codec, Status
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
 from .eyes import Row
+from .judge import plain
 
 FINISH = Status("finish")
 TIMES = ("sent", "started", "visible", "ended")
@@ -36,10 +37,6 @@ WHY = {"beside": ("beside", "the right place"), "chosen": ("open already", "the 
 SAME = 0.0002
 # Nobody has to learn to wait longer than this for a picture that does not change.
 MOST_WAITING = 3
-
-
-def plain(key: str) -> str:
-    return re.sub(r"\d+", "#", key)
 
 
 def besides(rows: Iterable[Row], results: Mapping[str, Row]) -> set[tuple[str, str]]:

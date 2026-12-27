@@ -17,6 +17,7 @@ from sd_server import eventlog
 from sd_server.native.format import Codec
 
 from .eyes import Row, calm
+from .judge import missing
 from .pace import QUIET_SECONDS, Pace
 from .person import SIZE, Person, grid
 from .stage import Stage
@@ -27,8 +28,6 @@ AT_ONCE, SOON, LATER = 0.4, (0.2, 0.5), (0.5, 6.0)
 BETWEEN = (1.0, 12.0)
 AFTER = (3, 6)
 LIMIT_SECONDS = 120.0
-# Stands for any value but the old one, where a program computes a slightly different one each time.
-ANY = "*"
 
 
 @dataclass(frozen=True)
@@ -85,11 +84,11 @@ def record(row: Row, stage: Stage, folder: Path, clips: Sequence[Clip], codec: C
     for number, picture in pictures.items():
         picture.save(folder / f"{number}.png", compress_level=1)
     log, wanted = eventlog.load(folder / "log.jsonl"), {key: value for part in parts for key, value in part["changed"].items()}
-    right = {k: k in changed and (changed[k][1] == v[1] or v[1] == ANY and changed[k][1] != v[0]) for k, v in wanted.items()}
+    lacks = missing(wanted, changed)
     out = {
         "task": row["id"], "request": row["request"], "ended": ended[0] if ended else "limit", "problem": hands[0].problem, "missed": hands[0].missed,
-        "done": stands and all(right.values()), "unasked": {k: v for k, v in changed.items() if k not in wanted},
-        "missing": {k: [v[1], changed.get(k, [None, None])[1]] for k, v in wanted.items() if not right[k]}, "left": stage.left,
+        "done": stands and not lacks, "unasked": {k: v for k, v in changed.items() if k not in wanted},
+        "missing": lacks, "left": stage.left,
         "seconds": log.all("end")[0]["t"], "log": eventlog.check(log), "pointer": log.header["pointer"], "notes": hands[0].notes, "dead": person.dead, "shares": hands[0].shares, "seed": seed,
         "windows": [min(b[0] for b in person.windows), min(b[1] for b in person.windows), max(b[2] for b in person.windows), max(b[3] for b in person.windows)] if person.windows else [0, 0, *SIZE],
     }
