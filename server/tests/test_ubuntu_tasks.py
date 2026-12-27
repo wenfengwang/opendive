@@ -248,6 +248,9 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     have |= {("terminal", id.split()[0]) for id in terminal.BY_ID}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
+    code = (TOOLS / "ubuntu_tasks/formulas.py").read_text(encoding="utf-8")
+    calls = {name for some in re.findall(r"\b([A-Z]{2,})\(|\"([A-Z]{2,})\"", code) for name in some if name}
+    assert {r["function"] for r in rows if r["menu"] == "Insert > Function" and not r[why]} == calls
 
 
 def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half_of_an_exam_does(person):
@@ -307,7 +310,18 @@ def test_nobody_reads_out_the_unit_behind_a_heading():
     assert not make.cut_short(row, known, "把价格旧那张表里手套皮质那一行加粗")
     english = {"lang": "en", "files": {"价格.xlsx": elsewhere(["Year", "Coal use (TWh)", "Height (m)"], [[2001 + n, 5 + n, 2 + n] for n in range(12)])[0]}}
     assert "“Coal use”" in make.cut_short(task, english, "add up the coal use TWh column")
-    assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one"))
+    assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one", "what's the average height in meters"))
+    assert "“Height”" in make.cut_short(task, english, "average the height meters column") and "“销量”" in make.cut_short(task, known, "销量吨那一列加起来")
+
+
+def test_a_unit_without_brackets_is_no_part_of_a_name_either():
+    split = lambda name: (functions.UNIT.sub("", name), (m := functions.UNIT.search(name)) and m["unit"])
+    assert [split(n) for n in ("称重g", "面积m2", "土壤深度cm", "Rain mm", "干重(g)")] == [("称重", "g"), ("面积", "m2"), ("土壤深度", "cm"), ("Rain", "mm"), ("干重", "g")]
+    assert [split(n) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")] == [(n, None) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")]
+    file = elsewhere(["样品", "称重g", "滴定ml"], [[f"样品{n}", 5 + n, 100 + n] for n in range(12)])[0]
+    known, task = {"lang": "zh", "files": {"a.xlsx": file}}, {"app": "scalc", "goal": {"file": "a.xlsx"}, "start": {}, "changes": [{"function": "formula AVERAGE", "place": {"kind": "beside the table", "says": "cell E2", "at": [{"sheet": "2020", "cells": "E2"}]}}]}
+    assert make.SAY["no_units"] in make.made_clear(task, known)
+    assert all("“称重”" in make.cut_short(task, known, said) for said in ("称重g那一列取平均", "称重克那一列取平均")) and not make.cut_short(task, known, "称重那一列取平均")
 
 
 def test_what_comes_after_an_empty_row_is_not_the_row_for_the_totals():
@@ -882,6 +896,16 @@ def test_the_parts_of_a_text_without_numbers_are_counted():
     assert not make.misnumbered(task({"table": 0, "cells": "A2"}, "row 2 of the table in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, "In the second section, make the first row of the table bold.")
 
 
+@pytest.mark.parametrize(("said", "wrong"), [
+    ("In the second table, make the row with seeds bold.", True), ("Make the row with seeds bold in table two.", True), ("把第二个表格里种子那一行加粗", True), ("把第二张表里种子那一行加粗", True),
+    ("In the first table, make the row with seeds bold.", False), ("Make the second table row bold.", False), ("Make the second row of the table bold.", False), ("把第一个表格里第二行加粗", False), ("把表格第二行加粗", False),
+])
+def test_a_request_numbers_a_table_as_it_is(said, wrong):
+    place = {"kind": "table row", "at": [{"table": 0, "cells": "A2"}], "says": "row 2 of the table in the part “Costs per Month”, “seeds, 12”"}
+    why = make.misnumbered({"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": place, "value": None}]}, {"files": {"a.docx": GARDEN}}, said)
+    assert ("another table" in why) == wrong and bool(why) == wrong
+
+
 def test_a_single_word_is_whole_and_no_word_for_a_place():
     text = {"kind": "docx", "blocks": [{"words": "Care", "style": "Heading 1"}, {"words": "The self-care plan names the garden's owner before the owner of the pump, and it is a good plan for all of them."}]}
     assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "before", "pump", "plan names"))} == {"pump", "plan names"}
@@ -1158,6 +1182,12 @@ def test_the_pages_of_a_text_are_only_changed_where_they_are_all_of_one_kind(per
 def test_only_columns_with_amounts_are_shown_as_money():
     file = {"tabs": [{"name": "Sales 2027", "top": 1, "headings": ["Who", "Price", "Number of Sales", "Paid"], "rows": [["Ada", 1, 2, 3]]}]}
     assert [make.money(file, {"at": [{"sheet": "Sales 2027", "columns": some}]}) for some in (["B", "B"], ["C", "C"], ["B", "D"], ["D", "D"], ["F", "F"])] == [True, False, False, True, False]
+
+
+def test_one_cell_is_only_copied_down_where_nothing_is_lost():
+    rows = [["Ada", 14, "Paid", "By card"], ["Ben", 3, "Open", ""], ["Cora", 27, "Paid", ""], ["Dan", 24, "Open", ""]]
+    file = {"tabs": [{"name": "Sales", "top": 1, "headings": ["Who", "Boxes", "Status", "Note"], "rows": rows}]}
+    assert [make.one_for_all(file, {"at": [{"sheet": "Sales", "cells": f"{c}2:{c}5"}]}) for c in "ABCD"] == [False, False, True, True]
 
 
 class Says:
@@ -1586,7 +1616,7 @@ def test_a_new_formula_gives_something_in_every_cell():
 
 def test_a_date_is_no_number_to_add_up():
     tab = lambda heading: {"top": 1, "headings": ["Who", heading], "rows": [["a", 45210], ["b", 45300]]}
-    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期", "Longitude (°E)", "区站号", "月", "代码"))
+    assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期", "Longitude (°E)", "区站号", "月", "代码", "Wind direction", "日最大风速的风向", "Sorting Field"))
 
 
 def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows():
@@ -1607,7 +1637,28 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert asked("growth", years, rows) == {*years[1:4]} and not asked("growth", years, rows, title="各县平均气温") and asked("growth", years, rows, title="各县人口") and not asked("row sum", years, rows, title="各县人口")
     mixed = ["地区", "株高（cm）", "穗长（cm）", "全氮（g/kg）", "样品数"]
     assert asked("difference", mixed, rows) == {*mixed[1:3]} and not asked("row average", mixed, rows) and not asked("SUM", ["地区", "全国", "经度", "站号", "pH值"], [[f"{n}县", n + 0.5, n + 100.5, 54135 + n, 6 + n / 10] for n in range(9)], title="鸡蛋批发价格", kind="beside the table")
-    assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"))] == [True, True, True, False, False, False]
+    assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"), ("钾离子", "钠离子"), ("total shares B", "net worth B"))] == [True, True, True, False, False, False, False, False]
+    assert asked("difference", ["地区", "表层叶绿素a（μg/L）", "底层叶绿素a（μg/L）", "速效钾（mg/kg）", "速效磷（mg/kg）"], [[r[0], r[1], r[2], r[1], r[2]] for r in rows]) == {"表层叶绿素a（μg/L）", "底层叶绿素a（μg/L）"}
+    assert not asked("INDEX", ["Rank", *crops[1:]], rows, kind="beside the table") and not asked("RANK", ["地区", "Time", "10米U风日均值(m/s)"], [r[:3] for r in rows]) and asked("RANK", ["地区", "Lead time"], [r[:2] for r in rows])
+    sold = lambda *kinds: [[f"{place} Hill", kinds[n % 2], 100.5 + n] for n, place in enumerate(("East", "West", "North", "South", "Upper", "Lower", "Old", "New"))]
+    average = lambda headings, rows: asked("AVERAGE", headings, rows, kind="beside the table", lang="en")
+    assert average(["suburb", "kind", "price"], sold("Flat", "House")) == {"price"} and not average(["suburb", "kind", "Value"], sold("Flat", "House"))
+    assert not average(["suburb", "measure", "price"], sold("Sales", "Median")) and not average(["project", "unit", "cost"], sold("EUR bn", "USD bn"))
+    assert asked("COUNTIF", ["suburb", "measure", "price"], sold("Sales", "Median"), kind="beside the table", lang="en") == {"measure", "Sales", "Median"}
+    assert asked("COUNTA", ["suburb", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en") and not asked("COUNTA", ["Number of schools", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en")
+    # Rounding leaves nothing of small numbers, and a running total and a date some days later need rows that follow each other, or that don't.
+    assert asked("ROUND", ["地区", "玉米产量（吨）"], [[r[0], r[1] / 3] for r in rows]) and not asked("ROUND", ["样品", "称重g"], [[r[0], r[1] / 100] for r in rows])
+    on = lambda labels: [[label, 100.5 + n] for n, label in enumerate(labels)]
+    total = lambda labels: asked("running total", ["时间", "玉米产量（吨）"], on(labels))
+    assert total(range(2001, 2009)) and total(["1997年", "2000年", "2003年"]) and total(["2024-01-05", "2024-01-09", "2024-02-01"]) and total([f"2014年{n:02d}月" for n in range(1, 9)])
+    assert not total(["东县", "西县", "南县"]) and not total([2001, 2001, 2002, 2002]) and not total(["2024-01-05", "2024-01-05", "2024-02-01"])
+    later = lambda labels: asked("days later", ["测定日期", "产量（吨）"], on(labels))
+    assert later(["2024-01-05", "2024-01-09", "2024-02-01"]) and not later(["2024-01-05", "2024-01-06", "2024-01-07"])
+    # Nobody adds up what is there at one time, what contains the other rows, or what begins again with the next department.
+    assert asked("SUM", ["地区", "种鸡场（个）", *crops[2:]], rows, kind="beside the table") == {*crops[2:4]} and asked("row sum", years, rows) and not asked("row sum", ["机构数", *years[1:]], rows)
+    assert not asked("AVERAGE", crops, [["全国合计", 860.5, 740.0, 660.0, 5], *rows], kind="beside the table") and not asked("SUM", ["Year", "River discharge"], [[2000 + n, 80.5 + n] for n in range(9)], kind="beside the table", lang="en")
+    months = lambda *departments: asked("running total", ["部门", "月份", "产量（吨）"], [[f"{d}部", f"{m}月", 100.5 + m] for d in departments for m in range(1, 13)])
+    assert months("一") and not months("一", "二")
 
 
 def test_something_grows_only_from_one_month_to_the_next():
