@@ -144,9 +144,9 @@ NEXT_TO = r"{0}[^，。；：、表页最]{{0,8}}(右[边侧面]|旁边|后面|�
 MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
 A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
 SORTED = {"Documents": r"\bdocuments\b|文档", "Downloads": r"\bdownloads?\b|下载", "Pictures": r"\bpictures\b|图片"}
-# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one.
+# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one. In Chinese nobody hears whether “次序列” ends with a word for the column.
 HEADED = {
-    "zh": r"(标题|题目|叫|名|表头|抬头|写|称|标[上注为成])[^。；！？]{{0,14}}?{0}|{0}[^。；！？]{{0,8}}(标题|表头|抬头|名)|[加新建插添][^，。；！？]{{0,16}}?{0}\W*[这那]?一?[列栏]|[列栏][^。；！？，]{{0,3}}{0}",
+    "zh": r"(标题|题目|叫|名|表头|抬头|写(?!在)|称|标[上注为成])(?!就?是)[^，。；！？]{{0,14}}?{0}(?![’'」』 ]*[列栏])|{0}(?![’'」』 ]*[列栏])[^。；！？]{{0,8}}(标题|表头|抬头|名)(?!的?正?[下底])|[加新建插添][^，。；！？]{{0,16}}?{0}\W*([这那]一?|一)[列栏]|[列栏][^，。；！？的]{{0,3}}{0}(?![’'」』 ]*[列栏])|[加新建插添][^。；！？]{{0,30}}(标题|表头|抬头|名称?)就?是\W*{0}",
     "en": r"\b(head|titl|call|nam|label)\w*\b[^.;?!]{{0,40}}?\b{0}|\b{0}\b[^.;?!]{{0,30}}\b((head|titl|label)\w*|name|top)\b|\b(says?|saying|top|write|type|put|enter)\b[^.;?!]{{0,16}}\b{0}|\b(an?|another|new|one( more)?|extra)( new| extra| more)? {0}\W*column|\b(add|insert|create|make|include) (\w+ ){{0,2}}{0}\W*column|\bcolumn (for|of|with)( the)? {0}",
 }
 FIRST_COLUMN = r"(^|[，。；：、])[^，。；：、右旁后空新末]*第一[列栏](?![^，。；]{0,6}空)|\bfirst column\b(?![^.,;]{0,20}\b(right|after|next|beside|past|outside|free|empty|blank)\b)"
@@ -165,7 +165,7 @@ DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur"
 UNITS_READ = {
     "mg": "毫克|milligrams?", "μg": "微克|micrograms?", "kg": "公斤|千克|kilo(gram)?s?", "g": "克|grams?", "t": "吨|tonnes?|tons?", "ml": "毫升|millilit(er|re)s?", "mL": "毫升|millilit(er|re)s?", "L": "升|lit(er|re)s?",
     "mm": "毫米|millimet(er|re)s?", "cm": "厘米|centimet(er|re)s?", "m": "米|met(er|re)s?", "km": "公里|千米|kilomet(er|re)s?", "m2": "平方米|square met(er|re)s?", "km2": "平方公里|平方千米|square kilomet(er|re)s?", "ha": "公顷|hectares?",
-    "s": "秒|seconds?", "h": "小时|hours?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
+    "s": "秒|seconds?", "h": "小时|hours?", "kWh": "千瓦时|度|kilowatt[ -]hours?", "MWh": "兆瓦时|megawatt[ -]hours?", "GWh": "吉瓦时|gigawatt[ -]hours?", "TWh": "太瓦时|terawatt[ -]hours?", "kW": "千瓦|kilowatts?", "MW": "兆瓦|megawatts?", "GW": "吉瓦|gigawatts?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
 }
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
@@ -1928,7 +1928,7 @@ def slip(task: Row, known: Row, said: str) -> str:
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|\bfill (it|(the|this|that)( \w+){0,3} column)\b|[每都全各逐]|整[列个]|所有|往下|列[^，。]{0,4}填[上满好]|填[上满好][这那]一?列", said, re.IGNORECASE):
         return "it does not say that every row of the table gets one"
     if any(not re.search(HEADED["zh" if chinese(said) else "en"].format(re.escape(c["value"]["heading"])), said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
-        return "it does not say what is to be written above the new column"
+        return "it does not say what is to be written above the new column" + ", because the last word sounds as if it belonged to that" * chinese(said)
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and re.search(FIRST_COLUMN, said, re.IGNORECASE):
         return "the first column is not the first empty one"
     if m := next((m for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN for h in c["place"].get("holds", "").split(", ")[:-1] if h and (m := re.search(NEXT_TO.format(re.escape(h)), said, re.IGNORECASE))), None):

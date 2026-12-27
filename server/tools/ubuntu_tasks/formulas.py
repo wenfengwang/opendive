@@ -50,8 +50,8 @@ AT_ONE_TIME = re.compile(
     re.IGNORECASE,
 )
 MEASURES = re.compile(
-    r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil|discharge|streamflow)\b"
-    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|流量|盖度|病级|绩效|得分|评分|成绩|粒重|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
+    r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil|discharge|streamflow|rain\w*|precipitation)\b"
+    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|降[雨水]|雨量|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|流量|盖度|病级|绩效|得分|评分|成绩|粒重|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
     re.IGNORECASE,
 )
 WHOLE = re.compile(r"\b(total|overall|all|world|average|mean|min|max|minimum|maximum)\b|全国|合计|平均|总|最[高低大小]|极[大小]", re.IGNORECASE)
@@ -404,6 +404,11 @@ def both(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
     return {"formula": f'=IF(AND({one(x["c"])}="{x["value"]}",{one(c)}>{least}),"{x["yes"]}","{x["no"]}")', "heading": x["heading"], "words": f"“{x['yes']}” if “{x['value']}” stands under “{x['column']}” and “{t['headings'][c]}” is more than {least} as well, and otherwise “{x['no']}”", "typed": [x["heading"], x["yes"], x["no"]]}
 
 
+def tells_apart(t: Row, c: int, rounded: Any) -> bool:
+    """Whether more than two different numbers are left after these ones are rounded."""
+    return len({rounded(row[c]) for row in t["rows"]}) > 2
+
+
 def of_one(name: str) -> Any:
     """What can be made of one or two cells of every row."""
     def value(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
@@ -411,7 +416,7 @@ def of_one(name: str) -> Any:
         first = [0] if 0 in t.get("heard", [0]) and all(isinstance(row[0], str) and re.search(r"[^\W\d_]", re.sub(r"(?i)\b[ap]m\b", "", row[0])) for row in t["rows"]) else []
         spelled = "heard" not in t or not ONLY_NAMES.search(str(t["headings"][0])) and all(re.match(r"[^\W\d_]{3}|[\u4e00-\u9fff]{2}", str(row[0])) for row in t["rows"])
         some = {
-            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and ("heard" not in t or median(abs(row[c]) for row in t["rows"]) >= 10)], "LEFT": first if spelled else [], "join": first and word_columns(t),
+            "RANK": number_columns(t, gaps=False), "ROUND": [c for c in number_columns(t, gaps=False) if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and ("heard" not in t or median(abs(row[c]) for row in t["rows"]) >= 10) and tells_apart(t, c, round)], "LEFT": first if spelled else [], "join": first and word_columns(t),
             "MONTH": (dates := [c for c in columns(t) if all(re.fullmatch(r"\d{4}-\d\d-\d\d", str(row[c])) for row in t["rows"])]), "YEAR": dates,
         }[name]
         if not some:
@@ -657,7 +662,7 @@ def of_number(name: str) -> Any:
     def value(rng: random.Random, known: Row, t: Row) -> Row | None:
         plain = [c for c in number_columns(t, gaps=False) if all(row[c] >= 0 for row in t["rows"])]
         whole = [c for c in plain if all(row[c] == int(row[c]) for row in t["rows"])]
-        fractions = [c for c in plain if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and median(row[c] for row in t["rows"]) >= 5]
+        fractions = [c for c in plain if sum(row[c] != int(row[c]) for row in t["rows"]) > len(t["rows"]) / 2 and median(row[c] for row in t["rows"]) >= 5 and tells_apart(t, c, int)]
         like = alike_columns(t)
         some = {
             "rounded up": fractions, "rounded down": fractions, "next multiple": [c for c in plain if median(row[c] for row in t["rows"]) >= 25],
