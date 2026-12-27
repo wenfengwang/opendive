@@ -7,6 +7,7 @@ It looks again after every move and goes on from there, so it also finds its way
 """
 
 import contextlib
+import math
 import random
 import re
 import time
@@ -96,7 +97,9 @@ DOCK_WIDTH, LABEL_END, LABEL_HALF = 37, 110, 16
 OWN_MENU = {"scalc": "Sheet", "swriter": "Table", "simpress": "Slide"}
 PROGRAMS = {"xlsx": "scalc", "pptx": "simpress", "docx": "swriter"}
 OPEN = {"scalc": "OpenFromCalc", "simpress": "Open", "swriter": "OpenFromWriter"}
-OPENING, SEARCHING, UNFOCUSED = 20, 8, 2
+OPENING, SEARCHING = 20, 8
+# How many seconds a window that has opened may be without the keyboard, and how many it may stay behind the others.
+UNFOCUSED, BEHIND = 0.8, 2.5
 SAME_PLACE = (8, 10)
 Until = Callable[[Row], Any]
 Moves = Generator["Move", Row, Any]
@@ -614,7 +617,7 @@ class Person:
             (left, top, right, bottom), (columns, rows) = place["seen"], place["fixed"]
             high = bottom - top
             if free and want[1] > bottom + FAR * high and place["used"][1] - want[1] < high:
-                yield from self.press("ctrl+end", "go to the end of the table", lambda s: s["chosen"]["seen"][3] >= want[1])
+                yield from self.press("ctrl+end", "go to the end of the table", lambda s: s["chosen"]["seen"][3] > want[1])
             elif free and rows <= want[1] < high and top > want[1] + FAR * high:
                 yield from self.press("ctrl+home", "go to the beginning of the table", lambda s: s["chosen"]["seen"][1] <= want[1])
             elif ticks := self.ticks(want[1], want[3], top, bottom, rows, ROWS_PER_TICK):
@@ -1113,10 +1116,10 @@ class Person:
             if "cells" in one:
                 rows = lambda at: corners(at)[3] - corners(at)[1]
                 _, top, _, bottom = self.eyes.place()["seen"]
-                if rows(two) > max(rows(one), bottom - top - 2):
+                if rows(two) > max(rows(one), bottom - top - 3):
                     one, two = two, one
                 # F8, which selects as far as somebody scrolls, lets go of what was selected before. Nothing but the wheel leads from one part to the other.
-                if rows(two) > bottom - top - 2 or abs(corners(two)[1] - corners(one)[3]) > MOST_SCROLLS / 3 * (bottom - top):
+                if rows(two) > bottom - top - 3 or abs(corners(two)[1] - corners(one)[3]) > MOST_SCROLLS / 3 * (bottom - top):
                     return None
             return one | {"also": two}
         return None
@@ -2230,14 +2233,14 @@ class Person:
     def open(self, file: str) -> Moves:
         """Opens a file. The request does not say where it is, so one that is not in view is searched for by its name."""
         folder, _, title = file.rpartition("/")
-        shown = loaded = 0
+        shown = loaded = math.inf
 
         def there(s: Row) -> bool:
             """Its window does not always get the keyboard. Then another one still counts as the one in front."""
             nonlocal shown, loaded
-            shown += s["title"].startswith(title)
-            loaded += title in s["open"]
-            return bool(shown) and (s["front"] or shown > UNFOCUSED) or loaded > 2 * UNFOCUSED
+            shown = min(shown, s["t"] if s["title"].startswith(title) else math.inf)
+            loaded = min(loaded, s["t"] if title in s["open"] else math.inf)
+            return shown < math.inf and s["front"] or s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
 
         if not (self.now["manager"] and self.now["manager"]["front"]):
             yield from self.clear()

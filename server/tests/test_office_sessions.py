@@ -273,6 +273,16 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
         assert max(rows) > 120 and rows[: highest + 1] == sorted(rows[: highest + 1]) and rows[highest:] == sorted(rows[highest:], reverse=True) and office.top == 0
 
 
+def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
+    monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
+    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "front": False, "t": t} | more
+    person.now |= {"manager": {"title": "Home", "front": True}}
+    opened, own = lambda: next(person.open("Documents/List.xlsx")).until, {"title": "List.xlsx - LibreOffice Calc", "open": ["List.xlsx"]}
+    first, behind = opened(), opened()
+    assert opened()(look(1, front=True, **own)) and [first(look(0)), first(look(1, **own)), first(look(2, **own))] == [False, False, True]
+    assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
+
+
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
     for seed in range(10):
         moves = what(work(SmallOffice(), task(typed("value", "Double", "E1"), typed("formula", "=B2*2", "E2:E8")), seed))
