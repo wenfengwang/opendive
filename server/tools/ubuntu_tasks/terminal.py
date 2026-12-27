@@ -37,7 +37,7 @@ FILES = ("list", "notes", "log", "script")
 
 @dataclass(frozen=True)
 class Action:
-    """`types` gives what is typed for a place and a value: lines that end with Enter, and lists of keys that are pressed together. `runs` gives the same result where nobody can press keys, and `other` another one that is as right. `value` returns what the reading model has to find in the request besides the place."""
+    """`types` gives what is typed for a place and a value: lines that end with Enter, and lists of keys that are pressed together. `runs` gives the same result where nobody can press keys or read what went wrong, and `other` another one that is as right. `value` returns what the reading model has to find in the request besides the place."""
 
     id: str
     what: str
@@ -143,7 +143,7 @@ ACTIONS = [
     Action("head", "long text", "there is a new text file next to it, called “{name}”, with only its first {number} lines", lambda p, v, q: [f"head -n {v['number']} {q(p['path'])} > {q(new(p, v['file']))}"], some_lines, A_PART, makes_text=True),
     Action("tail", "long text", "there is a new text file next to it, called “{name}”, with only its last {number} lines", lambda p, v, q: [f"tail -n {v['number']} {q(p['path'])} > {q(new(p, v['file']))}"], some_lines, A_PART, 1.5, makes_text=True),
     Action("chmod", "script", "it may be run as a program", lambda p, v, q: [f"chmod +x {q(p['path'])}"], given="path: the script", weight=1.0),
-    Action("bash", "script", "it has been run once, in the folder where it is", lambda p, v, q: [f"bash {q(p['path'])}"], given="path: the script", weight=1.5),
+    Action("bash", "script", "it has been run once, in the folder where it is", lambda p, v, q: [f"bash {q(p['path'])}"], given="path: the script", weight=1.5, runs=lambda p, v, q: [f"bash -e {q(p['path'])}"]),
 ]
 BY_ID = {a.id: a for a in ACTIONS}
 SORTS = {"folder": "a folder", "own folder": "a folder", "file": "a file", "files of a sort": "all files of one sort in a folder", "zip file": "a zip file", "text": "a text file", "long text": "a text file", "log": "a text file", "two texts": "two text files", "script": "a script"}

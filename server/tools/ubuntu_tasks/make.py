@@ -117,6 +117,9 @@ OTHER_LINE = {"Strikeout": r"(下面|底下|下方)[给它]*[划画加]一?[条�
 FOR_GOOD = r"\b(permanent\w*|for good|for ?ever|completely|entirely|wip(e|ed|ing)|skip\w*|bypass\w*)\b|\b(not|no|never|without|instead of|rather than|\w+n't)\b.{0,40}\b(trash|bin)\b|彻底|永久|永远|完全|抹掉|抹除|(不|别|无需|跳过).{0,8}回收站|[不别]留"
 # What goes with a folder that is deleted.
 WITH_ALL = r"\b(everything|all|whole|entire|contents)\b|里面|整个|所有|全部|连同|内容"
+GONE_FOR_GOOD = (*files.FOR_GOOD.values(), "view.delete-from-trash", "win.empty-trash", "rm", "rm folder", "rm several")
+# Somebody who asks this wants to know, and has not said yet that it is to be done. A polite "could you" has.
+A_QUESTION = r"(可以|能|要|该|用|需要)(彻底|永久|直接)?(删|清空|扔|丢)[^，。]{0,3}(吗|么|呢)|[要该]不[要该]|会怎么?样|\b(can|may|should|could|do|shall) (i|we)\b|\b(can|should) (this|that|it|these|those|they)\b|\bis it (ok|okay|fine|safe|all ?right)\b|\bwhat happens\b"
 NEEDS |= dict.fromkeys((*files.FOR_GOOD.values(), "rm", "rm several"), FOR_GOOD) | {"rm folder": rf"(?=.*({FOR_GOOD})).*({WITH_ALL})"}
 # How people say that something is to stand there exactly like this, by what could become of it otherwise.
 AS_IT_IS = {
@@ -1728,6 +1731,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 
 # What sounds as if a column were known, and it is the one that somebody wants to know.
 LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
+OF_THE_ROW = r"(?:of the row|in row \d+,) “(.+?)”"
+BELOW_IT = r"填[到在进入][^，。；]{{0,24}}{0}(那一?行|这一?行)?(下面|下边|底下)(?!的)|\b(under|below|beneath) (the )?(row (of|for) )?{0}\b"
 
 
 def miscounted(words: str, said: str) -> str:
@@ -1776,6 +1781,15 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it could mean the zip file, and not what was packed into it"
     if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):
         return "it speaks of emptying, and this only goes to the trash"
+    if task.get("app") in ("files", "terminal") and (folder := unseen_folder(task, said)):
+        return f"it does not name the folder “{Path(folder).name}”, which is not on the screen"
+    if any(c["function"] in GONE_FOR_GOOD for c in task["changes"]) and re.search(A_QUESTION, said, re.IGNORECASE):
+        return "it only asks about something that nobody can take back"
+    if m := re.search(r"(?<![a-z])(xlsx?|docx|pptx)(?![a-z])", said, re.IGNORECASE):
+        return f"nobody says “{m[0]}”"
+    stems = [Path(p).stem for c in task["changes"] for p in c["place"].get("paths", [c["place"].get("path") or ""])] if task.get("app") == "files" else []
+    if any(name and re.search(rf"{re.escape(name)}点(?![一两击开了进中右])", said) for name in stems):
+        return "a dot is left of the ending of the file"
     if task.get("app") == "files" and (m := re.search(r"(\b(dot|point) |\.|点)(png|jpe?g|docx?|xlsx?|pptx?|pdf|zip|txt|log|csv)(?![a-z])", said, re.IGNORECASE)):
         return f"nobody says the ending of a file with its dot: {m[0]}"
     if {c["function"] for c in task["changes"]} <= {*files.FOR_GOOD} and re.search(rf"{FOR_GOOD}|\bgone\b|not just (deleted|removed)", said, re.IGNORECASE):
@@ -1868,6 +1882,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{name}”, and this person does not know that it is called that"
     if any(isinstance(c.get("value"), dict) and (m := re.match("what stands in the column “(.+?)” for “", c["value"].get("words", ""))) and re.search(LOOKED_FOR.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
         return "it takes what is wanted for what is looked for"
+    if any(c["function"] == "look up" and (m := re.search(OF_THE_ROW, c["place"]["says"])) and re.search(BELOW_IT.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
+        return "it sounds like the cell below that row, and not like the one in it"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
@@ -2169,6 +2185,22 @@ def cut_short(task: Row, known: Row, said: str) -> str:
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
         return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
     return ""
+
+
+def named_folder(folder: str, said: str) -> bool:
+    """Whether a word of the name of this folder is said, or half of a Chinese name."""
+    name = Path(folder).name.casefold()
+    if chinese(name):
+        pairs = {name[i : i + 2] for i in range(max(1, len(name) - 1))}
+        return 2 * sum(p in norm(said) for p in pairs) >= len(pairs)
+    return norm(name) in norm(said) or any(w in norm(said) for w in re.findall(r"[^\W_]{3,}", name) if w not in SMALL_WORDS)
+
+
+def unseen_folder(task: Row, said: str) -> str:
+    """The folder in which something is done if the screen does not show it and nobody names it, or nothing. In the home folder everybody has the same few folders."""
+    start = task.get("start", {})
+    around = {terminal.folder_of(c["place"]) for c in task["changes"] if c["place"].get("path") and c["place"]["kind"] not in ("in the trash", "whole trash")}
+    return next((f for f in sorted(around) if f not in (start.get("terminal"), start.get("folder"), "", *files.STANDARD) and not named_folder(f, said)), "")
 
 
 def hidden(task: Row) -> list[str]:
