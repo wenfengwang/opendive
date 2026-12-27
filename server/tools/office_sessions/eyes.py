@@ -75,6 +75,17 @@ class Eyes:
         found = [(x, y) for y in range(part.shape[0] - SQUARE + 1) for x in range(part.shape[1] - SQUARE + 1) if part[y : y + SQUARE, x : x + SQUARE].all()]
         return [left + found[0][0], top + found[0][1], left + found[0][0] + SQUARE, top + found[0][1] + SQUARE] if found else None
 
+    def marked(self, box: Box) -> bool:
+        """Whether some of the text in a field or in a cell that is being written is selected: the ground behind it has the color of the frame then, and more than the lines of the frame."""
+        left, top, right, bottom = (max(0, round(a)) for a in box)
+        part = (np.abs(self.desktop.screen().pixels[top:bottom, left:right].astype(int) - FRAME) < 40).all(2)
+        return bool((part.sum(axis=0) >= 8).sum() >= 6)
+
+    def raised(self, box: Box, other: Box) -> bool:
+        """Whether the ground behind one entry of a menu differs from the ground behind another one, as it does under the pointer."""
+        ground = lambda b: np.median(self.desktop.screen().pixels[round(b[1]) + 3 : round(b[3]) - 3, round(b[0]) + 3 : round(b[2]) - 3].reshape(-1, 3), axis=0)
+        return bool(np.abs(ground(box) - ground(other)).max() > 8)
+
     def written(self, box: Box) -> bool:
         """Whether there are letters around the middle of a box. LibreOffice puts the lines of a text that shrinks to fit its frame lower than they are drawn."""
         left, top, right, bottom = (round(a) for a in box)

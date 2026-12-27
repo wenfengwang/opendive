@@ -105,6 +105,8 @@ OPENING, SEARCHING = 20, 8
 # How many seconds a window that has opened may be without the keyboard, and how many it may stay behind the others.
 UNFOCUSED, BEHIND = 0.8, 2.5
 SAME_PLACE = (8, 10)
+# How far to the right of a cell the rest of an entry can stand that LibreOffice adds while somebody types.
+BESIDE_CELL = 300
 Until = Callable[[Row], Any]
 Moves = Generator["Move", Row, Any]
 
@@ -315,6 +317,8 @@ class Person:
         self.given = False
         self.looking: Iterable[Row] = ()
         self.trying: Row | None = None
+        # Whether the pointer rests on the entry of a menu before the click, so that one can see which line it is on.
+        self.rests = False
         self.fails, self.then, self.shun = "", "", ""
         self.used: Route | None = None
         self.stays: Row | None = None
@@ -1268,6 +1272,9 @@ class Person:
                     if not gray:
                         raise Stuck("nothing gray is next to it")
                     yield from self.in_vain(label(gray[0]), f"click on {gray[0]['name']} beside it, which is gray", trying["times"])
+                if self.rests:
+                    self.rests = False
+                    yield from self.rest(entry, next(e for e in self.now["menus"][depth] if e["name"] and e is not entry))
                 return (yield from self.click(label(entry), what, until, whole=entry["box"]))
             below = lambda s, depth=depth: len(s["menus"]) > depth + 1 and any(e["name"].replace("…", "...") == names[depth + 1] for e in s["menus"][depth + 1])
             if below(self.now):
@@ -1278,6 +1285,13 @@ class Person:
                 yield from self.click(label(other), f"open {other['name']}", lambda s, depth=depth: len(s["menus"]) > depth + 1, slip="submenu", whole=other["box"])
             yield from self.click(label(entry), f"open {name}", below, whole=entry["box"])
         return False
+
+    def rest(self, entry: Row, other: Row) -> Moves:
+        """Goes to an entry of the open menu without a click, and sees that this line and no other one is raised."""
+        left, top, right, bottom = label(entry)
+        spot = [self.rng.uniform(a + (b - a) / 3, b - (b - a) / 3) for a, b in ((left, right), (top, bottom))]
+        if not (yield from self.do(Hover(grid(*spot)), f"rest on {entry['name'].rstrip('.…')}", lambda s: self.eyes.raised(entry["box"], other["box"]), box=entry["box"])):
+            raise Stuck(f"{entry['name']} is not raised")
 
     def astray(self, right: str) -> Moves:
         """Looks for a command in other menus before the right one, as somebody does who has not found it yet. No menu is opened twice."""
@@ -1477,6 +1491,8 @@ class Person:
         # A field that has just been written into can keep the keyboard when the next one is clicked on.
         elsewhere = lambda: any(i.get("focused") for i in fields(self.now) if i["box"][:2] != box[:2])
         left, top, right, bottom = box
+        # The first field of a window that has just opened is often selected already, so that one can write at once.
+        ready = lambda: any(i.get("focused") and i.get("all") for i in fields(self.now) if i["box"][:2] == box[:2]) and self.eyes.marked(box)
 
         def enter() -> Moves:
             yield from self.click(box, "click into the field", near=0.15)
@@ -1484,7 +1500,9 @@ class Person:
                 yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1)
 
         for attempt in range(3):
-            if not attempt and held(self.now) == "":
+            if not attempt and ready():
+                pass
+            elif not attempt and held(self.now) == "":
                 yield from enter()
             elif not attempt and held(self.now) and self.slips("field"):
                 yield from enter()
@@ -1792,7 +1810,8 @@ class Person:
         """Changes something else than what was asked for, sees that, and takes it back."""
         yield from self.clear()
         yield from self.show(step["at"])
-        if not (other := self.mistaken(step["at"])):
+        # A table is sorted in the same way from every cell of one column.
+        if not (other := self.mistaken(step["at"], across=self.command_of(step).startswith(".uno:Sort"))):
             return
         count = self.now["undo"][-1]
         yield from self.wrongly(self.step(step | {"at": other}), "undone")
@@ -1853,14 +1872,16 @@ class Person:
         elif "slide" in at:
             yield from self.reach_slide({"slide": at["slide"]}, "")
 
-    def mistaken(self, at: Row) -> Row | None:
-        """What stands beside something and could be taken for it. The words can leave open whether a column is meant with its heading, but not which column."""
+    def mistaken(self, at: Row, across: bool = False) -> Row | None:
+        """What stands beside something and could be taken for it. The words can leave open whether a column is meant with its heading, but not which column. `across` asks for another column."""
         if "sheet" in at and {"cells", "columns", "rows"} & {*at} and at.get("cells") != EVERYTHING:
             a, b, c, d = corners(at)
             by = self.rng.choice((-1, 1))
-            if beside := [n for n in (-1, 1) if a + n >= 0 and self.filled(a - 1 if n < 0 else c + 1, b, d) > (d - b) / 2] if a >= 0 and d > b else []:
+            if beside := [n for n in (-1, 1) if a + n >= 0 and self.filled(a - 1 if n < 0 else c + 1, b, d) > (d - b) / 2] if a >= 0 and (d > b or across) else []:
                 by = self.rng.choice(beside)
                 a, c = a + by, c + by
+            elif across:
+                return None
             elif b < 0:
                 a, c = (a + by, c + by) if a + by >= 0 else (a + 1, c + 1)
             else:
@@ -2065,7 +2086,7 @@ class Person:
             typed = f"{value:.10g}" if isinstance(value, float) else str(value)
             taken = self.eyes.ask("taken", cell=corners(at)[:2], text=typed) if name == "value" else {"as it is": True}
             yield from self.write("'" * (isinstance(value, str) and not taken.get("as it is") and bool(REWRITTEN.fullmatch(value))) + typed, "write into the cell")
-            if taken.get("more"):
+            if taken.get("more") and self.added(at):
                 yield from self.press("delete", "take away what LibreOffice has added")
             yield from self.press("enter", "take it")
             if many:
@@ -2081,6 +2102,11 @@ class Person:
                     raise Stuck("the first row does not hold the headings")
                 yield from self.confirm("Yes")
         yield from self.clear()
+
+    def added(self, at: Row) -> bool:
+        """Whether the screen shows more in the cell than was typed: the rest of an entry above or below it, selected."""
+        box = self.cell(*corners(at)[:2])
+        return not box or self.eyes.marked([box[0], box[1], box[2] + BESIDE_CELL, box[3]])
 
     def look_over(self, formula: str, at: Row, given: bool) -> Moves:
         """Clicks on the first cell of every column that a formula is about, and turns to the last row. Before that nobody can know what they are called and where they end.
@@ -2462,6 +2488,7 @@ class Person:
         yield from self.front(row["goal"]["file"])
         step = {"command": row["command"].removeprefix(".uno:"), "args": {}, "at": row["place"] and row["place"]["at"][0]}
         dead = row.get("dead", {"how": None})
+        self.rests = bool(row.get("rests"))
         if dead["how"] == "early":
             yield from self.too_early(row["command"], dead["times"])
         elif dead["how"] in ("dock", "tab"):
