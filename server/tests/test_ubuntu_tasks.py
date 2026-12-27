@@ -130,8 +130,10 @@ def shell():
             patch.setitem(sys.modules, name, MagicMock())
         patch.syspath_prepend(str(TOOLS / "ubuntu_tasks"))
         here = importlib.import_module("shell")
-        patch.setattr(here.inside, "HOME", Path(folder) / "home")
-        patch.setattr(here.inside, "MARKS", Path(folder) / "bookmarks")
+        home = here.inside.HOME
+        for name, path in {**vars(here.inside)}.items():
+            if isinstance(path, Path) and path.is_relative_to(home):
+                patch.setattr(here.inside, name, Path(folder) / "home" / path.relative_to(home))
         here.inside.HOME.mkdir()
 
         def after(home, ways):
