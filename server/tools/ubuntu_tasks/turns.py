@@ -70,12 +70,15 @@ WISH = {"en": r"\b(meant|should have|instead|rather)\b", "zh": r"[改换变]成|
 RIGHT = {"en": r"(?<!not )\b(is|was) (right|correct)\b", "zh": r"(?<!不)是对的|(?<!不)没错"}
 WRONG = {"en": r"\b(mean|meant|instead|not|wrong|rather|should|mistake\w*|actually|sorry|\w+n't|misspoke|no|mixed|supposed|move|moved)\b", "zh": r"不是|不对|错|而是|应该|[改换]成|不要|别|才是|[改换][到为]|本来|其实|要的是|说的是|[是指]的|[移挪]|不算"}
 TAKEN_TWICE = r"(撤回|撤销|取消|恢复){2}"
+COUNTED = {"en": r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|last|next|previous|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|\d+|(row|column|slide|page|paragraph|point|number) one|(column|cell) [a-z])\b", "zh": r"第[一二三四五六七八九十百\d]|[一二三四五六七八九十百\d]+[行列页段到号]|[A-Za-z]\s?列|最后|上一|下一|首行|标题"}
 # What puts something in or on that was not there before, and what asks to have it back.
 ADDS = re.compile("Insert|Add|formula|DataDataPilotRun")
 BROUGHT = {"en": r"\b(put|bring|get)\b (that|the|this|those|these) ([\w'-]+ ){1,4}back\b(?! (to|the way|how|as|like|out)\b)", "zh": r"(公式|批注|图片|照片|图表|[脚尾]注|页脚|页眉|页码|透视表|分页符?|书签|标签页?|工作表|那[列行张])[^，。；]{0,4}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
-PUT_ON = {"Bold": {"en": "bold", "zh": "加粗|粗体"}, "Italic": {"en": "italic", "zh": "斜体"}, "UnderlineSingle": {"en": "underlin", "zh": "下划线"}, "Strikeout": {"en": "strik|line through", "zh": "删除线"}}
+PUT_ON = {"Bold": {"en": "bold", "zh": "加粗|粗体"}, "Italic": {"en": "italic", "zh": "斜体"}, "UnderlineSingle": {"en": "underlin", "zh": "下划线"}, "Strikeout": {"en": "strik|line through", "zh": "删除线"},
+          "Protect": {"en": "protect", "zh": "保护"}, **dict.fromkeys(("Hide", "HideSlide"), {"en": "hid(e|den|ing)", "zh": "隐藏"}), "WrapText": {"en": "wrap", "zh": "换行"}, **dict.fromkeys(("MergeCells", "ToggleMergeCells"), {"en": "merg", "zh": "合并"}),
+          **dict.fromkeys(("CommonAlignLeft", "LeftPara"), {"en": r"left[- ]align|align\w* (to the )?left", "zh": "左对齐|靠左"}), **dict.fromkeys(("CommonAlignRight", "RightPara"), {"en": r"right[- ]align|align\w* (to the )?right", "zh": "右对齐|靠右"}), **dict.fromkeys(("CommonAlignHorizontalCenter", "CenterPara"), {"en": "cent(er|re)", "zh": "居中"}), **dict.fromkeys(("CommonAlignJustified", "JustifyPara"), {"en": "justif", "zh": "两端对齐|左右对齐"})}
 BACK_ON = {"en": r"\b(put|bring|get) back ((the|that|this) )?([\w'-]+ ){{0,3}}({look})|\b(put|bring|get) (the|that|this) ([\w'-]+ ){{0,3}}({look})\w*( [\w'-]+){{0,2}} back\b(?! (to|the way|how|as|like|out)\b)|\brestore ((the|that|this) )?([\w'-]+ ){{0,3}}({look})|\bback to (the )?({look})",
-           "zh": "(恢复|还原|放回|加回|改回|换回|变回)[成到为回了]?({look})|把({look})[^，。；]{{0,4}}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
+           "zh": "(恢复|还原|放回|加回|改回|换回|变回)([成到为回了]|[^，。；！？不没未无取去撤原前初默]{{0,10}})?({look})(?!之?前|以前)|把({look})[^，。；]{{0,4}}(放回|加回|恢复|还原)(?!原|到|成|之前|为)"}
 LONGEST = {"en": 34, "zh": 60}
 # Whoever wants something else instead has more to say.
 MORE = 1.3
@@ -532,7 +535,7 @@ def say(task: Row, line: Row, picker: Picker, writer: Model, reader: Model, word
         # A model that has something to mend often forgets with which words it had to begin.
         clear = lambda model: becomes(task, line, old, known, front, said, model) if kind != "nothing" else ""
         # The model that is quicker to ask comes first.
-        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or brought(said, lang, [old[i] for i in line["undo"]]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or garbled([*old, *new], known, said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
+        if why := unsaid(said, lang, line, first if n < 2 else "", bool(first) if first or n < 3 else None, stop, typed, task["request"]) or repeated(said, task["request"]) or brought(said, lang, [old[i] for i in line["undo"]]) or (elsewhere and not re.search(WRONG[lang], said, re.IGNORECASE) and "nothing tells that the first one was wrong and has to be taken back") or next((w for c in new if (w := misplaced(c["place"], said, kind))), "") or (kind == "correct" and new[0]["app"] in APPS.values() and spot(new[0]) != spot(old[line["off"][0]]) and nameless(new[0]["place"], said, lang)) or once_more(task, part, said) or (read_out(said, [*old, *new]) and "it reads out the notes, and nobody speaks like that") or unspoken(known, contents, [w for w in (first, *map(str, typed)) if w], said) or garbled([*old, *new], known, said) or (part and (unnamed(part, known, said) or slip(part | {"what": "a line"}, known, said) if kind != "correct" else "")) or clear(writer) or heard(task, line, old, known, front, said, reader, picker) or clear(reader):
             problems.append(why)
             seen.append(f"{said} -> {why}")
             continue
@@ -633,6 +636,14 @@ def misplaced(place: Row, said: str, kind: str) -> str:
         if not any(norm(h) in norm(said) for h in heads) and not re.search(r"\b(same|those|these) (cells|columns|ones|numbers|values)|[那这]些|同样|[那这]几|那两列", said, re.IGNORECASE):
             return "it does not say which columns are meant"
     return ""
+
+
+def nameless(place: Row, said: str, lang: str) -> str:
+    """Why nobody finds the place that is right instead of another one, or nothing: it has to be called by its name, or at least by the beginning of it, or by a number."""
+    names = [norm(n) for n in re.findall("“([^”]+)”", re.split(r",? in the tab “|, in the file ", place["says"])[0]) if len(norm(n)) > 1]
+    if not names or any(n[: max(4, len(n) // 2)] in norm(said) for n in names) or re.search(COUNTED[lang], said, re.IGNORECASE):
+        return ""
+    return "it does not say by a name or a number which one is right instead"
 
 
 def openings(writer: Model, reader: Model, lang: str) -> dict[str, list[str]]:
