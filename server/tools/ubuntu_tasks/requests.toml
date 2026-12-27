@@ -22,6 +22,7 @@ How things are once it is done:
 
 not_chosen = "It is not selected, so the request has to make clear which one is meant."
 file_said = "The screen does not show the file, which is called “{name}”. The request says which file is meant, with words of this name that no other file has in its name."
+downloads_said = "The request says that it is about the list of downloads. Nobody says the ending of a file, such as zip or png, with its dot."
 looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
 no_people = "Nobody whose name stands in the file is named."

@@ -152,7 +152,7 @@ ACTIONS = [
     Action("Bookmarks: Delete", "bookmarks", "bookmark", "it is gone from the bookmarks", without, None, "what: the bookmark; where: its folder", 2, 2),
     Action("Bookmarks: Delete several", "bookmarks", "several bookmarks", "they are gone from the bookmarks", without, clicks=2, weight=2),
     Action("Bookmarks: Delete folder", "bookmarks", "own folder", "it is gone from the bookmarks with everything in it", without, None, "what: the folder", 2),
-    Action("Bookmarks: Copy", "bookmarks", "bookmark", "there is a copy of it in the folder “{value}” as well", copied, other_folder, "what: the bookmark; where: the folder that gets the copy", 5, 1.5, lambda place, v: last(place["path"])),
+    Action("Bookmarks: Copy", "bookmarks", "bookmark", "there is a copy of it in {value} as well", copied, other_folder, "what: the bookmark; where: the folder that gets the copy", 5, 1.5, lambda place, v: last(place["path"])),
     Action("History: Delete from history", "history", "page", "it is gone from the history", unvisited, None, "what: the page", 2, 2),
     Action("History: Delete selected items", "history", "site", "they are gone from the history", unvisited, None, "what: the site", 4, 1.5),
     Action("History: Delete browsing data", "history", "history", "everything from the {value} is gone from it", cleared, some_time, f"value: how far back, one of: {', '.join(RANGES)}", 4, 2),
@@ -240,25 +240,34 @@ def named(paths: list[str]) -> str:
     return " and ".join([", ".join(f"“{last(p)}”" for p in paths[:-1]), f"“{last(paths[-1])}”"])
 
 
-def some_of(rng: random.Random, all_of_them: list[str], where: str, sort: str) -> list[tuple[str, list[str]]]:
-    """Two or three things that are named, or all but one."""
+def some_of(rng: random.Random, all_of_them: list[str], where: str, sort: str, alone: bool = True) -> list[tuple[str, list[str]]]:
+    """Two or three things that are named, or all but one, if nothing else is there of which nobody knows whether it belongs to all of them."""
     out = [(f"the {sort} {named(picked)} {where}", picked) for many in (2, 3) if len(all_of_them) > many + 1 for picked in [sorted(rng.sample(all_of_them, many), key=all_of_them.index)]]
-    if 3 <= len(all_of_them) <= MOST + 1:
+    if alone and 3 <= len(all_of_them) <= MOST + 1:
         but = rng.choice(all_of_them)
         out += [(f"all {sort} {where} except “{last(but)}”", [p for p in all_of_them if p != but])] * 2
     return out
+
+
+def called(folder: str) -> str:
+    return f"the folder “{last(folder)}” of the bookmarks" if "/" in folder else "the bookmarks bar" if folder == BAR else f"the folder “{OTHER}”"
+
+
+def told(change: Row) -> str:
+    """What is different afterwards, in words."""
+    return BY_ID[change["function"]].does.format(value=called(change["value"]) if change["function"] == "Bookmarks: Copy" else change["value"])
 
 
 def places(web: Row, lang: str) -> list[Row]:
     out: list[Row] = []
     where = lambda path: f"in the folder “{last(path)}” of the bookmarks" if "/" in path else "in the bookmarks bar" if path == BAR else "among the other bookmarks"
     for path in folders(web):
-        out.append({"kind": "folder", "path": path, "says": f"the folder “{last(path)}” of the bookmarks" if "/" in path else "the bookmarks bar" if path == BAR else "the folder “Other bookmarks”"})
+        out.append({"kind": "folder", "path": path, "says": called(path)})
         if "/" in path:
-            out.append({"kind": "own folder", "path": path, "says": f"the folder “{last(path)}” of the bookmarks"})
+            out.append({"kind": "own folder", "path": path, "says": called(path)})
         some = [f"{path}/{name}" for name, there in inside(web, path) if not isinstance(there, list)]
         out += [{"kind": "bookmark", "path": p, "says": f"the bookmark “{last(p)}” {where(path)}"} for p in some]
-        out += [{"kind": "several bookmarks", "path": path, "paths": picked, "says": says} for says, picked in some_of(random.Random(path), some, where(path), "bookmarks")]
+        out += [{"kind": "several bookmarks", "path": path, "paths": picked, "says": says} for says, picked in some_of(random.Random(path), some, where(path), "bookmarks", len(some) == len(inside(web, path)))]
     pages = {address: (title, sum(v[2] == address for v in web["visits"])) for _, title, address in web["visits"]}
     out += [{"kind": "page", "path": address, "says": f"the page “{title}” in the history"} for address, (title, times) in pages.items() if times == 1]
     for name in dict.fromkeys(map(site, pages)):
@@ -368,17 +377,17 @@ def understood(change: Row, answer: Row) -> str:
             right = right and norm(last(value)) in (folder, *parts(answer["value"]))
         elif kind == "bookmark":
             right = right and folder in ("", norm(last(parent(path)))) and (value is None or norm(value) == norm(answer["value"]))
-    return "" if right else f"it is not clear that this is meant: {place['says']}: {BY_ID[change['function']].does.format(value=value)}"
+    return "" if right else f"it is not clear that this is meant: {place['says']}: {told(change)}"
 
 
 def slip(changes: list[Row], request: str) -> str:
     """What the reading model lets pass although nobody says it like this or it could mean something else, or nothing."""
-    if re.search(r"[a-z]\.(com|org|net|info|cn)\b", request, re.IGNORECASE):
+    if re.search(r"[a-z]\.(com|org|net|info|cn)(?![a-z])", request, re.IGNORECASE):
         return "an address is said the way people read it out, with the word for the dot"
     if any(BY_ID[c["function"]].page == "downloads" for c in changes):
         if not re.search(r"download\w* (list|history|record|log|page)|(list|history|record|log) of (my |the |all )?(recent )?download|下载.{0,3}(列表|记录|历史|清单|页)", request, re.IGNORECASE):
             return "it does not say that this is about the list of downloads, and not about the files"
-        if re.search(r"(delete|erase|trash) (the|that|this|those|these) files?\b|(那个|这个|那些|这些|的)文件.{0,2}(删|清|移除)", request, re.IGNORECASE):
+        if re.search(r"(delete|erase|trash) (the|that|this|those|these) files?\b", request, re.IGNORECASE) or re.search(r"文件[^，。；]{0,2}(删|清|移除)", request) and not re.search(r"文件[^，。；]{0,4}(保留|留着|别|不)|(保留|留着|[别不]\w?删)[^，。；]{0,4}文件", request):
             return "it sounds as if the file itself were to be deleted, and not only its entry in the list"
     return ""
 

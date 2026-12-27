@@ -329,6 +329,22 @@ def test_empty_cells_are_filled_and_the_others_stay_as_they_are():
     assert make.same_value(f, value, "0") and make.same_value(f, value, "zero") and not make.same_value(f, value, "None")
 
 
+def test_what_is_wanted_from_a_table_is_not_what_is_looked_for():
+    task = {"app": "scalc", "goal": {}, "functions": ["formula VLOOKUP"], "changes": [{"function": "formula VLOOKUP", "place": {"kind": "beside the table", "at": [{}], "says": ""}, "value": {"words": "what stands in the column “Phone” for “Hannah Scott”, looked up in the table by this name"}}]}
+    wrong = lambda said: "wanted" in make.slip(task, {}, said)
+    assert wrong("look up the person whose phone is Hannah Scott") and wrong("find it by phone in the table") and not wrong("look up the phone of Hannah Scott in the table") and not wrong("get the phone number for Hannah Scott")
+
+
+def test_nothing_is_typed_that_becomes_a_longer_word_by_itself():
+    assert functions.completed(7, ["7月", 12, 30]) and functions.completed("open", ["Status", "Open again"]) and not functions.completed("open", ["Status", "open", ""]) and not functions.completed(7, ["Boxes", 70])
+    rows = [[f"Farm {n}", "" if n in (2, 5) else n, 30 + n] for n in range(12)]
+    file = lambda heading: {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Who", heading, "Boxes"], "rows": rows, "corrected": {"C4": {"value": 7, "what": "number", "which": "new"}}}]}
+    empty = lambda heading: functions.a_filling(random.Random(1), {"lang": "en"}, file(heading), next(p for p in functions.calc_places(file(heading)) if p["kind"] == "empty cells"))
+    assert empty("0 to 3 years") is None and empty("Years")["value"] == 0
+    there = lambda heading: [p["kind"] for p in functions.calc_places(file("Years") | {"tabs": [file("Years")["tabs"][0] | {"headings": ["Who", "Years", heading]}]})]
+    assert "corrected cell" in there("Boxes") and "corrected cell" not in there("7月")
+
+
 def test_a_row_far_down_is_asked_for_with_its_number():
     file = {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Who", "Boxes"], "rows": [[f"Farm {n}", "" if n in (5, 190) else n] for n in range(200)]}]}
     known, places = {"lang": "en", "files": {"a.xlsx": file}}, functions.calc_places(file)
@@ -416,7 +432,7 @@ class Looks:
 
 def test_what_nobody_can_see_is_no_task_and_most_of_the_last_changes_are_large(person, monkeypatch):
     monkeypatch.setattr(make, "EACH_FILE", 999)
-    some = [t for what in ("table-work", "page-work") for t in make.pick(picker(person, window=Looks()), 40, 1, (what,))[0]]
+    some = [t for what in ("table-work", "page-work") for t in make.pick(picker(person, window=Looks()), 70, 1, (what,))[0]]
     assert not any("Bold" in t["functions"] for t in some) and {c["alters"] for t in some for c in t["changes"]} == {round(n / make.SCREEN, 5) for n in (1_000, 5_000, 30_000)}
     large, small = (sum(ok(t["changes"][-1]["alters"]) for t in some) / len(some) for ok in (lambda x: x > make.LARGE, lambda x: x < make.SMALL))
     assert large > 0.4 and small < 0.25
@@ -955,7 +971,7 @@ def test_a_file_that_goes_on_under_its_new_name_belongs_to_what_came_before(pers
 
 def test_a_line_has_to_be_understood_as_it_was_meant(person):
     p = picker(person)
-    some = [x for seed in range(3) for x in later(turned(picker(person, seed)))]
+    some = [x for seed in range(4) for x in later(turned(picker(person, seed)))]
     find = lambda ok: next((t, x) for t, x in some if ok(x))
     is_how = lambda kind, how: lambda x: (x["kind"], x["how"]) == (kind, how)
 
@@ -981,7 +997,7 @@ def test_nobody_speaks_again_of_what_has_been_off_since_before():
 
 def test_what_becomes_of_every_single_thing_has_to_be_clear(person):
     p = picker(person)
-    some = [x for seed in range(3) for x in later(turned(picker(person, seed)))]
+    some = [x for seed in range(4) for x in later(turned(picker(person, seed)))]
 
     def states(task, line, off, undone):
         """What is understood when these words stand for all that is off and for all that has to be taken back."""
@@ -1088,9 +1104,20 @@ def test_nobody_says_the_same_words_again():
     ("zh", "算了，把那个公式恢复", "formula SUM", {}, True), ("zh", "算了，把表格恢复原样", "InsertColumnsAfter", None, False), ("zh", "停，把图片恢复", "view.move-to-trash", None, False),
     ("en", "put back the DejaVu Sans on the last slide", "FontDialog font", "DejaVu Sans", True), ("en", "put back the old font on the last slide", "FontDialog font", "DejaVu Sans", False), ("en", "Stop. Put the underlines back on the title.", "UnderlineSingle", None, True),
     ("en", "put the bold title back to normal", "Bold", None, False), ("en", "make it bold", "Italic", None, False), ("zh", "停，恢复删除线", "Strikeout", None, True), ("zh", "停，把加粗的那行恢复原样", "Bold", None, False),
+    ("zh", "先停下，恢复那个工作表保护", "Protect", None, True), ("zh", "先停下，恢复成没有保护的样子", "Protect", None, False), ("zh", "恢复第二页加粗之前的样子", "Bold", None, False), ("zh", "恢复刚才的左右对齐", "CommonAlignJustified", None, True), ("zh", "把下划线去掉，恢复原样", "UnderlineSingle", None, False),
+    ("en", "put back the even justification in that column", "CommonAlignJustified", None, True), ("en", "restore the sheet protection", "Protect", None, True), ("en", "put the merged cells back to how they were", "MergeCells", None, False), ("en", "put the left column back", "CommonAlignLeft", None, False),
 ])
 def test_nobody_wants_something_back_that_was_not_there_before(lang, said, function, value, wrong):
     assert bool(turns.brought(said, lang, [{"function": function, "value": value}])) == wrong
+
+
+@pytest.mark.parametrize(("says", "said", "lang", "found"), [
+    ("column C, “Supplier Rating”, in the tab “Orders”", "No, I meant the supplier column", "en", True), ("column C, “Supplier Rating”, in the tab “Orders”", "No, the other one instead", "en", False),
+    ("row 7, “Garden Hose”, in the tab “Orders”", "Sorry, it should be row seven", "en", True), ("paragraph 2 in the part “Safety”", "No, the second paragraph there", "en", True), ("row 7, “Garden Hose”, in the tab “Orders”", "No, on the orders tab", "en", False),
+    ("column C, “履约评分”, in the tab “总览”", "不对，换成功率评分那列", "zh", False), ("column C, “履约评分”, in the tab “总览”", "不对，是履约评分那列", "zh", True), ("row 7, “水管”, in the tab “总览”", "不对，是第七行", "zh", True),
+])
+def test_somebody_who_meant_another_place_says_which_one(says, said, lang, found):
+    assert (not turns.nameless({"says": says}, said, lang)) == found
 
 
 def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
@@ -1281,11 +1308,13 @@ def test_a_request_about_the_browser_is_understood_by_the_names_of_things(lang):
     copy = asked("Bookmarks: Copy", "bookmark", "fern", "Bookmarks bar/Travel")
     assert not browsing.understood(copy, say("How to repot a fern", "Travel")) and not browsing.understood(copy, say("How to repot a fern", "Garden", "Travel")) and browsing.understood(copy, say("How to repot a fern", "Garden"))
     assert not browsing.understood(asked("History: Delete from history", "page", "roses"), say("Pruning roses | gardenpath.com")) and browsing.understood(asked("History: Delete from history", "page", "roses"), say("Choir plan"))
+    assert not any(" except " in p["says"] and p["path"] in ("Bookmarks bar", "Other bookmarks") for p in browsing.places(WEB, lang)), "nobody knows whether the folders there are meant as well"
     but = asked("Downloads: Delete several", "several downloads", "except")
     assert len(browsing.apart(but)) == 2 and {c["function"] for c in browsing.apart(but)} == {"Downloads: Delete from history"}
     one = [asked("Downloads: Delete from history", "download", "garlic")]
     assert not browsing.slip(one, "take the garlic guide off the download list") and not browsing.slip(one, "把大蒜指南从下载列表里去掉")
-    assert browsing.slip(one, "delete the garlic guide") and browsing.slip(one, "把下载列表里大蒜指南那个文件删掉") and browsing.slip([], "delete all of gardenpath.com")
+    assert browsing.slip(one, "delete the garlic guide") and browsing.slip(one, "把下载列表里大蒜指南那个 pdf 文件删掉") and not browsing.slip(one, "把下载列表里大蒜指南那个文件删掉，文件本身保留") and not browsing.slip(one, "从下载列表里删掉大蒜指南，别删文件")
+    assert browsing.slip([], "delete all of gardenpath.com") and browsing.slip([], "清除gardenpath.com的历史记录")
 
 
 def test_what_is_made_up_for_the_browser_has_no_real_sites_and_nothing_twice():

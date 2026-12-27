@@ -1168,7 +1168,7 @@ def notes(task: Row) -> str:
             out.append(f"- {c['place']['says']} {s.does(c['value'])}{f' ({s.about})' if s.about else ''}")
             continue
         if app == "browsing":
-            out.append(f"- {c['place']['says']}: {browsing.BY_ID[c['function']].does.format(value=c['value'])}")
+            out.append(f"- {c['place']['says']}: {browsing.told(c)}")
             continue
         f = files.BY_ID[c["function"]] if app == "files" else FUNCTIONS[app, c["function"]]
         where = SAY["in_file"].format(name=Path(path).stem) if task["app"] == "several" and path else ""
@@ -1442,7 +1442,7 @@ def only_words(known: Row, a: Row) -> Row:
 def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool]) -> list[str]:
     """Why what the reading model understood is not what was meant. `check` says whether a formula it wrote gives the right thing."""
     # The reading model calls many requests for a formula or for several rows vague, also when it knows exactly what is meant.
-    if answer["sounds"] not in ("clear", "vague" if task.get("what") in ("range", "table work") or any(f.startswith(("formula", "look up")) for f in task["functions"]) else ""):
+    if answer["sounds"] not in ("clear", "vague" if task.get("what") in ("range", "table work") or any(f.startswith(("formula", "look up")) for f in task["functions"]) or any(c["place"]["kind"] in ("several bookmarks", "several downloads") for c in task["changes"]) else ""):
         return [f"it sounds {answer['sounds']}"]
     left = [only_words(known, x) for a in answer["changes"] for x in left_out(known, a) if a["change"] != "open" and not (a["change"] == "other" and re.match(r"(please )?close (that|the|this) |关掉|关闭|把.{0,8}关", a["value"].strip().lower()))]
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]):
@@ -1519,6 +1519,10 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     return f"these words are not {LANGUAGES[known['lang']]}: {', '.join(foreign)}" if foreign else ""
 
 
+# What sounds as if a column were known, and it is the one that somebody wants to know.
+LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
+
+
 def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     this = next((k for k in THIS if task.get("start", {}).get(k)), "")
@@ -1568,6 +1572,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{names[0]}”, and this person does not know that it is called that"
     if task.get("words") == "outcome" and (name := next((n for n in names_of(task, known["lang"]) if (n in said if chinese(n) else re.search(rf"\b{re.escape(n)}", said, re.IGNORECASE))), "")):
         return f"it says “{name}”, and this person does not know that it is called that"
+    if any(isinstance(c.get("value"), dict) and (m := re.match("what stands in the column “(.+?)” for “", c["value"].get("words", ""))) and re.search(LOOKED_FOR.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
+        return "it takes what is wanted for what is looked for"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
@@ -1811,6 +1817,8 @@ def made_clear(task: Row, known: Row) -> list[str]:
         rules.append(SAY["no_people"])
     if part_of_one(task):
         rules.append(SAY["part_of_one"])
+    if any(c["function"].startswith("Downloads: ") for c in changes):
+        rules.append(SAY["downloads_said"])
     return [*dict.fromkeys([*rules, *(SAY["far_down"].format(row=r) for r in far_down(task, known))])]
 
 
