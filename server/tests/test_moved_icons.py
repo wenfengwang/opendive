@@ -36,9 +36,11 @@ def window(seed=2):
     return np.kron(np.random.default_rng(seed).integers(60, 250, (HIGH // 40, WIDE // 40, 3)), np.ones((40, 40, 1), int)).astype(np.uint8)
 
 
-def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2):
+def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2, gray=None):
     """The bar beside a window, with dots at open programs, and perhaps a name beside an icon."""
     p = window(seed).astype(np.int16)
+    if gray is not None:
+        p[:] = gray
     p[:, :BAR] = empty = icons.empty["glass"]
     top = FIRST + low
     line = top + CELL * len(NAMES)
@@ -51,10 +53,10 @@ def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2
     if name:
         r = NAME_HIGH / 2
         y, x = np.mgrid[0:NAME_HIGH, 0:wide] + 0.5
-        inside = np.hypot(np.maximum(np.maximum(r - x, x - wide + r), 0), y - r) <= r
+        away = np.hypot(np.maximum(np.maximum(r - x, x - wide + r), 0), y - r)
         box = p[tops[name] + 18 :, BAR:][:NAME_HIGH, :wide]
-        box[inside] = 34
-        box[inside & (abs(y - r) > r - 1)] = 70
+        box[away <= r] = 70
+        box[away <= r - 1] = 34
     return np.clip(p, 0, 255).astype(np.uint8)
 
 
@@ -214,6 +216,13 @@ def test_a_name_moves_with_its_icon_and_shows_what_was_under_it(icons):
     free = np.ones((HIGH, WIDE), bool)
     free[:, :BAR] = free[top : top + NAME_HIGH, BAR : end + 3] = False
     assert np.array_equal(pictures["b"][free], plain[free])
+
+
+@pytest.mark.parametrize("gray", [None, 0, 34, 69, 70, 255])
+def test_where_a_name_ends(icons, gray):
+    for wide in (56, 90, 255):
+        p = picture(icons, name="writer", wide=wide, gray=gray)
+        assert name_beside(p, bar_of(p, icons))[2] == BAR + wide - 1
 
 
 def test_a_name_that_no_picture_of_the_session_explains(icons):

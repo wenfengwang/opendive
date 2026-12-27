@@ -170,16 +170,14 @@ def _behind(part: np.ndarray, old: np.ndarray, new: np.ndarray) -> np.ndarray:
 
 
 def _name_end(picture: np.ndarray, top: int) -> int | None:
-    """Where the box of a name ends if one begins at this height beside the bar."""
+    """Where the box of a name ends if one begins at this height beside the bar. Some windows have the color of its frame, so its dark inside shows the end."""
     if top + NAME_HIGH >= HIGH:
         return None
     part = picture[top : top + NAME_HIGH].astype(np.int16)
     if np.abs(part[4:-4, 79:82] - 34).max() > 6 or np.abs(part[[0, -1], 88:96] - 70).max() > 8 or np.abs(part[1, 88:96] - 34).max() > 14:
         return None
-    x = 88
-    while x < 700 and np.abs(part[[0, -1], x] - 70).max() <= 8:
-        x += 1
-    return x + 13
+    dark = part[3, 88:].max(1) <= 50
+    return None if dark.all() else 88 + int(dark.argmin()) + 6
 
 
 def name_beside(picture: np.ndarray, bar: Bar) -> tuple[int, int, int] | None:
