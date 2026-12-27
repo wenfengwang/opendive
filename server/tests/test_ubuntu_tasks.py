@@ -2045,6 +2045,14 @@ def test_numbers_are_said_as_people_say_them(written, said):
     assert make.numbers_said("the tab Plan 2027, 1月10日", ["Room 12"], written) == said
 
 
+def test_a_number_in_a_name_may_be_said_in_words():
+    place = {"kind": "table column", "at": [{"table": 0, "cells": "C1"}], "says": "column 3 of the table in the document, “10月”"}
+    task = {"app": "swriter", "functions": ["DeleteColumns"], "goal": {"file": "汇总.docx"}, "changes": [{"function": "DeleteColumns", "place": place, "value": None}], "start": {}}
+    known = {"lang": "zh", "files": {"汇总.docx": {"kind": "docx", "blocks": [{"table": [["项目", "9月", "10月"], ["水费", "31", "28"]]}]}}}
+    assert "which row or column" in make.slip(task, known, "打开汇总，把九月那一列删掉") and not make.slip(task, known, "打开汇总，把十月那一列删掉")
+    assert make.mentions("make the fee for room twelve bold", "Room 12") and not make.mentions("make the fee for room two bold", "Room 12")
+
+
 def test_a_heading_of_the_third_level_is_no_size_of_letters():
     known = {"lang": "zh", "files": {"a.docx": {"kind": "docx", "blocks": [{"words": "聚餐安排", "style": "Heading 2"}]}}}
     task = {"app": "swriter", "functions": ["Heading3ParaStyle"], "goal": {"file": "a.docx"}, "changes": [{"function": "Heading3ParaStyle", "value": None, "place": {"kind": "heading", "at": [{"paragraphs": [0, 0]}], "says": "the heading “聚餐安排”"}}]}

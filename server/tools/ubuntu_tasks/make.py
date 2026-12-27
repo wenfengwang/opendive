@@ -1766,6 +1766,11 @@ def numbers_said(contents: str, typed: list[str], request: str) -> str:
     return re.sub(f"(?<=[\u4e00-\u9fff]) (?=[{spoken.DIGITS}两十百])|(?<=[{spoken.DIGITS}两十百千万]) (?=[\u4e00-\u9fff])", "", out) if zh and out != request else out
 
 
+def mentions(said: str, name: str) -> bool:
+    """Whether a name on the screen is in a request, as it stands there or with its numbers as people say them."""
+    return any(norm(x) in norm(said) for x in (name, numbers_said("", [], name)))
+
+
 def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     """What is wrong with a request that nobody would say out loud like this, or nothing. Words that stand in the files may be said as they stand there."""
     rest = said
@@ -1991,7 +1996,7 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "a heading is one line, and not the text below it"
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
             return "the text under a title is more than one line"
-        if place["kind"] in ("table row", "table column") and not this and not (any(norm(w) in norm(said) for w in re.findall("“(.*)”", place["says"])[0].split(", ") if norm(w)) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)):
+        if place["kind"] in ("table row", "table column") and not this and not (any(norm(w) and mentions(said, w) for w in re.findall("“(.*)”", place["says"])[0].split(", ")) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)):
             return "it does not say which row or column of the table is meant"
         if c["function"] == "InsertObjectChart" and chinese(said) and re.search({"column": "条形", "bar": "柱"}.get(c["value"]["type"], "柱|条形"), said):
             return "columns that stand are 柱状图, and bars that lie are 条形图"
@@ -2043,7 +2048,7 @@ def rowless(task: Row, known: Row, said: str) -> str:
         whole, here = norm(name), norm(said)
         # Two Chinese characters of it are enough, or any other word.
         parts = [whole[n : n + 2] for n in range(len(whole) - 1)] if chinese(name) else [norm(w) for w in re.findall(r"[^\W\d_]{3,}", name)]
-        there = (int(day[1]), int(day[2])) in spoken.days(said, known["lang"]) if day else any(x in here for x in (whole, *parts)) or loosely(name).strip() in loosely(said) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)
+        there = (int(day[1]), int(day[2])) in spoken.days(said, known["lang"]) if day else mentions(said, name) or any(x in here for x in parts) or loosely(name).strip() in loosely(said) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)
         if not there and not spoken.says(said, number, known["lang"]) and not re.search(rf"(?<!\d){number}(?!\d)", said):
             return name
     return ""
