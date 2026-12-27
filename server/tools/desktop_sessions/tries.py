@@ -1,6 +1,6 @@
 """A trained model does every task several times by itself and in real time. Nobody helps it, and nobody takes over. Only what is different in the user's files and settings at the end decides whether it was right.
 
-The tasks are in LibreOffice (ubuntu_tasks) or in the programs of desktop_programs.
+The tasks are in the usual programs of the Ubuntu desktop (ubuntu_tasks) or in those of desktop_programs.
 
 All tries of a task have the same recording, the same beginning and the same first screen, so they differ only in what the model draws at random.
 Several desktops take turns with one session of the model, because it is needed only while somebody speaks and it works, and not while a desktop starts or is looked through.
