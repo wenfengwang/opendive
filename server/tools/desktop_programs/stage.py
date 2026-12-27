@@ -2,6 +2,7 @@
 
     stage = Stage(desktop, eyes, programs, starts)
     stage.begin(row)         the files and settings of row["start"], the program with its window where row["view"] says
+    stage.shuffle(row, rng)  for a recording: other programs in the dock, in another order
     stage.end() -> changes   saves what is open, closes the program and compares everything that has been written down with a program that was only opened
 
 A folder of starts has for each of them the files of the user (`home`, `settings`), how the program is started (`start.json`) and what it writes
@@ -11,6 +12,7 @@ down although nobody has done anything (`idle.json`). If a program shows somethi
 `row["also"]` is a second window of the program that is open in front of the first one: its command and its place.
 """
 
+import ast
 import json
 import random
 import re
@@ -18,11 +20,12 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+from desktops import dock
 from desktops.desktop import Desktop
 
 from .eyes import Eyes, Row, calm
 from .person import Person, Stuck, hurry
-from .steps import find, front, label
+from .steps import OPEN, docked, find, front, label
 
 OPENS_SECONDS = 40.0
 # How the desktop looks when the request comes: the window is in front, another one lies over it, it is hidden, or the program has not been started.
@@ -30,6 +33,7 @@ VIEWS = {"front": 0.7, "covered": 0.12, "hidden": 0.08, "closed": 0.1}
 FULL = 0.5
 SMALLEST, SCREEN = (900, 640), (70, 27, 1920, 1080)
 OTHERS = (["nautilus", "/home/user/Documents"], ["gedit"], ["totem"], ["eog"])
+DOCK = "setting org/gnome/shell favorite-apps"
 
 
 def place(rng: random.Random, full: float = FULL) -> Row:
@@ -80,6 +84,7 @@ class Stage:
     def begin(self, row: Row) -> None:
         self.start = json.loads((self.starts / row["start"] / "start.json").read_text(encoding="utf-8"))
         self.eyes.ask("again", at=f"{self.within}/{row['start']}")
+        self.order: list[str] = []
         self.cover, self.saves = row["cover"]["command"][0] if "cover" in row else None, row.get("saves", self.start.get("saves", ()))
         for command in self.start.get("beside", ()):
             self.eyes.ask("launch", command=command)
@@ -103,6 +108,12 @@ class Stage:
             self.open([*row["cover"]["command"]])
             self.put(row["cover"]["place"])
         calm(self.desktop, 0.5)
+
+    def shuffle(self, row: Row, rng: random.Random) -> None:
+        """What the steps click on keeps a place in the dock. A program that is open without one gets none, and one that is still closed is only to be found in the list of all programs. So then nothing comes into the dock that is not usually there, as `meant` has asked about no other."""
+        running = [program for program, icon in dock.icons(self.desktop).items() if not icon.own]
+        among = ast.literal_eval(self.usual[DOCK]) if row.get("view") == "closed" else {*dock.programs(self.desktop)} - {*running}
+        self.order = dock.shuffle(self.desktop, rng, docked(row) - {OPEN}, among, max(1, len(running)))
 
     def save(self) -> None:
         """What is open is written down by the one who checks, with the keys of the program."""
@@ -132,6 +143,8 @@ class Stage:
         self.save()
         self.left = self.eyes.ask("close", seconds=self.start.get("closes", 4))["left"]
         kept = self.eyes.ask("keep")["kept"]
+        if self.order and kept.get(DOCK) == str(self.order):
+            del kept[DOCK]
         idle = json.loads((self.starts / self.start["name"] / "idle.json").read_text(encoding="utf-8"))
         changed = {k: v for k, v in differ(idle["kept"], kept, self.usual).items() if k not in idle["moving"]}
         for name in self.eyes.ask("noise", names=[*changed])["noise"]:
