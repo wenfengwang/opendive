@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Result, Scroll, Settings, Status, TypeText, to_commands
 from desktops.episode import User
 from desktops.voice import Clip, clip_id
@@ -22,6 +22,7 @@ from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
 from office_sessions.convert import after_failing, after_slips, convert, idle, in_vain, prompt, said_midway, say, without_waiting
+from office_sessions.eyes import Eyes
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
@@ -904,6 +905,14 @@ class Naming(SmallOffice):
             pixels[y + 20 : y + 64, x - 30 : x + 30] = 20
             pixels[y + 35 : y + 50, x - 20 : x + 20 : 4] = 255
         return SimpleNamespace(pixels=pixels)
+
+
+def test_letters_are_only_where_the_picture_shows_them():
+    page = Image.new("RGB", (1920, 1080), "white")
+    ImageDraw.Draw(page).text((300, 200), "Software Updates and Fixes", fill="black", font=ImageFont.load_default(40))
+    eyes = Eyes.__new__(Eyes)
+    eyes.desktop = SimpleNamespace(screen=lambda: SimpleNamespace(pixels=np.asarray(page)))
+    assert eyes.written([300, 200, 780, 245]) and not eyes.written([300, 250, 780, 295]) and not eyes.written([20, 200, 200, 245])
 
 
 def test_it_waits_for_the_name_of_what_is_under_the_pointer(codec, monkeypatch):

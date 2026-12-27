@@ -17,6 +17,8 @@ CODE = (Path(__file__).parent / "inside.py").read_text(encoding="utf-8")
 ANSWER_SECONDS = 60.0
 # The color around selected cells, and the size of the small square at their corner.
 FRAME, SQUARE = (233, 84, 32), 5
+# How far the color of a letter is from what is behind it, and how much of the place the letters cover.
+INK, COVERED = 90, 0.04
 Row = dict[str, Any]
 Box = list[int]
 
@@ -62,6 +64,13 @@ class Eyes:
         part = (np.abs(self.desktop.screen().pixels[top : top + 16, left : left + 76].astype(int) - FRAME) < 40).all(2)
         found = [(x, y) for y in range(part.shape[0] - SQUARE + 1) for x in range(part.shape[1] - SQUARE + 1) if part[y : y + SQUARE, x : x + SQUARE].all()]
         return [left + found[0][0], top + found[0][1], left + found[0][0] + SQUARE, top + found[0][1] + SQUARE] if found else None
+
+    def written(self, box: Box) -> bool:
+        """Whether there are letters around the middle of a box. LibreOffice puts the lines of a text that shrinks to fit its frame lower than they are drawn."""
+        left, top, right, bottom = (round(a) for a in box)
+        across, down = (right - left) // 4, (bottom - top) // 4
+        part = self.desktop.screen().pixels[max(0, top + down) : bottom - down, max(0, left + across) : right - across].astype(int)
+        return bool(part.size) and (np.abs(part - np.median(part, axis=(0, 1))) > INK).any(axis=2).mean() > COVERED
 
 
 def middle(box: Box) -> tuple[float, float]:

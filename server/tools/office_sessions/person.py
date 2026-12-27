@@ -1091,7 +1091,7 @@ class Person:
             yield from self.reach_slide_cell(at)
             return
         lines = [line for line in shape["lines"] if line["text"].strip()]
-        spot = self.rng.choice(lines)["box"] if lines else shape["box"]
+        spot = self.rng.choice([line for line in lines if self.eyes.written(line["box"])] or lines[:1])["box"] if lines else shape["box"]
         whole = at.get("whole") or name == "fill"
         page = place["page"]
         for _ in range(6):
