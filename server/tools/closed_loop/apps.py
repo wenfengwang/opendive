@@ -11,6 +11,7 @@ from .desktop import Desktop
 from .world import SPECS, Snapshot, World
 
 SID = "dev"
+SMALL_PAGE = (900, 600)
 
 
 class App:
@@ -36,6 +37,21 @@ class MadeApp(App):
     start: str
     size: tuple[int, int] = App.size
     scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class SmallPage(App):
+    """A page of MiniWoB++, which judges itself, in a window as large as LiveStage opens it. `pages` is the folder with all of them on this machine.
+
+    Its only episode takes `seconds`. It begins `before` seconds before the user has finished, or at once if nobody speaks. `covered` hides what the page asks for.
+    """
+
+    pages: str
+    page: str
+    seed: int
+    seconds: float
+    before: float | None = None
+    covered: bool = False
 
 
 @dataclass(frozen=True)
@@ -109,7 +125,23 @@ def open_made(d: Desktop, world: World, app: MadeApp) -> None:
         time.sleep(0.1)
 
 
+def open_small_page(d: Desktop, world: World, app: SmallPage) -> None:
+    SPECS["miniwob"] = {"seed": app.seed, "seconds": app.seconds, "before": app.before, "covered": app.covered}
+    d.launch_chrome(f"http://127.0.0.1:{world.port}/static/miniwob/{app.page}.html")
+    end = time.time() + 25
+    while not (snap := world.latest(SID)) or (snap.geom["iw"], snap.geom["ih"]) != SMALL_PAGE:
+        if time.time() > end:
+            raise RuntimeError("the page did not open")
+        if snap:
+            width, height = (side + snap.geom[outer] - snap.geom[inner] for side, outer, inner in zip(SMALL_PAGE, ("ow", "oh"), ("iw", "ih")))
+            d.place("Chromium", (app.size[0] - width) // 2, (app.size[1] - height) // 2, width, height)
+        time.sleep(0.3)
+
+
 def open_app(d: Desktop, world: World, app: App, workdir: Path) -> AppObserver | None:
+    if isinstance(app, SmallPage):
+        open_small_page(d, world, app)
+        return None
     if isinstance(app, MadeApp):
         open_made(d, world, app)
         return None

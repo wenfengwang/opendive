@@ -28,6 +28,7 @@ CONDITIONS = {
 }
 OSWORLD, OFFICE, UBUNTU, UNSEEN = "OSWorld", "LibreOffice", "Ubuntu desktop", "Programs that no training has shown"
 MADE_APPS = "Applications that a model wrote and no training has shown"
+PAGES = "Pages of MiniWoB++, as LiveStage opens them"
 NOBODY, POPUPS, TURNS = "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
 IN_TURN = "The user asks for one thing after another"
 POOL = "Our own requests, with all that the user says in between"
