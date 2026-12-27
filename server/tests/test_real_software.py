@@ -214,6 +214,16 @@ def test_a_step_that_changed_a_setting_is_not_in_vain():
         assert real.in_vain(out) == wanted
 
 
+def test_marking_a_folder_is_in_vain_if_nothing_has_changed_until_it_is_done_again():
+    mark = Press("ctrl+d")
+    rows = (mark, screen(1), True), (ONE, screen(1)), (mark, screen(2), True), (FINISH, screen(2))
+    for states, wanted in (((0, 0, 0, 1), [0]), ((0, 1, 1, 2), []), ((0, 0, 0, 0), [])):
+        out = steps(*rows)
+        for step, state in zip(out, states):
+            step.state = state
+        assert real.in_vain(out) == wanted
+
+
 def chart(*names):
     """What a teacher does who opens these menus of the spreadsheet, the last of them to insert a chart."""
     opens = [Click((real.MENUS_OF["scalc"][name], real.MENU_ROW + 1)) for name in names]
@@ -335,6 +345,35 @@ def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
         (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", True, False)]
     # Nobody has asked for the file to be saved.
     assert others == [[move for move in saved if move[0] != SAVE]] * 2
+
+
+def test_a_click_that_comes_again_twice_is_left_out():
+    twice = Click((252, 500), count=2)
+    before, after = screen(1), screen(2)
+    for first, wanted in ((ONE, [(twice, before)]), (TWO, [(TWO, before), (twice, after)]), (Click((250, 500), "right"), [(Click((250, 500), "right"), before), (twice, after)])):
+        found = real.directly([real.Move(first, before), real.Move(twice, after)], "files")
+        assert [(move.action, move.screen) for move in found] == wanted
+
+
+@pytest.mark.parametrize("app, name, between, wanted", [
+    ("files", "Plan 2.docx", [Press("ctrl+a")], ["Plan 2"]),
+    ("files", "Plan.tar.gz", [ONE, TypeText("ctrl+a"), Press("ctrl+a"), TypeText("Plan.tar.gz"), Press("ctrl+a")], ["Plan"]),
+    ("files", "Plan", [Press("ctrl+a")], ["Plan", Press("ctrl+a"), "Plan"]),
+    ("files", "Plan.docx", [Press("enter"), Press("f2")], ["Plan.docx", Press("enter"), Press("f2"), "Plan.docx"]),
+    ("scalc", "Plan.docx", [Press("ctrl+a")], ["Plan.docx", Press("ctrl+a"), "Plan.docx"]),
+])
+def test_a_new_name_is_typed_without_the_ending_if_that_would_be_there_twice(app, name, between, wanted):
+    end = [Press("enter"), FINISH]
+    wanted = [TypeText(each) if isinstance(each, str) else each for each in wanted]
+    for start in real.Move(Press("f2"), None), real.Move(ONE, None, "Click on the Rename option in the menu"):
+        found = real.directly([start, *(real.Move(action, None) for action in (TypeText(name), *between, TypeText(name), *end))], app)
+        assert [move.action for move in found] == [start.action, *wanted, *end]
+
+
+def test_a_name_that_was_right_at_once_or_that_is_typed_elsewhere_stays_as_it_is():
+    everything = Press("ctrl+a"), TypeText("Plan.docx"), Press("enter")
+    for actions in ((Press("f2"), *everything[1:]), (Press("f2"), *everything), (ONE, TypeText("Plan.docx"), *everything)):
+        assert [move.action for move in real.directly([real.Move(action, None, "Click on the name") for action in actions], "files")] == [*actions]
 
 
 def test_nobody_uses_a_run_if_it_is_unknown_what_was_changed_on_the_way(monkeypatch):
