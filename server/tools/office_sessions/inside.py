@@ -406,7 +406,7 @@ def look(ask):
             out["windows"].append({"role": "frame", "title": window.get_name(), "box": box(window)})
             continue
         out["windows"].append({"role": "dialog" if role == "frame" else role, "title": window.get_name(), "box": box(window), "modal": "modal" in states(window), "items": widgets(window)})
-    out["title"] = frame.get_name()
+    out["title"], out["frame"] = frame.get_name(), box(frame)
     out["front"] = bool(out["menus"]) or any("active" in states(w) for w in windows)
     if folder and out["manager"]["front"]:
         if out["front"]:

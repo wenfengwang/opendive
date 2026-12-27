@@ -13,12 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clear_moments.early import heard
-from sd_server.native.format import Status, action_to_json
+from sd_server.native.format import Action, Status, action_to_json
 from sd_server.native.session_file import Session, StoredUnit, read
 
 GROUPS = DESKTOPS, SMALL, PEOPLE, REAL = "our own desktops", "small applications", "recorded by people", "other real software"
 SOURCES = {"OpenDive desktop applications": DESKTOPS, "OpenDive runtime for made applications": SMALL, "xlangai/AgentNet": PEOPLE, "OS-Copilot/OS-Atlas-data": PEOPLE}
 QUIET, FINAL = (0, 0.2, 1, 2, 3, 4, 5, 6), (0, 1, 2, 3)
+STEPS = {0: "none", 1: "1", 2: "2 or 3", 4: "4 to 7", 8: "8 or more"}
 CONTROLS = (
     (r"os\.(app|grid)_", "open another application"),
     (r"mail\.(row|cb)_", "a mail in the list"),
@@ -86,17 +87,21 @@ def answers(session: Session, request: Request) -> Iterator[tuple[int, str]]:
         yield k, "not learned" if not unit.learn else "acts" if unit.reply.action else "waits for more" if more else "waits after the end"
 
 
+def kind(action: Action) -> str:
+    (name, body), = action_to_json(action).items()
+    if name == "CLICK" and isinstance(body, dict):
+        return "right click" if body.get("button") == "right" else {2: "double click", 3: "triple click"}.get(body.get("count"), "click")
+    return name.lower()
+
+
 def need(session: Session, unit: StoredUnit) -> str:
     """What a step needs: on our own desktops by the control, in small applications as their maker says, and in other sessions by the kind of action."""
-    where, target = origin(session), unit.info.get("target") or ""
-    (name, body), = action_to_json(unit.reply.action).items()
-    if name == "CLICK" and isinstance(body, dict):
-        name = "right click" if body.get("button") == "right" else {2: "double click", 3: "triple click"}.get(body.get("count"), "click")
+    where, target, name = origin(session), unit.info.get("target") or "", kind(unit.reply.action)
     if where == DESKTOPS:
-        if name == "HOVER" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
+        if name == "hover" and re.search(r"\.(list|page|grid|rail|side|main)$", target):
             name = "scroll"
-        return next((what for rule, what in CONTROLS if re.match(rule, target)), name.lower())
-    return session.info.get("first", name.lower()) if where == SMALL else name.lower()
+        return next((what for rule, what in CONTROLS if re.match(rule, target)), name)
+    return session.info.get("first", name) if where == SMALL else name
 
 
 def program(session: Session, k: int) -> str:
@@ -108,6 +113,16 @@ def program(session: Session, k: int) -> str:
 def span(bounds: Sequence[float], seconds: float) -> str:
     k = max(n for n, bound in enumerate(bounds) if bound <= seconds)
     return f"{bounds[k]} to {bounds[k + 1]} s" if k + 1 < len(bounds) else f"{bounds[k]} s or more"
+
+
+def ends(session: Session) -> Iterator[tuple[str, str]]:
+    """For each action, how many steps the model has taken since it last said that a task was done or can't be done, and whether it says so now or goes on. An interrupt is neither of them, and it isn't a step."""
+    steps = 0
+    for unit in session.units:
+        if unit.reply.action and unit.reply.action != Status("interrupt"):
+            done = isinstance(unit.reply.action, Status)
+            yield next(name for least, name in reversed(STEPS.items()) if least <= steps), ("done" if done else "goes on") + ("" if unit.learn else ", not learned")
+            steps = 0 if done else steps + 1
 
 
 def count(session: Session) -> Counter:
@@ -122,6 +137,7 @@ def count(session: Session) -> Counter:
     for part in ("all", "made" if made else "real"):
         counts.update({(part, "sessions"): 1, (part, "learned"): learned})
     counts.update(("program", where, "all" if made else program(session, k)) for k in learning)
+    counts.update(("steps", where, *end) for end in ends(session))
     if wrong := info.get("wrong_places"):
         counts["wrong places", min(wrong, 3), where] += 1
     counts.update({
@@ -210,6 +226,10 @@ def report(lists: dict[str, Counter]) -> str:
         ]),
         table("How many wrong places in a row the model goes to before it finds the right one", "Wrong places", places, [
             (label, lambda c, n=n: [f"{c['wrong places', n, where]:,}" for where in places]) for n, label in ((1, "1"), (2, "2"), (3, "3 or more"))
+        ]),
+        table("How many steps come before the model says that it's done, or that it can't be done", "Steps", ("it says so", "share of what it learns there", "it says so, but that isn't learned"), [
+            (f"{where}: {name}", lambda c, at=("steps", where, name): (f"{c[*at, 'done']:,}", share(c[*at, "done"], c[*at, "done"] + c[*at, "goes on"]), f"{c[*at, 'done, not learned']:,}"))
+            for where in GROUPS for name in STEPS.values()
         ]),
         table("How long the user has been quiet before a step that can't be taken back", "Quiet for", when, [(name, numbers("final", name, of=when)) for name in (span(FINAL, bound) for bound in FINAL)]),
     ])

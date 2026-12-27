@@ -89,6 +89,16 @@ def test_which_program_an_action_is_in():
     assert count(session(4, {2: StoredUnit(reply=CLICK)}, [], SMALL, app="a0001"))["program", SMALL, "all"] == 1
 
 
+def test_how_many_steps_come_before_it_says_that_its_done():
+    replies = CLICK, FINISH, CLICK, Reply(action=Status("interrupt")), CLICK, FINISH, CLICK, Reply(action=Status("impossible"))
+    acts = {k: StoredUnit(reply=reply, learn=k not in (6, 7)) for k, reply in enumerate(replies, 1)}
+    counts = count(session(9, acts, said((0.2, 0.9)), PEOPLE))
+    assert {key[2:]: n for key, n in counts.items() if key[0] == "steps"} == {
+        ("none", "goes on"): 2, ("1", "done"): 2, ("1", "goes on"): 1, ("2 or 3", "done, not learned"): 1, ("none", "goes on, not learned"): 1}
+    text = report({"one": counts})
+    assert "| recorded by people: 1 | 2 | 67% | 0 |\n| recorded by people: 2 or 3 | 0 |  | 1 |" in text and "recorded by people: none" not in text
+
+
 def test_how_many_wrong_places_come_first():
     counts = count(session(1, {}, [], wrong_places=1)) + count(session(1, {}, [], wrong_places=5)) + count(session(1, {}, [], SMALL))
     assert {key[1:]: n for key, n in counts.items() if key[0] == "wrong places"} == {(1, REAL): 1, (3, REAL): 1}

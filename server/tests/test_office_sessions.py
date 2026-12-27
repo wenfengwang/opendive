@@ -13,7 +13,7 @@ from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Res
 from desktops.episode import User
 from desktops.voice import Clip, clip_id
 from sd_server.native.session_file import StoredUnit, check, write
-from small_office import SmallOffice, SmallTerminal, SmallWriter, catalog
+from small_office import GRID, SmallOffice, SmallTerminal, SmallWriter, catalog
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 from ubuntu_tasks.compare import differences
@@ -26,7 +26,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, hurry, letter
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter
 from office_sessions.record import as_expected, later, luck, plan, said_later
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
@@ -156,13 +156,17 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
         assert given is None or len(office.given) == given and office.given[1] == "Undo"
 
 
-def test_it_points_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
+def test_it_points_anywhere_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
+    places = set()
     for seed in range(10):
         office = SmallOffice(used=(3, 80))
         moves = [move for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="Make the cell under it italic"), seed, planned=["beside"])]
         first = next(n for n, move in enumerate(moves) if isinstance(move.action, Scroll))
         assert isinstance(moves[first - 1].action, Hover) and all(abs(move.action.delta) <= 6 for move in moves if isinstance(move.action, Scroll))
         assert "write the new value" not in [move.what for move in moves] and marked(office, "Italic") == {"B70"}
+        places.add(moves[first - 1].action.point)
+    left, top, right, bottom = [*grid(*GRID[:2]), *grid(*GRID[2:])]
+    assert len(places) == 10 and all(left < x < right and top < y < bottom for x, y in places) and max(x for x, _ in places) - min(x for x, _ in places) > (right - left) / 4
 
 
 def test_keys_select_a_part_of_a_table_that_goes_on_for_many_screens():
@@ -288,12 +292,21 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
 
 def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
     monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
-    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "front": False, "t": t} | more
+    person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "windows": [], "front": False, "t": t} | more
     person.now |= {"manager": {"title": "Home", "front": True}}
     opened, own = lambda: next(person.open("Documents/List.xlsx")).until, {"title": "List.xlsx - LibreOffice Calc", "open": ["List.xlsx"]}
-    first, behind = opened(), opened()
+    first, second, behind = opened(), opened(), opened()
     assert opened()(look(1, front=True, **own)) and [first(look(0)), first(look(1, **own)), first(look(2, **own))] == [False, False, True]
+    beside_another = {"title": "Old.xlsx - LibreOffice Calc", "open": ["Old.xlsx", "List.xlsx"], "windows": [{"role": "frame", "title": own["title"], "box": [72, 27, 1920, 1080]}]}
+    assert [second(look(1, front=True, **beside_another)), second(look(2, **beside_another))] == [False, True]
     assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
+
+
+def test_a_new_window_is_clicked_on_at_its_title_whatever_libreoffice_says_about_its_place():
+    person, old, full = Person(SmallOffice(), KNOWN, random.Random(1)), [347, 44, 2001, 1032], [72, 27, 1920, 1080]
+    for others, frame, title in (([], full, [272, 39, 772, 55]), ([], [267, 149, 2115, 1202], [272, 39, 772, 55]), ([], [267, 149, 1467, 949], [467, 161, 967, 177]), ([("New.docx - LibreOffice Writer", full), ("Notes.docx - LibreOffice Writer", old)], old, [272, 39, 772, 55])):
+        person.now |= {"front": False, "title": "Old.xlsx - LibreOffice Calc", "frame": frame, "windows": [{"role": "frame", "title": name, "box": box} for name, box in others]}
+        assert next(person.awake("New.docx")).box == title
 
 
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
@@ -307,12 +320,34 @@ def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():
         moves = lambda request: what(work(SmallOffice(), task(typed(name, value, "F6"), request=request)))
         assert "go there" in moves("Put it into F6") and "click on the cell" not in moves("Put it into F6")
         assert "go there" not in moves("Put it into the 6th row") and "click on the cell" in moves("Put it into the 6th row")
+    italic = lambda request: [what(work(SmallOffice(), task(step("Italic", {"cells": "B6"}), request=request), seed)) for seed in range(20)]
+    assert any("go there" in moves for moves in italic("Make B6 italic")) and all("click on the cell" in moves for moves in italic("Make the price in the 6th row italic"))
+
+
+def test_a_heading_that_has_been_in_view_is_not_looked_at_again():
+    for seed in range(12):
+        office, row = SmallOffice(used=(3, 80)), task(typed("formula", "=SUM(B2:B81)", "B82"), request="Under Price, put the sum of all of them")
+        row["changes"][0]["place"]["says"], office.words["One", 1, 0] = "the empty cell under the column “Price”", "Price"
+        last_in_view = [last for *_, last in before_writing(office, row, seed)]
+        assert last_in_view == sorted(last_in_view)
+
+
+def test_a_cell_is_clicked_on_if_the_one_beside_it_is_to_be_taken_first():
+    for seed in range(10):
+        office = SmallOffice()
+        moves = [move for move, _ in work(office, task(typed("value", 42, "E6"), request="Put 42 into E6"), seed, planned=["beside"])]
+        assert [(move.what, move.slip) for move in moves[:2]] == [("click on the cell", "beside"), ("click on the cell", "")] and office.words["One", 4, 5] == "42"
 
 
 def test_a_row_is_selected_at_its_head_to_freeze_those_above_it():
     office = SmallOffice()
     moves = work(office, task(step("FreezePanes", {"cells": "A4"})))
     assert moves[0][0].what == "select it at its head" and office.chosen == [(0, 3, 1023, 3)] and office.given == ["FreezePanes"]
+
+
+def test_nothing_is_selected_to_freeze_the_first_row():
+    office = SmallOffice()
+    assert what(work(office, task(step("FreezePanesRow", {"cells": "A2"})))) == ["open the menu View", "menu: View > FreezePanesRow"] and office.given == ["FreezePanesRow"]
 
 
 FILLED = {"at": {"sheet": "One", "cells": "E2:E8"}, "name": "formula", "args": {"formula": "=B2*2"}}
@@ -556,6 +591,11 @@ def test_it_writes_over_what_stands_in_a_field():
     moves = [move.action for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="B 70"), seed=next(s for s in range(50) if "go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), s))))]
     written = next(n for n, action in enumerate(moves) if isinstance(action, TypeText))
     assert moves[written - 1] == Press("ctrl+a") or moves[written - 1].count == 3
+    for seed in range(10):
+        office = SmallOffice()
+        office.height = ""
+        moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
+        assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
 
 
 class Begun:
@@ -902,6 +942,16 @@ def test_a_number_that_another_file_needs_is_selected_where_it_stands():
     assert office.chosen == [(2, 59, 2, 59)] and moves[-1] == "click on the number" and "scroll to the row" in moves
 
 
+def test_the_heading_above_a_number_has_been_in_view_before_it_is_selected():
+    for top in (0, 30, 50):
+        office, tops = SmallOffice(used=(3, 80)), [top]
+        ask, office.top, office.words["One", 2, 0] = office.ask, top, "Price"
+        office.ask = lambda what, ask=ask, **more: {"sheet": "One", "cells": "C60", "holds": "42"} if what == "entry" else ask(what, **more)
+        person = Person(office, KNOWN, random.Random(1))
+        hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, "cell B2, column “Price” of the row “Boat”"), seen=lambda move, look, right, tops=tops: tops.append(look["chosen"]["seen"][1]))
+        assert office.chosen == [(2, 59, 2, 59)] and 0 in tops and tops[tops.index(0) :] == sorted(tops[tops.index(0) :])
+
+
 def test_what_stands_at_the_end_of_a_line_is_selected_as_a_whole():
     ways = Counter()
     for seed in range(20):
@@ -1025,10 +1075,11 @@ def test_a_run_becomes_a_session(ran, codec, tmp_path):  # noqa: F811
     for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
         Image.new("RGB", (64, 72), colour).save(run / f"{number}.png")
     (run / "result.json").write_text(json.dumps({"notes": {"1": {"slip": "missed", "what": "menu: Format"}}, "seed": 1, "pointer": False, "slips": ["missed"], "clothes": "maximized"}))
-    row = task(step(".uno:Bold", {"cells": "B2"}), request="Click.", lang="en", functions=[".uno:Bold"], sources={"contents": "a program", "license": "Apache-2.0"})
+    row = task(step(".uno:Bold", {"cells": "B2"}), request="Click.", lang="en", functions=[".uno:Bold"], sources={"contents": "see files", "files": {"a.xlsx": {"title_of_source": "A table", "version": "v1", "license": "CC-BY-4.0", "source": "https://example.org/1"}}, "license": "Apache-2.0"})
     out = convert("office-1", run, row, [(clips, clip_id("Click."))], tmp_path, codec)
     assert [(unit.reply.action, unit.learn) for unit in out.units if unit.reply.action] == [(Click((100, 100)), False), (Click((120, 100)), True), (Status("finish"), True)]
     assert (out.info["request"], out.info["words"], out.info["window"]) == ("Click.", [{"t": 1.1, "end": 1.2, "text": "Click"}], "maximized")
+    assert "A table" in (names := [source.name for source in out.sources]) and "see" not in names
     write(tmp_path / "office.jsonl", [out])
     assert check([tmp_path / "office.jsonl"], codec) == []
 
