@@ -29,11 +29,11 @@ from closed_loop.tasks_world import calendar as cal
 from closed_loop.tasks_world.core import mentions, tok
 
 from . import absent, asks, spoken
-from .absent import ABSENT, Thing, altered, answer, at_the_end, first_said, only_this, part, sentence, shared_words, tried
+from .absent import ABSENT, Thing, altered, answer, at_the_end, first_said, only_this, part, sentence, shared_words, straight, tried
 from .asks import REASON, SHORT, wish
 from .contents import HERE, Bad
 from .kinds import kinds
-from .make import Picker, alike, by_the_words, confirmed, understood
+from .make import Picker, alike, by_the_words, confirmed, note, understood
 from .make import finish as whole_request
 from .model import Model
 from .operations import OPERATIONS
@@ -591,7 +591,7 @@ def further_away(w: World, there: Row) -> list[Row]:
             parts["facts"][f"mail.{mail_of(change)}.folder"] = folder
 
         away = World(altered(w.folder, folder, edit))
-        changes = [change | {"route": rng_route(away, change, there["request"])}]
+        changes = [change | {"route": random.Random(there["request"]).choice(straight(away, change))}]
         out.append(there | {"id": f"{there['id'].removesuffix('-there')}-{folder}", "contents": away.name, "changes": changes, "goal": merged(away, changes), "looks": there["looks"] | {"wrong": 1}})
     return out
 
@@ -606,9 +606,9 @@ def size_of(title: str, lang: str) -> str:
 def named(w: World, f: Found, detail: str) -> World:
     """The contents, in which everything has its full name, with the numbers in words. If the name does not have the detail, it is added."""
     w = asks.whole_heads(w)
-    w.briefly = lambda alone: False
-    mail, product = w.mail, w.product
-    w.mail = lambda i: aloud(mail(i), w.lang)
+    w.briefly = lambda alone, i="": False
+    product = w.product
+    w.mail = lambda i: aloud(asks.thing(w, "mail", i), w.lang)
     if f.sort == "product":
         full = lambda p, size: w.say(f"the {p['brand']} {w.kind(p['id'])} with {size}", f"{size}的{p['brand']}{w.kind(p['id'])}")
         w.product = lambda i: full(w.products[i], size_of(w.products[i]["title"], w.lang)) if i.removesuffix("b") == f.change["args"]["product"] else product(i)
@@ -656,7 +656,7 @@ def written(left: World, w: World, f: Found, name: str, start: Row, writer: Mode
     say = SAY[lang]
     words = rng.choice(f.detail.asked[0][: 1 if f.detail.what in ONE_WAY else 2])
     full = named(w, f, words)
-    row = {"id": f"{name}.{len(tries)}", "contents": w.name, **common, "rule": say["says_it_once"].format(words=words), "changes": [f.second | {"route": rng.choice(OPERATIONS[f.second["op"]].routes(w, **f.second["args"]))}], "goal": merged(w, [f.second])}
+    row = {"id": f"{name}.{len(tries)}", "contents": w.name, **common, "rule": say["says_it_once"].format(words=words), "changes": [f.second | {"route": rng.choice(straight(w, f.second))}], "goal": merged(w, [f.second])}
     there = whole_request(full, row, writer, reader)
     if "request" not in there:
         raise Bad("; ".join(there["tries"][-2:]))
@@ -688,17 +688,13 @@ def agreed(left: World, f: Found, said: str, row: Row, reader: Model) -> list[Ro
         goal = None
     if sounds != "clear" or goal is None or not alike(goal, row["goal"]):
         raise Bad(f"{said!r}: was understood as {json.dumps(got, ensure_ascii=False)}, {sounds}")
-    if not confirmed(named(left, f, f.detail.here[0][0]), said, row, reader):
-        raise Bad(f"{said!r}: " + SAY[left.lang]["not_the_same"])
-    changes = [c | {"route": rng_route(left, c, said)} for c in row["changes"]]
+    full = named(left, f, f.detail.here[0][0])
+    confirmed(full, said, [note(full, c) for c in row["changes"]], reader)
+    changes = [c | {"route": random.Random(said).choice(OPERATIONS[c["op"]].routes(left, **c["args"]))} for c in row["changes"]]
     ways = by_the_words(left, changes, said)
     if ways is None:
         raise Bad(f"{said!r}: " + SAY[left.lang]["nothing_to_type"])
     return ways
-
-
-def rng_route(w: World, c: Row, said: str) -> str:
-    return random.Random(said).choice(OPERATIONS[c["op"]].routes(w, **c["args"]))
 
 
 def in_other_words(left: World, f: Found, right: Row, thing: Thing, here: str, writer: Model, reader: Model, rng: random.Random, tries: list[str]) -> Row:

@@ -15,7 +15,6 @@ One thing stays exactly as it is: {detail}"""
 how = ["they call it by a short name, with only the one or two words that matter most", "they call it by other everyday words that mean the same", "they have one of the names a little wrong, by a letter or a sound, such as Northstar instead of Nordstern"]
 says_it_once = "The request has to say this, just once, with these words: {words}"
 which_week = "the day of the week alone does not tell which week it is: say the date"
-not_the_same = "somebody who hears this would do something else"
 nothing_to_type = "this has none of the words by which one could search for it"
 keeps_it = "this has to keep these words as they are: {words}"
 same_words = "this has all the words of the exact name"
@@ -34,7 +33,6 @@ other_words = """记得全名的人说：“{request}”
 how = ["只说名字里最要紧的一两个词", "换成意思一样的日常说法", "把其中一个名字说得差一点，错一个字或者一个音，比如把“北辰”说成“北晨”"]
 says_it_once = "话里要说到这一点，只说一次，就用这几个字：{words}"
 which_week = "光说周几听不出是哪一周：要说日期"
-not_the_same = "听的人会办成别的事"
 nothing_to_type = "没有一个能拿来搜索的词"
 keeps_it = "这几个字要原样保留：{words}"
 same_words = "全名里的词一个都没少"

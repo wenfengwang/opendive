@@ -624,10 +624,10 @@ def wanted(w: World, left: World, thing: Thing, name: str, start: Row, writer: M
     w = asks.whole_heads(w)
     # Of several mails by one person the request has to say which one, and what nothing else is like needs only a short name.
     if thing.sort in ("mail", "event"):
-        w.briefly = lambda alone: False
+        w.briefly = lambda alone, i="": False
     elif thing.sort not in ("color", "size", "column", "row"):
-        w.briefly = lambda alone: alone
-    route = rng.choice(OPERATIONS[change["op"]].routes(w, **change["args"]))
+        w.briefly = lambda alone, i="": alone
+    route = rng.choice(straight(w, change))
     goal = merged(w, [change])
     row = {"id": f"{name}.{len(tries)}", "contents": w.name, "lang": w.lang, "apps": sorted({start["app"], OPERATIONS[change["op"]].app}), "start": start, "kinds": sorted(kinds(goal)), "changes": [change | {"route": route}], "goal": goal}
     row = whole_request(w, row, writer, reader)
@@ -761,9 +761,15 @@ def answer(left: World, thing: Thing, meant: int | None, said: str, sentence: st
     return {"kind": "answer", "text": got, "when": {}, "changes": changes, "goal": merged(left, changes)}
 
 
+def straight(w: World, change: Row) -> list[str]:
+    """The ways to do this that don't look up once more what the computer has found by then."""
+    ways = OPERATIONS[change["op"]].routes(w, **change["args"])
+    return [way for way in ways if not way.startswith("search")] or ways
+
+
 def routed(w: World, changes: list[Row], said: str, rng: random.Random) -> list[Row]:
     """The changes with ways that search only for what the person has said."""
-    ways = by_the_words(w, [c | {"route": rng.choice(OPERATIONS[c["op"]].routes(w, **c["args"]))} for c in changes], said)
+    ways = by_the_words(w, [c | {"route": rng.choice(straight(w, c))} for c in changes], said)
     if ways is None:
         raise Bad(f"{said!r}: " + REQUESTS[w.lang]["search"])
     return ways

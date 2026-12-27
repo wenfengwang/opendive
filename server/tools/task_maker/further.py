@@ -30,7 +30,7 @@ from closed_loop.tasks_world import calendar as cal
 from closed_loop.tasks_world.core import mentions
 
 from . import absent, asks
-from .absent import CANNOT, FOLDERS, SEARCHED, WITHOUT, Thing, altered, first_said, page_texts, part, sentence, shared_words, tried
+from .absent import CANNOT, FOLDERS, SEARCHED, WITHOUT, Thing, altered, first_said, page_texts, part, sentence, shared_words, straight, tried
 from .contents import HERE
 from .details import seen
 from .kinds import kinds
@@ -212,7 +212,7 @@ def moved(folder: Path, row: Row, way: Way, name: str, seed: int) -> Row:
     w, change, rng = World(folder), row["changes"][0], random.Random(name)
     if way.edit:
         w = World(altered(folder, f"and-{name}", lambda parts: (way.edit(parts), parts["world"].update(also=name))[-1]))
-    changes = [{"op": change["op"], "args": change["args"], "route": rng.choice(OPERATIONS[change["op"]].routes(w, **change["args"]))}]
+    changes = [{"op": change["op"], "args": change["args"], "route": rng.choice(straight(w, change))}]
     start, goal = first_screen(w, way, change, Picker(w, f"{seed} {name}")), merged(w, changes)
     return {"id": name, "contents": w.name, "lang": w.lang, "apps": sorted({start["app"], OPERATIONS[change["op"]].app}), "kinds": sorted(kinds(goal)), "start": start, "changes": changes, "goal": goal, "request": row["request"],
             "sort": SORT[change["op"]], "looks": places(way)}

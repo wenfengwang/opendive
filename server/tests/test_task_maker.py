@@ -1,6 +1,9 @@
 import json
 import random
+import re
 import sys
+from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -13,7 +16,7 @@ from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Ty
 from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
 from task_maker.final import FINAL  # noqa: E402
-from task_maker.kinds import held_out, kinds  # noqa: E402
+from task_maker.kinds import apart, held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
 from task_maker.tasks import APPS, after, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
@@ -103,6 +106,12 @@ def test_no_task_has_a_kind_of_our_practice_and_test_tasks(world):
     assert kinds({"set": {"calendar.e_1.when": "2026-12-18 10:00-11:00"}}) & held_out().keys()
 
 
+def test_only_one_named_batch_may_send_and_invite():
+    assert held_out().keys() - held_out("late").keys() == {"message: sent", "mail: sent", "event: guests"} and held_out("early") == held_out()
+    exam = [line.split("\t")[0] for line in (TOOLS / "realtime_cost/first_batch.tsv").read_text(encoding="utf-8").splitlines()]
+    assert len(apart("late")) == 9 and sum(name.rsplit("_", 1)[0] in apart("late") for name in exam) == 18
+
+
 def test_short_and_long_tasks_are_picked_as_often_as_wanted(world):
     picker = make.Picker(world, 2)
     first = {"setpage", "shoppage", "sheettab", "mailfolder"}
@@ -148,19 +157,26 @@ MUTE, LIGHT = ("setting", {"name": "mute", "value": "True"}), ("setting", {"name
 SAID = {"en": "Please keep the computer quiet for me and make everything dark", "zh": "帮我让电脑别出声，再把整个系统换成深色的"}
 
 
+def heard(*points, more="no"):
+    return {"points": [*points], "more": more}
+
+
+FINE = {"joined": "no", "unclear": "no", "order": "No.", "strange": "none"}
+
+
 def answer(*changes, sounds="clear"):
     return {"sounds": sounds, "changes": [{"op": op, **args} for op, args in changes]}
 
 
 def test_a_request_is_kept_once_the_reader_names_the_same_changes(world):
-    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}), Fake(answer(MUTE), {"content": "yes"}, answer(LIGHT, MUTE), {"content": "yes"})
+    writer, reader = Fake({"request": SAID[world.lang]}, {"request": SAID[world.lang]}, FINE), Fake(heard("yes", "yes"), answer(MUTE), heard("yes", "yes"), answer(LIGHT, MUTE), FINE)
     done = make.finish(world, task(world, MUTE, LIGHT), writer, reader)
     assert done["request"] == SAID[world.lang] and len(done["tries"]) == 1 and "was understood as" in writer.asked[1]
     assert [c["args"]["name"] for c in done["changes"]] == ["appearance", "mute"]
     assert SAID[world.lang] in reader.asked[0]
 
 
-@pytest.mark.parametrize("answers", [(answer(MUTE, sounds="odd"), None), (answer(MUTE), {"content": "no"}), (answer(LIGHT), {"content": "yes"})])
+@pytest.mark.parametrize("answers", [(heard("yes"), answer(MUTE, sounds="odd")), (heard("no"), None), (heard("yes", more="yes"), None), (heard("yes"), answer(LIGHT))])
 def test_a_request_that_is_not_clear_is_dropped(world, answers):
     writer, reader = Fake(*[{"request": SAID[world.lang]}] * make.TRIES), Fake(*[a for _ in range(make.TRIES) for a in answers if a])
     done = make.finish(world, task(world, MUTE), writer, reader)
@@ -196,13 +212,79 @@ def test_a_drag_names_its_end_and_is_over_when_the_button_is_up(world):
     ("cart", {"en": "Put two of the kettles I want to buy into the cart", "zh": "把想买的水壶放两个进购物车"}, {"en": "Buy two of the kettles", "zh": "帮我买两个水壶"}),
     ("mail_label", {"en": "Label the mail from the bank as Receipts", "zh": "给银行那封邮件打上收据的标签"}, {"en": "Move the mail from the bank to the Receipts folder", "zh": "把银行那封邮件归到收据"}),
     ("mail_label", {"en": "Mark the mail from the bank as Receipts", "zh": "把银行那封邮件标成收据"}, {"en": "Mark the mail from the bank for the Receipts folder", "zh": "把银行那封邮件标到收据文件夹"}),
-    ("mail_move", {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
-    ("photo_album", {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把周末漫游里拍飞机的照片存一下"}),
+    ("chat_details", {"en": "Show what the design channel is about", "zh": "看看设计频道是讲什么的"}, {"en": "Add the description to the design channel", "zh": "给设计频道加个简介"}),
 ])
 def test_a_request_says_what_is_done_and_no_more(world, op, good, bad):
     changes = [{"op": op}]
     assert make.misleading(world, changes, bad[world.lang]) and not make.misleading(world, changes, good[world.lang])
     assert not make.misleading(world, [{"op": "event_open"}], bad[world.lang])
+
+
+@pytest.mark.parametrize("op, args, good, bad", [
+    ("mail_move", {"to": "archive"}, {"en": "Take care of the mail from the bank, put it away", "zh": "银行那封邮件处理一下，收起来"}, {"en": "Take care of the mail from the bank", "zh": "银行那封邮件也处理一下"}),
+    ("mail_move", {"to": "inbox"}, {"en": "Put the mail from the bank back into the inbox", "zh": "把银行那封邮件放回收件箱"}, {"en": "Restore the mail from the bank", "zh": "把银行那封邮件恢复原状"}),
+    ("mail_label", {"on": False}, {"en": "Take the label Bills off that mail", "zh": "把那封邮件的账单标签去掉"}, {"en": "The label Bills on that mail", "zh": "那封邮件的账单标签"}),
+    ("photo_album", {}, {"en": "Sort out the plane photo, it belongs into Weekends", "zh": "拍飞机的照片弄一下，存到周末漫游里"}, {"en": "Handle the plane photo", "zh": "把拍飞机的照片处理一下"}),
+    ("chat_open", {}, {"en": "Show me the design channel", "zh": "打开设计频道"}, {"en": "The design channel", "zh": "设计频道"}),
+])
+def test_a_request_says_what_should_become_of_everything(world, op, args, good, bad):
+    change = {"op": op, "args": args}
+    assert make.unsaid(world, [change], bad[world.lang]) == change and make.unsaid(world, [change], good[world.lang]) is None
+
+
+def test_nobody_reads_out_a_head_that_is_cut_short(world, monkeypatch):
+    monkeypatch.setitem(world.sheets, "Sums", {"A1": "Name", "B1": "Mar" if world.lang == "en" else "上月", "A2": "Hiring", "B2": "19"})
+    change = task(world, ("cell", {"sheet": "Sums", "cell": "B2", "value": "28"}))["changes"][0]
+    short, good = (["Set Mar of Hiring to twenty-eight", "Set the March of Hiring to twenty-eight"], "Set March for Hiring to twenty-eight") if world.lang == "en" else (["把Hiring的上月改成二十八"], "把Hiring上个月的数改成二十八")
+    assert all(make.cut_short(world, [change], said) for said in short) and make.cut_short(world, [change], good) is None
+    assert ("March" if world.lang == "en" else "上月") in make.note(world, change)
+
+
+def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
+    row = task(world, MUTE, LIGHT)
+    said, bare = {"en": ("Mute the computer. Oh, and also make everything dark, then.", "Mute the computer. Make everything dark."), "zh": ("把电脑静音。对了，另外把界面换成深色", "把电脑静音。把界面换成深色")}[world.lang]
+    heard = Counter()
+    for n in range(200):
+        heard[make.written(world, row | {"id": f"{world.name}-{n}"}, Fake({"request": said}), make.TRIES - 1, [])[0]] += 1
+    assert heard[bare] > 100 and 2 <= len(heard) <= 5 and all(n < 40 for request, n in heard.items() if request != bare)
+
+
+@pytest.mark.parametrize("lang, said, kept, left", [
+    ("en", "Open the mail from Ann, and then archive it. While you're at it, hide the Holidays calendar as well.", "", "Open the mail from Ann, and archive it. Hide the Holidays calendar."),
+    ("en", "Mute the computer. Oh, and make everything dark. And hide the Holidays calendar", "and", "Mute the computer. And make everything dark. And hide the Holidays calendar"),
+    ("en", "Add two plates plus one cup to the cart. Once that's done, can you also open the settings, too?", "also", "Add two plates and one cup to the cart. Can you also open the settings?"),
+    ("en", "Mute the computer, once that's done hide the Holidays calendar, once that's done open the settings", "once that's done", "Mute the computer, hide the Holidays calendar, once that's done open the settings"),
+    ("en", "Mute the computer, then hide the Holidays calendar, and and open the settings", "then", "Mute the computer, then hide the Holidays calendar, and open the settings"),
+    ("en", "Take the one that is too dark and put it away", "", "Take the one that is too dark and put it away"),
+    ("zh", "把豆单、日常还有豆谱标成未读，然后翻到下一周。对了，还有，顺便打开设置", "", "把豆单、日常和豆谱标成未读，翻到下一周。打开设置"),
+    ("zh", "先把音量调到三成，弄完以后再打开最后那封邮件，另外那封删掉", "", "先把音量调到三成，再打开最后那封邮件，另外那封删掉"),
+    ("zh", "打开购物车，看看里面还有啥", "", "打开购物车，看看里面还有啥"),
+])
+def test_the_words_that_tie_wishes_together_are_struck_out(lang, said, kept, left):
+    assert make.untied(said, lang, kept) == left
+
+
+def test_a_request_that_does_not_hold_together_is_written_again(world):
+    writer, reader = Fake({"request": SAID[world.lang]}, FINE | {"joined": "so that"}, {"request": SAID[world.lang]}, FINE), Fake(heard("yes"), answer(MUTE), heard("yes"), answer(MUTE), FINE)
+    done = make.finish(world, task(world, MUTE), writer, reader)
+    assert done["request"] and len(done["tries"]) == 1 and "so that" in done["tries"][0]
+
+
+@pytest.mark.parametrize("lang, said, meets", [
+    ("en", "Put the studio visit with Kael Dubois in my calendar", True), ("en", "Add the party to my calendar for Kael", True),
+    ("en", "Add the party at the time from my chat with Kael", False), ("en", "Add the party with the day and time that Kael sent", False),
+    ("zh", "把去还书加到日程里，具体时间和黄辉聊", True), ("zh", "把去还书加到日程里，时间是和黄辉聊天里说好的那个", False), ("zh", "把去还书加到日程里，时间按黄辉说的", False),
+])
+def test_who_wrote_the_details_is_not_a_guest(lang, said, meets):
+    assert bool(re.search(make.MEETS[lang].format(name={"en": "Kael", "zh": "黄辉"}[lang]), said)) == meets
+
+
+def test_nobody_is_called_and_nothing_is_read_out(world):
+    name = next(p["name"] for i, p in world.people.items() if i != "me")
+    called, asked = (f"{name.split()[0]}, open the mail from the bank", "Tell me what the bank wrote") if world.lang == "en" else (f"{name}啊，打开银行那封邮件", "告诉我银行写了什么")
+    with pytest.raises(contents.Bad):
+        make.plain(world, called)
+    assert make.misleading(world, [{"op": "mail_open"}], asked) == "aloud"
 
 
 def test_a_photo_is_dropped_on_the_name_of_the_album(world):
@@ -323,6 +405,14 @@ def test_an_event_is_found_from_every_view(world):
     assert OPERATIONS["event_open"].step(world, page(hidden=[home], view="week"), "", event=event) == [Click((f"calendar.cal_{home}",))]
 
 
+def test_an_event_for_the_whole_day_is_made_while_the_list_of_times_is_open(world):
+    event = {"title": "Tax return", "date": "2026-12-18", "start": "", "end": ""}
+    editor = {"id": None, "title": "Tax return", "date": "2026-12-18", "allDay": False, "start": "09:00", "end": "10:00", "typed": "", "guests": [], "ac": []}
+    page = lambda **change: Obs({"os": {"active": "calendar", "focus": None, "field": None}, "calendar": {"pop": None, "menu": "st_menu", "editor": editor | change}}, {f"calendar.st_{h:02d}:00": [0, 0, 9, 9] for h in range(8, 12)})
+    step = lambda o: OPERATIONS["event_new"].step(world, o, "button", **event)
+    assert step(page()) == [Key(("escape",))] and step(page(title="Tax")) and step(page(allDay=True)) == [Click(("calendar.ed_save",))]
+
+
 def test_filters_nobody_asked_for_are_taken_off(world):
     kind = next(iter(world.kinds))
     seen = [f"f_{x}" for x in ("rating4", "free", "brand_A", "brand_B")]
@@ -354,7 +444,7 @@ def test_what_a_stray_click_opened_is_closed_first():
 
 def test_every_task_can_be_in_one_application(world):
     rows = make.Picker(world, 5, "photos").tasks(30)
-    assert rows and all("photos" in r["apps"] and any(k.startswith("photo") for k in r["kinds"]) for r in rows)
+    assert rows and all("photos" in r["apps"] and any(k.startswith(("photo", "album")) for k in r["kinds"]) for r in rows)
     assert all(r["start"]["apps"].split(",") == [*APPS] for r in rows)
 
 
@@ -400,7 +490,7 @@ def test_the_list_has_the_wanted_lengths_and_keeps_the_exam_apart(tmp_path):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     keep.keep([tmp_path / "tasks.jsonl"], [tmp_path / "played.jsonl"], tmp_path / "out.jsonl", {"exam"})
     out = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
-    assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} - {"lines"} for r in out)
+    assert {(r["use"], r["contents"]) for r in out} == {("training", "some"), ("exam", "exam")} and all(r.keys() == {*keep.FIELDS} - {"lines", "way"} for r in out)
     assert all({s["item"] for s in r["sources"]} == {r["id"], r["contents"]} and [Source(**s) for s in r["sources"]] for r in out)
     assert not {r["id"] for r in out} & ({r["id"] for r in played if r["problem"]} | {"again"})
     for use in ("training", "exam"):

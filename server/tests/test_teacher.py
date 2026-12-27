@@ -9,9 +9,10 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Codec, Drag, Hover, Press, Scroll, Settings, Status, TypeText
 from test_native_format import ByteTokenizer
 
-from desktop_sessions import record, replay
+from desktop_sessions import real, record, replay
 from desktop_sessions.__main__ import good
 from teacher import ask, solve
+from ubuntu_tasks import home
 
 AT = {"x": 10, "y": 20}
 
@@ -101,3 +102,70 @@ def test_what_a_teacher_has_done_is_done_again_at_the_pace_of_the_model(tmp_path
     steps = [*again["notes"].values()]
     assert [step["target"] for step in steps[:1]] == ["os.launcher"] and steps[0]["detour"] and "detour" not in steps[-1]
     assert eventlog.load(tmp_path / "again" / "log.jsonl").header["agent"] == "a teacher"
+
+
+@pytest.mark.container
+def test_a_teacher_hears_in_the_middle_of_its_work_that_the_user_wants_something_else(tmp_path):
+    documents = tmp_path / "en001/home/Documents"
+    documents.mkdir(parents=True)
+    for name in ("list.txt", "notes.txt"):
+        (documents / name).write_text(name)
+    (tmp_path / "en001/files.json").write_text(json.dumps({"files": {f"Documents/{name}": {"kind": "txt"} for name in ("list.txt", "notes.txt")}}))
+    changes = [{"function": "view.rename", "place": {"kind": "file", "path": "Documents/list.txt"}, "value": "Plan"}, {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Documents/notes.txt"}, "value": None}]
+    row = {
+        "id": "one", "app": "files", "lang": "en", "contents": "en001", "functions": [change["function"] for change in changes], "start": {"folder": "Documents", "chosen": "Documents/list.txt"},
+        "request": "Rename the list to Plan and throw away the notes.", "changes": changes, "goal": {"ways": [home.after_all({"files": {change["place"]["path"]: {"kind": "txt"} for change in changes}}, changes)], "typed": ["Plan"]},
+        "lines": [{"kind": "cancel", "text": "Stop, put the old name back.", "when": {"done": 1, "into": True}, "undo": [0], "changes": [], "goal": {"ways": [{}]}}],
+    }
+    keys = iter(["f2", "Plan", "enter", "escape", "right", "left", "ctrl+z", None])
+    talks = []
+
+    class Teacher:
+        name = "a teacher"
+
+        def ask(self, talk, seed):
+            key = next(keys)
+            talks.append([message["content"] for message in talk.messages if message["role"] == "user" and isinstance(message["content"], str)])
+            name, args = ("finish", {"say": "Done."}) if key is None else ("type", {"text": key}) if key == "Plan" else ("press", {"keys": key})
+            return ask.Answer({"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}, name, args, "", 1, 10, 0.1, False)
+
+    solved = solve.solve_in_parts(row, tmp_path, Teacher(), tmp_path / "solved", limit=10, seed=1)
+    # The line comes after the first change and one more step. Two others are made before anybody can know that something is off.
+    assert (solved["done"], solved["harm"], solved["ended"], solved["part"], solved["cuts"]) == (True, [], "finish", 1, [{"begins": 4, "ends": 6, "over": False}])
+    assert [len(talk) for talk in talks] == [1] * 6 + [2] * 2 and talks[-1][1].startswith("Stop, put the old name back.\n\nHint: ")
+
+    codec, clips = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100)), []
+    for text in (row["request"], row["lines"][0]["text"]):
+        words = tuple({"t": 0.2 + 0.4 * number, "end": 0.6 + 0.4 * number, "text": word} for number, word in enumerate(text.split()))
+        clips.append(Clip(np.zeros(round(RATE * (words[-1]["end"] + 0.2)), np.float32), words))
+    todo, begins = real.in_parts(real.moves(tmp_path / "solved/1", row["request"], "files"), solved["cuts"])
+    again = real.record(row, tmp_path, tmp_path / "again", clips, codec, 1, worker=partial(real.Again, moves=todo, begins=begins), agent="a teacher", after=3)
+    assert good(again) and (again["lines"], again["harm"], again["misplaced"], again["log"]) == ([row["request"], row["lines"][0]["text"]], [], [], [])
+
+
+@pytest.mark.container
+def test_a_teacher_hears_what_is_said_after_the_work_once_the_notification_is_gone(tmp_path):
+    documents = tmp_path / "en001/home/Documents"
+    documents.mkdir(parents=True)
+    (documents / "notes.txt").write_text("notes")
+    (tmp_path / "en001/files.json").write_text(json.dumps({"files": {"Documents/notes.txt": {"kind": "txt"}}}))
+    changes = [{"function": "view.move-to-trash", "place": {"kind": "file", "path": "Documents/notes.txt"}, "value": None}]
+    row = {
+        "id": "one", "app": "files", "lang": "en", "contents": "en001", "functions": ["view.move-to-trash"], "start": {"folder": "Documents", "chosen": "Documents/notes.txt"},
+        "request": "Throw away the notes.", "changes": changes, "goal": {"ways": [home.after_all({"files": {"Documents/notes.txt": {"kind": "txt"}}}, changes)]},
+        "lines": [{"kind": "cancel", "text": "No, I still need them.", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"ways": [{}]}}],
+    }
+    keys = iter(["delete", "ctrl+z", None])
+
+    class Teacher:
+        name = "a teacher"
+
+        def ask(self, talk, seed):
+            key = next(keys)
+            name, args = ("finish", {"say": "Done."}) if key is None else ("press", {"keys": key})
+            return ask.Answer({"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}, name, args, "", 1, 10, 0.1, False)
+
+    solved = solve.solve_in_parts(row, tmp_path, Teacher(), tmp_path / "solved", limit=10, seed=1)
+    assert (solved["done"], solved["harm"], solved["ended"], solved["cuts"]) == (True, [], "finish", [{"begins": 1, "ends": 1, "over": True}])
+    log = eventlog.load(tmp_path / "solved/1/log.jsonl")
+    assert log.all("model.step")[1]["t"] - log.all("action.result")[0]["t"] > solve.NOTICE_SECONDS

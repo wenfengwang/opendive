@@ -352,6 +352,38 @@ class Maker:
         if mentions(words, self.say["question"][:12]):
             raise Bad(f"repeats the instruction: {words[:40]!r}")
 
+    def letters(self, cast: World, part: str, some: list[World]) -> list[World]:
+        """The texts of these mails."""
+        lang, say, me, labels = self.lang, self.say, cast["people"][0], cast["labels"]
+        item = record(subject=text(80, 2), body=text(900, 10), file=text(50), label={"enum": ["", *labels]})
+
+        def line(n: int, s: World) -> str:
+            what = say["says"].format(fact=s["fact"]["words"]) if "fact" in s else s["what"]
+            who = s.get("to") or s["from"]
+            role = who.get("title") or who.get("what")
+            name = who["name"] + ("" if not role else f" ({role})" if lang == "en" else f"（{role}）")
+            return say["to" if "to" in s else "from"].format(n=n, who=name, when=self.when(s["time"]), what=what, me=me["name"])
+
+        def accept(out: World) -> list[World]:
+            for s, m in zip(some, out["mails"]):
+                m["subject"], m["body"] = plain(m["subject"], lang, 80, "subject"), re.sub(r"\n{3,}", "\n\n", plain(m["body"], lang, 900, "body"))
+                if "fact" in s:
+                    self.told(s["fact"], m["subject"] + "\n" + m["body"])
+                if "check" in s:
+                    s["check"](m)
+                if "to" in s or "title" in s["from"]:
+                    self.sound(m["body"], s["time"])
+                if "to" not in s and re.search(rf"({re.escape(me['first'])}|{re.escape(me['name'])})\W*$", m["body"], re.I):
+                    raise Bad(f"signed with the name of {me['first']}")
+            different([m["subject"] for m in out["mails"]], "subjects")
+            return out["mails"]
+
+        for s in some:
+            if s["folder"] == "spam":
+                s["from"].setdefault("what", "spam")
+        return self.ask(part, record(mails=listed(item, len(some))), accept, prompt="mail", n=len(some), slots="\n".join(line(i, s) for i, s in enumerate(some, 1)),
+                        labels=(", " if lang == "en" else "、").join(labels), **self.about(cast))
+
     def mail(self, cast: World, facts: list[tuple[str, World]]) -> World:
         lang, rng, say = self.lang, self.rng, self.say
         by = {p["id"]: p for p in cast["people"]}
@@ -371,36 +403,9 @@ class Maker:
                 time -= timedelta(hours=(time.hour - 21) % 24, minutes=rng.randint(0, 59))
             s["time"] = time
         labels = cast["labels"]
-        item = record(subject=text(80, 2), body=text(900, 10), file=text(50), label={"enum": ["", *labels]})
-
-        def batch(number: int, some: list[World]) -> list[World]:
-            def line(n: int, s: World) -> str:
-                what = say["says"].format(fact=s["fact"]["words"]) if "fact" in s else s["what"]
-                who = s.get("to") or s["from"]
-                name = f"{who['name']} ({who.get('title') or who['what']})" if lang == "en" else f"{who['name']}（{who.get('title') or who['what']}）" if "title" in who or "what" in who else who["name"]
-                return say["to" if "to" in s else "from"].format(n=n, who=name, when=self.when(s["time"]), what=what, me=me["name"])
-
-            def accept(out: World) -> list[World]:
-                for s, m in zip(some, out["mails"]):
-                    m["subject"], m["body"] = plain(m["subject"], lang, 80, "subject"), re.sub(r"\n{3,}", "\n\n", plain(m["body"], lang, 900, "body"))
-                    if "fact" in s:
-                        self.told(s["fact"], m["subject"] + "\n" + m["body"])
-                    if "to" in s or "title" in s["from"]:
-                        self.sound(m["body"], s["time"])
-                    if "to" not in s and re.search(rf"({re.escape(me['first'])}|{re.escape(me['name'])})\W*$", m["body"], re.I):
-                        raise Bad(f"signed with the name of {me['first']}")
-                different([m["subject"] for m in out["mails"]], "subjects")
-                return out["mails"]
-
-            for s in some:
-                if s["folder"] == "spam":
-                    s["from"].setdefault("what", "spam")
-            return self.ask(f"mail {number}", record(mails=listed(item, len(some))), accept, prompt="mail", n=len(some), slots="\n".join(line(i, s) for i, s in enumerate(some, 1)),
-                            labels=(", " if lang == "en" else "、").join(labels), **self.about(cast))
-
         parts = [slots[i : i + 5] for i in range(0, len(slots), 5)]
         with ThreadPoolExecutor(len(parts)) as pool:
-            texts = [m for part in pool.map(batch, range(1, len(parts) + 1), parts) for m in part]
+            texts = [m for part in pool.map(lambda n, some: self.letters(cast, f"mail {n}", some), range(1, len(parts) + 1), parts) for m in part]
         different([m["subject"] for m in texts], "subjects")
         messages, number = [], 0
         for s, m in zip(slots, texts):
@@ -414,6 +419,29 @@ class Maker:
             if "fact" in s:
                 s["fact"]["values"]["told"] = {"app": "mail", "id": messages[-1]["id"]}
         return {"messages": messages, "labels": [[f"l{i}", name, PAINT[i]] for i, name in enumerate(labels, 1)]}
+
+    def texts(self, cast: World, c: World, slots: list[World]) -> list[World]:
+        """The messages of one conversation, or some more of them."""
+        lang, say, me = self.lang, self.say, cast["people"][0]
+        person = next((p for p in cast["people"] if p["id"] == c["name"]), None)
+        known = f"{person['name']} ({person['title']})" if person and lang == "en" else f"{person['name']}（{person['title']}）" if person else ""
+        lines = [say["direct"].format(first=me["first"], who=known) if person else say["channel"].format(name=c["name"], topic=c["topic"])]
+        for n, s in enumerate(slots, 1):
+            what = say["says"].format(fact=s["fact"]["words"]) if "fact" in s else say["question"] if "question" in s else ""
+            lines.append(say["under"].format(n=n, who=s["from"]["name"], k=s["under"]) if "under" in s else say["message"].format(n=n, who=s["from"]["name"], when=self.when(s["time"])) + (f": {what}" if what else ""))
+
+        def accept(out: World) -> list[World]:
+            for s, t in zip(slots, out["texts"]):
+                s["text"] = plain(t["text"], lang, 220, "message")
+                if "fact" in s:
+                    self.told(s["fact"], s["text"])
+                if "time" in s:
+                    self.sound(s["text"], s["time"])
+            different([s["text"] for s in slots], "messages")
+            return slots
+
+        item = record(who={"enum": [*dict.fromkeys(s["from"]["name"] for s in slots)]}, text=text(220, 1))
+        return self.ask(f"chat {c['id']}", record(texts=listed(item, len(slots))), accept, prompt="chat", slots="\n".join(lines), **self.about(cast))
 
     def chat(self, cast: World, facts: list[tuple[str, World]]) -> World:
         lang, rng, say = self.lang, self.rng, self.say
@@ -437,24 +465,7 @@ class Maker:
                 slots.append({"conv": c["id"], "from": who, "time": time} | ({"fact": told[0]} if told and i == count - 1 else {}) | ({"question": True} if not person and i == count - 2 else {}))
             if not person:
                 slots += [{"under": count - 1, "from": who} for who in luck.sample([p for p in work if p is not speakers[-2]], luck.randint(0, 2))]
-            known = f"{person['name']} ({person['title']})" if person and lang == "en" else f"{person['name']}（{person['title']}）" if person else ""
-            lines = [say["direct"].format(first=me["first"], who=known) if person else say["channel"].format(name=c["name"], topic=c["topic"])]
-            for n, s in enumerate(slots, 1):
-                what = say["says"].format(fact=s["fact"]["words"]) if "fact" in s else say["question"] if "question" in s else ""
-                lines.append(say["under"].format(n=n, who=s["from"]["name"], k=s["under"]) if "under" in s else say["message"].format(n=n, who=s["from"]["name"], when=self.when(s["time"])) + (f": {what}" if what else ""))
-
-            def accept(out: World) -> list[World]:
-                for s, t in zip(slots, out["texts"]):
-                    s["text"] = plain(t["text"], lang, 220, "message")
-                    if "fact" in s:
-                        self.told(s["fact"], s["text"])
-                    if "time" in s:
-                        self.sound(s["text"], s["time"])
-                different([s["text"] for s in slots], "messages")
-                return slots
-
-            item = record(who={"enum": [*dict.fromkeys(s["from"]["name"] for s in slots)]}, text=text(220, 1))
-            return self.ask(f"chat {c['id']}", record(texts=listed(item, len(slots))), accept, prompt="chat", slots="\n".join(lines), **self.about(cast))
+            return self.texts(cast, c, slots)
 
         with ThreadPoolExecutor(len(convs)) as pool:
             talks = [*pool.map(talk, convs)]

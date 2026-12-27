@@ -5,6 +5,8 @@ tasks here. What has no tasks has a reason there.
 
 A place is {"kind", "at": [...], "says", "holds"}. `at` lists the ways to point at it that mean the same to a person, the usual one first,
 as office.py understands them: a column with or without its heading, for example.
+
+names.json has what a function is called in such programs, as far as people would not say it anyway. Two open-weight models made this list.
 """
 
 import random
@@ -14,6 +16,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
+
+from task_maker import spoken
 
 from .files import letter
 
@@ -173,7 +177,20 @@ def a_filling(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
     return {"value": value, "cells": place["empty"], "named": "the number 0" if value == 0 else f"“{value}”", "typed": [] if value == 0 else [value]}
 
 
+# What has to be told about a cell so that it is not changed into a number, a date or a longer word.
+KEPT = {"zeros": "with every zero in front", "parts": "with the slash, and not as a date", "version": "with the zero at the end", "month": "as these words, and not as a date", "place": "just this, and nothing after it"}
+
+
+def a_code(rng: random.Random, known: Row, file: Row, place: Place) -> Row:
+    code = place["code"]
+    return code | {"kept": KEPT[code["kind"]], "said": spoken.signs(code["value"], known["lang"])}
+
+
 # The results are what a formula that was asked for just before gives. They are not there at the start.
+# The names of what is counted in money.
+MONEY = re.compile(r"price|cost|fee|amount|budget|total|salar|wage|rent|revenue|sales|spen[dt]|expense|paid|payment|balance|income|profit|usd|dollar|euro|[$€¥]|价|费|金额|额|成本|预算|工资|薪|租金|收入|支出|营收|利润|元|钱|款", re.IGNORECASE)
+# What is counted or compared, although its name speaks of money as well, such as the number of sales.
+NO_MONEY = re.compile(r"\b(number|count|units?|qty|quantity|ratio|percent\w*|rate|discount|margin)\b|%|率|折扣|占比|比例|数量|人数|次数|个数|起订", re.IGNORECASE)
 CELLS = ("header", "row", "column", "cell", "some rows", "rest of a column", "some columns", "block", "results")
 NUMBERS = ("numbers", "rest of the numbers", "some columns with numbers", "block of numbers", "results that are numbers")
 # From how many rows on a table is long, and how many of them may be without a value for the column still to be one with numbers.
@@ -241,6 +258,7 @@ CALC = [
     Function("scalc", "SearchDialog", ("list",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere in this tab “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 2),
     Function("scalc", "look up", ("corrected cell",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], FROM_A_FILE, lambda rng, known, file, place: place["corrected"], "this number or word", 6, 6),
     Function("scalc", "fill the empty cells", ("empty cells",), lambda at, v: [{"at": at | {"cells": c}, "name": "value", "args": {"value": v["value"]}} for c in v["cells"]], "each of them holds {named}, and the cells between them are as before", a_filling, "what is written into them", 5, 3, typed=True),
+    Function("scalc", "type as it is", ("cell for a code",), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds “{value}”, {kept}", a_code, "these letters, digits and signs as they are to stand there, such as 0042, 3/8 or 1.10", 3, 4),
     Function("scalc", "MergeCells", ("title row",), run("MergeCells"), "they are one single cell, with the title at its left edge as before", clicks=3, weight=0.6),
     Function("scalc", "InsertObjectChart", ("chart columns",), lambda at, v: [{"at": at, "name": "chart", "args": {"kind": v["type"]} | ({"title": v["title"]} if v["title"] else {})}], "there is a {type} chart of them on the same tab{named}", a_chart, "the kind of chart, one of column, bar, line, pie, and its title if it gets one, such as “pie, Sales 2027”", 5, 4, typed=True),
     Function("scalc", "DataDataPilotRun", ("pivot source",), lambda at, v: [{"at": at, "name": "pivot", "args": {"rows": v["rows"], "data": v["data"], "how": {"sum": "SUM", "average": "AVERAGE"}[v["how"]]}}], "there is a pivot table of it that shows the {how} of “{data}” for every “{rows}”", a_pivot, "such as “sum of Amount for every Category”", 7, 4),
@@ -356,6 +374,21 @@ IMPRESS = [
              lambda rng, known, file, place: {"columns": rng.randint(2, 6), "rows": rng.randint(2, 6)}, "such as “3 columns, 5 rows”", 5),
     Function("simpress", "AssignLayout", ("slide",), lambda at, v: [{"at": at, "command": "AssignLayout", "args": {"WhatLayout": LAYOUTS[v]}}], "it has the layout with {value}", among(*LAYOUTS), f"one of {', '.join(LAYOUTS)}", 1),
     Function("simpress", "SearchDialog", ("all slides",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere on the slides “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 1.5),
+]
+
+# To take away what something looks like, and to write into a cell that may hold something already. They have no places, because only the pairs of either.py ask for them.
+AWAY = [
+    *(Function(app, f"no {id}", (), run(command, **args), so, looks=True) for app in ("scalc", "swriter", "simpress") for id, command, args, so in (
+        ("Bold", "Bold", {"Bold": False}, "the letters are not bold any more"),
+        ("Italic", "Italic", {"Italic": False}, "the letters are upright again and not slanting"),
+        ("UnderlineSingle", "UnderlineNone", {}, "the letters are not underlined any more"),
+        ("Strikeout", "Strikeout", {}, "the letters are not crossed out any more"),
+    )),
+    Function("scalc", "no CommonAlignHorizontalCenter", (), lambda at, v: run("CommonAlignHorizontalCenter" if v else "CommonAlignLeft")(at, v), "the text is at the left edge of the cells", looks=True),
+    Function("swriter", "no CommonAlignHorizontalCenter", (), run("CommonAlignLeft"), "it is at the left edge of the page", looks=True),
+    Function("scalc", "no FormatCellDialog background", (), run("BackgroundColor", BackgroundColor=-1), "the cells have no color behind them any more", looks=True),
+    *letters("swriter", "FontDialog", (), 1),
+    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", given="the number or the words that stand there afterwards", clicks=3),
 ]
 
 def does(function: Function, value: Any) -> str:
@@ -486,6 +519,28 @@ def calc_places(file: Row) -> list[Place]:
                     if (n := r + many - 1) < last and (t.get("diary") or r in named and n in named):
                         for kind in kinds("block"):
                             place(kind, [{"cells": f"{x}{r}:{y}{n}"}], f"the cells {x}{r} to {y}{n}, which are the columns “{heads[a]}” to “{heads[b]}” from {called(r)} down to {called(n)} in", " | ".join(cut(v, 24) for v in rows[r - first][a : b + 1]))
+        def without(kinds: tuple[str, ...], parts: list[list[Row]], says: str, holds: str) -> None:
+            for kind in kinds:
+                out.append(all_but([[{"sheet": name} | a for a in at] for at in parts], kind, f"{says} the tab “{name}”", holds))
+
+        if len(heads) > 3 and len(rows) > 3:
+            for c, head in enumerate(heads):
+                if heard[c]:
+                    sides = [[{"columns": [a, b]}, {"cells": f"{a}{top}:{b}{last}"}, {"cells": f"{a}{first}:{b}{last}"}] for a, b in ((letter(x), letter(y)) for x, y in ((0, c - 1), (c + 1, len(heads) - 1)) if x <= y)]
+                    others = [n for x, n in enumerate(number) if x != c]
+                    without(("some columns", *(("some columns with numbers",) if all(others) else ())), sides, f"all columns except column {letter(c)}, “{head}”, in", ", ".join(heads))
+            near = [r for r in named if r <= FAR_DOWN]
+            for r in spread(near, 6) if not below else ():
+                upper = [{"rows": [first, r - 1]}, {"cells": f"A{first}:{end}{r - 1}"}, {"rows": [top, r - 1]}, {"cells": f"A{top}:{end}{r - 1}"}]
+                lower = [{"rows": [r + 1, last]}, {"cells": f"A{r + 1}:{end}{last}"}] * 2
+                without(("some rows",), [upper] * (r > first) + [lower] * (r < last), f"all rows under the headings except row {r}, “{rows[r - first][0]}”, in", ", ".join(heads))
+            if below:
+                without(("some rows",), [[{"rows": [first, last]}, {"cells": f"A{first}:{end}{last}"}, {"rows": [top, last]}]], f"all rows under the headings except the last one, “{below[0][0]}”, in", ", ".join(heads))
+            for c, head in enumerate(heads):
+                if c and heard[c] and near:
+                    col, r = letter(c), near[(7 * c + 1) % len(near)]
+                    sides = [[{"cells": f"{col}{first}:{col}{r - 1}"}, {"cells": f"{col}{top}:{col}{r - 1}"}]] * (r > first) + [[{"cells": f"{col}{r + 1}:{col}{last}"}] * 2] * (r < last)
+                    without(("block", *(("block of numbers",) if number[c] else ())), sides, f"all cells in column {col}, “{head}”, except the one in row {r}, “{rows[r - first][0]}”, in", ", ".join(cut(v, 24) for v in columns[c][:4]) + ", ...")
         for c in (c for c in range(1, len(heads)) if number[c] and "" not in columns[c]):
             labels = columns[c - 1]
             if heard[c - 1] and not number[c - 1] and "" not in labels and len({*labels}) == len(labels) <= 20:
@@ -501,6 +556,9 @@ def calc_places(file: Row) -> list[Place]:
         place("new column", [{"cells": f"{letter(free)}{first}:{letter(free)}{n}"} for n in dict.fromkeys((last, last + len(below)))], "the first empty column to the right of the table in", ", ".join(heads))
         if len(rows) > 3 and in_time([row[0] for row in rows]):
             place("new column from the second row on", [{"cells": f"{letter(free)}{first + 1}:{letter(free)}{last}"}], "the first empty column to the right of the table in", ", ".join(heads))
+        for cell, code in t.get("codes", {}).items():
+            c, row = ord(cell[0]) - 65, rows[int(cell[1:]) - first]
+            place("cell for a code", [{"cells": cell}], f"the empty cell {cell}, column “{heads[c]}” of the row “{row[0]}”, in", ", ".join(cut(r[c]) for r in rows[:4]), code=code)
         for cell, corrected in t.get("corrected", {}).items():
             c, row = ord(cell[0]) - 65, rows[int(cell[1:]) - first]
             place("corrected cell", [{"cells": cell}], f"cell {cell}, column “{heads[c]}” of the row “{row[0]}”, in", cut(row[c]), corrected=corrected)
@@ -514,9 +572,20 @@ def calc_places(file: Row) -> list[Place]:
             if r + 1 in named:
                 place("two rows", [{"rows": [r, r + 1]}, {"cells": f"A{r}:{end}{r + 1}"}], f"rows {r} and {r + 1}, “{row[0]}” and “{rows[r - first + 1][0]}”, in", holds)
             for c, v in enumerate(row):
-                if v != "" and heard[c] and (own or c < 8):
+                if not blank(v) and heard[c] and (own or c < 8):
                     place("cell", [{"cells": f"{letter(c)}{r}"}], f"cell {letter(c)}{r}, column “{heads[c]}” of the row “{row[0]}”, in", cut(v))
     return without_people(file, out)
+
+
+def blank(value: Any) -> bool:
+    """Whether nobody sees anything there."""
+    return isinstance(value, str) and not value.strip()
+
+
+def all_but(parts: list[list[Row]], kind: str, says: str, holds: str) -> Place:
+    """All of something but one. If that one is in the middle, there is a place before it, and `rest` is the one after it. `at` lists the ways to point at it for both of them in the same order."""
+    first, *rest = [{"kind": kind, "at": at, "says": says, "holds": holds, "but": True} for at in parts]
+    return first | ({"rest": rest[0] | {"after": True}} if rest else {})
 
 
 def in_time(labels: list[Any]) -> bool:
@@ -549,6 +618,11 @@ def phrases(text: str) -> list[str]:
     return [p for p in dict.fromkeys(parts) if text.count(p) == 1 and len(p) > 2]
 
 
+def around(first: int, left_out: int, last: int) -> list[list[Row]]:
+    """The paragraphs before and after one of them."""
+    return [[{"paragraphs": [a, b]}] for a, b in ((first, left_out - 1), (left_out + 1, last)) if a <= b]
+
+
 def writer_places(file: Row) -> list[Place]:
     out: list[Place] = []
     blocks, own = file["blocks"], "source" not in file
@@ -566,7 +640,7 @@ def writer_places(file: Row) -> list[Place]:
     while n < len(blocks):
         b, one = blocks[n], [{"paragraphs": [n, n]}]
         part = f"in the part “{under}”" if under else "in the document"
-        if b.get("other") or b.get("words") == "":
+        if b.get("other") or blank(b.get("words")):
             n += 1
             continue
         if "table" in b and (own or not lost and all(sayable(h) for h in b["table"][0]) and len(b["table"][0]) > 1):
@@ -592,13 +666,15 @@ def writer_places(file: Row) -> list[Place]:
                 if n > 3:
                     place("start of a heading", [{"paragraphs": [n, n], "cursor": "start"}], f"the part “{under}”")
                 m = n
-                while m + 1 < len(blocks) and blocks[m + 1].get("words") and not {"style", "list", "other"} & blocks[m + 1].keys():
+                while m + 1 < len(blocks) and blocks[m + 1].get("words", "").strip() and not {"style", "list", "other"} & blocks[m + 1].keys():
                     m += 1
                 for size, which in ((m - n, f"all {m - n} paragraphs in"), (2, "the first two paragraphs in"), (3, "the first three paragraphs in")):
                     if 2 <= size <= min(8, m - n - (which[0] == "t")):
                         place("some paragraphs", [{"paragraphs": [n + 1, n + size]}], f"{which} the part “{under}”", blocks[n + 1]["words"])
                 if 3 < m - n:
                     place("some paragraphs", [{"paragraphs": [m - 1, m]}], f"the last two paragraphs in the part “{under}”", blocks[m - 1]["words"])
+                for left in range(n + 1, m + 1) if 3 <= m - n <= 8 else ():
+                    out.append(all_but(around(n + 1, left, m), "some paragraphs", f"all paragraphs in the part “{under}” except {'the last one' if left == m else f'number {left - n}'}", blocks[n + 1]["words"]))
         elif lost or "table" in b:
             pass
         elif "list" in b:
@@ -608,6 +684,8 @@ def writer_places(file: Row) -> list[Place]:
             points = [x["words"] for x in blocks[n : m + 1]]
             if len(points) > 1:
                 place("bulleted list" if b["list"] == "bullets" else "numbered list", [{"paragraphs": [n, m]}], f"the whole list {part}", " / ".join(cut(p, 40) for p in points))
+                for i in range(min(len(points), 6)) if len(points) > 2 else ():
+                    out.append(all_but(around(n, n + i, m), "some paragraphs", f"all points of the list {part} except point {i + 1}, “{cut(points[i], 40)}”,", " / ".join(cut(p, 40) for p in points)))
                 for i, p in enumerate(points[: len(points) if own else 9]):
                     for kind, there in (("upper point", i < len(points) - 1), ("lower point", i > 0)):
                         if there:

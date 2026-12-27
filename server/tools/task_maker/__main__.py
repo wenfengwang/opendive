@@ -1,9 +1,10 @@
 """Makes training tasks for the web desktop. Open-weight models write the texts; programs choose and check."""
 
 import argparse
+import json
 from pathlib import Path
 
-from . import absent, asks, contents, details, further, keep, make, play, recheck, turns
+from . import absent, asks, contents, details, doubles, further, keep, make, pairs, play, recheck, turns
 from .model import Model
 from .tasks import APPS
 
@@ -16,6 +17,11 @@ c.add_argument("out", type=Path)
 c.add_argument("--lang", choices=("en", "zh"), required=True)
 c.set_defaults(run=lambda a: contents.write(Model(a.writer), Model(a.reader), a.lang, a.count, a.out, a.at_once))
 
+d = commands.add_parser("doubles", help="derive sets of contents with things that are easily taken for each other")
+d.add_argument("worlds", type=Path)
+d.add_argument("out", type=Path)
+d.set_defaults(run=lambda a: doubles.write(Model(a.writer), Model(a.reader), a.worlds, a.out, a.at_once))
+
 t = commands.add_parser("tasks", help="pick changes for every set of contents and write the requests")
 t.add_argument("worlds", type=Path)
 t.add_argument("out", type=Path)
@@ -24,6 +30,18 @@ t.add_argument("--seed", type=int, default=1)
 t.add_argument("--app", choices=APPS, help="every task changes something in this application")
 t.set_defaults(run=lambda a: make.make(a.worlds, a.out, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed, a.app))
 
+j = commands.add_parser("pairs", help="tasks that join changes of every two sorts")
+j.add_argument("worlds", type=Path)
+j.add_argument("out", type=Path)
+j.add_argument("--count", type=int, default=5000, help="tasks")
+j.add_argument("--rounds", type=int, default=3, help="how often to make up for requests that were not understood")
+j.add_argument("--only", nargs="*", default=[], help="sets of contents to use")
+j.add_argument("--apart", type=Path, help="JSON list of the pairs of sorts that no training task may join")
+j.add_argument("--exam", action="store_true", help="one task in each language for each of the pairs kept apart")
+j.add_argument("--used", type=Path, nargs="*", default=[], help="lists of tasks that are not made again")
+j.add_argument("--seed", type=int, default=1)
+j.set_defaults(run=lambda a: pairs.make(a.worlds, a.out, a.count, a.rounds, a.only, pairs.read_pairs(a.apart), a.exam, a.used, Model(a.writer), Model(a.reader), a.at_once, a.seed))
+
 u = commands.add_parser("turns", help="add what the user says while a request is being carried out")
 u.add_argument("tasks", type=Path)
 u.add_argument("worlds", type=Path)
@@ -31,7 +49,8 @@ u.add_argument("out", type=Path)
 u.add_argument("--played", type=Path, required=True, help="what `play` wrote about these tasks")
 u.add_argument("--each", type=int, default=12, help="tasks per set of contents")
 u.add_argument("--seed", type=int, default=1)
-u.set_defaults(run=lambda a: turns.make(a.tasks, a.worlds, a.out, a.played, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed))
+u.add_argument("--openings", type=Path, help="with which words people begin who want something to end, as `python -m ubuntu_tasks turns` writes them")
+u.set_defaults(run=lambda a: turns.make(a.tasks, a.worlds, a.out, a.played, a.each, Model(a.writer), Model(a.reader), a.at_once, a.seed, json.loads(a.openings.read_text(encoding="utf-8")) if a.openings else None))
 
 n = commands.add_parser("namesakes", help="copy sets of contents, so that two people in each copy share a name")
 n.add_argument("worlds", type=Path)
@@ -85,11 +104,12 @@ for p in (q, g, b, f, l):
     p.add_argument("--priority", type=int, default=0, help="servers with several users answer lower numbers first")
     p.add_argument("--readers", type=int, default=8, help="how many questions at most the model that checks gets at the same time")
 
-for p in (c, t, u, q, g, b, f, l):
+for p in (c, d, t, j, u, q, g, b, f, l):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes, or its port and the name of the model, such as 8000/name")
     p.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
     p.add_argument("--at-once", type=int, default=8)
 t.set_defaults(at_once=64)
+j.set_defaults(at_once=64)
 
 r = commands.add_parser("play", help="carry out the reference of every task on isolated desktops")
 r.add_argument("tasks", type=Path)
@@ -104,7 +124,8 @@ k.add_argument("tasks", type=Path, nargs="+")
 k.add_argument("out", type=Path)
 k.add_argument("--played", type=Path, nargs="+", required=True)
 k.add_argument("--exam", nargs="*", default=[], help="sets of contents that no training task may use")
-k.set_defaults(run=lambda a: keep.keep(a.tasks, a.played, a.out, {*a.exam}))
+k.add_argument("--every-length", action="store_true", help="keep all of them instead of a fixed share of every length")
+k.set_defaults(run=lambda a: keep.keep(a.tasks, a.played, a.out, {*a.exam}, a.every_length))
 
 args = parser.parse_args()
 args.run(args)

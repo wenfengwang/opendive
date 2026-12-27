@@ -21,6 +21,8 @@ LENGTH = re.compile(r"(?:^size|\.(?:Width|Height|\w*Margin|\w*Distance|box|separ
 # A slide that is deleted or moved and brought back has the same boxes under other numbers.
 PLACEHOLDER = re.compile(r"PlaceHolder \d+")
 CLOSE = 30
+# The widths of three columns that fit their text, at nine sizes of the view between 70 and 200 percent, were at most 6 percent narrower and 10 percent wider than at 100.
+ABOUT = 0.1
 # Of a new picture or a new chart only what it shows counts, and in a text also the paragraph it belongs to. Where exactly it is and how large does not.
 SHAPE = re.compile(r"^(.*?\b(?:shape|chart) \d+)\.(.+)$")
 SHOWN = ("kind", "picture", "at", "series", "lines", "title", "subtitle", "X", "Y")
@@ -124,6 +126,8 @@ def same(name: str, a: Any, b: Any) -> bool:
     if isinstance(b, dict) and "anywhere" in b:
         # What has come into a folder of bookmarks may stand between any two of the others.
         return isinstance(a, list) and sorted(a) == sorted(b["others"] + b["anywhere"]) and [x for x in a if x not in b["anywhere"]] == b["others"]
+    if isinstance(b, dict) and "about" in b:
+        return number(a) and abs(a - b["about"]) <= ABOUT * b["about"]
     if name.endswith((".Name", ".LinkDisplayName")) and all(isinstance(x, str) and PLACEHOLDER.fullmatch(x) for x in (a, b)):
         return True
     if a == b or not LENGTH.search(name):

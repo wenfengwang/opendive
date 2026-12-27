@@ -80,6 +80,9 @@ python -m task_maker tasks worlds made.jsonl --each 25 --writer WRITER.sock --re
 python -m task_maker play made.jsonl worlds played.jsonl --at-once 24
 # One list of the tasks that worked. The sets after --exam are kept out of training.
 python -m task_maker keep made.jsonl tasks.jsonl --played played.jsonl --exam en003 zh007
+# Sets of contents in which things are easily taken for each other, and tasks that join two to four changes.
+python -m task_maker doubles worlds DOUBLES --writer WRITER.sock --reader READER.sock
+python -m task_maker pairs DOUBLES pairs.jsonl --count 5000 --apart apart.json --writer WRITER.sock --reader READER.sock
 # Tasks in which the user changes their mind half-way. They are played and kept like the others.
 python -m task_maker turns tasks.jsonl worlds turns.jsonl --played played.jsonl --writer WRITER.sock --reader READER.sock
 # Copies of the sets in which two people share a name, and requests that leave something open.
@@ -97,16 +100,22 @@ python -m task_maker recheck asks.jsonl NAMED kept.jsonl --writer WRITER.sock --
 - The sockets belong to OpenAI-compatible servers for the two models in [`model.py`](tools/task_maker/model.py), such as vLLM with `--uds writer.sock --served-model-name writer`. Each is served under the name of its socket file.
 - `--app photos` makes tasks that all change something in the photos, which are only for training: a photo opens with a double click, and it goes into an album by dragging.
 - A request is kept only if the second model names exactly the same changes when it sees nothing but the contents and the request. Otherwise the request is written again, and dropped after four tries.
-- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them.
+- No task asks for a kind of change that our practice or test tasks have. [`kinds.py`](tools/task_maker/kinds.py) compares them. Only the batch `late` may send, answer and invite, because it teaches to wait before what cannot be taken back. The 18 of our own tasks that resemble it are named there and reported on their own.
 - `task_maker.tasks.build(row, Path("worlds"))` turns a row of the list into a task like any other. It fails if anything else has changed as well.
 - The reference can take over at any point, also after stray clicks or when a field has lost the focus. It closes what was opened by accident and makes undone changes again.
 - A row also says how many steps the reference takes, which applications and kinds of changes it needs, whether it is for `training` or `exam`, and which models wrote it.
 - Nothing arrives by itself unless whoever runs the task adds it to the query: `newmail=a01@12` lets the mail `a01` come in 12 seconds after the request. The contents hold such mails and messages.
 
-With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off.
+With `pairs` a request joins two to four changes, so that changes of every two sorts come together often enough.
+
+- In the contents that `doubles` derives, people share a surname, a meeting stands on two days, and rows next to each other differ in one word. [`clues.py`](tools/task_maker/clues.py) works out which words tell a thing from all others of its kind, and refuses a request that fits more than one of them.
+- `--apart` names the pairs of sorts that are only for an exam. No training task joins them, and with `--exam` every task joins at least one of them.
+- The second model is also asked about each change whether the request asks for it, and both models have to find that the words hold together.
+
+With `turns` the user speaks again while the request is being carried out, or right after it. They correct a detail, drop one part, want something else instead, add something, or call everything off. Tasks that have such a line and have been played can be given to `turns` again, and then the user changes their mind twice.
 
 - The line comes after a random number of actions that had an effect, from none at all to the last one. A program works out what is still wanted then.
-- `then(row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the line on, for `build` like any other. What nobody wants any more has to be put back, unless the user has said that it can stay.
+- `then(w, row, 1)` in [`tasks.py`](tools/task_maker/tasks.py) is the task from the end of the first line on, for `build` like any other, and `then(w, row, 2)` the one after the second line. What nobody wants any more has to be put back, unless the user has said that it can stay.
 - `exam(row, worlds)` in [`exam.py`](tools/task_maker/exam.py) is such a task for a model that works in real time, and `judge` says from the log of its episode whether it followed. The second line comes once the model has done as much as the reference had by then, or when whoever runs it gives up waiting. In an exam a line has the field `clear`, its beginning up to the word that tells that the old wish changes. Going on with the old wish counts from one second after that word.
 - `went_on` finds everything that was still done for the old wish later than one second after that. `ignored` finds tasks that a model could pass without hearing the line; those are dropped.
 - The second model hears both sentences and has to end up with the same changes. If something is done already and the whole request is called off, the line has to say what becomes of it.
@@ -147,11 +156,13 @@ python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 # The files, in home folders.
 python -m ubuntu_tasks homes plans worlds homes
 # The tasks. No training task needs a command on the list that is kept for exams.
-python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
-python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # What people say while the computer is still at it.
-python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
+# Pairs with the same request that only the screen tells apart.
+python -m ubuntu_tasks pairs homes PAIRS --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 ```
@@ -161,6 +172,7 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
 - A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
 - What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
+- The result has to be visible. LibreOffice shows the file in a window before and after every change, and `alters` in a change is the share of the screen that looks different. A task is dropped if nothing does, or if a number no longer fits its column.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
 - No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
 - A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
@@ -178,7 +190,8 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 ```
 
 - `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
-- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Three of four lines leave something out, correct it or call it off. With the others the computer goes on: one more thing is wanted, or the words change nothing.
+- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Some lines leave something out, correct it, ask for something else instead or call everything off. With the others the computer goes on: one more thing is wanted, or the words change nothing. A task may have two such lines.
+- `pairs` makes two tasks with the same request and the same screen, but for one spot: a number, a word, a color, a switch or the name of a file. The request says what depends on it, such as "make the total bold if it's over five hundred". What is right in one half is wrong in the other, and `look` says what the difference is. In some pairs one half has nothing to do (`nothing`). `instead` is what somebody would do who doesn't look, and `task.look()` says whether that has happened.
 - For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
 - For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
@@ -353,6 +366,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - With a list from [`ubuntu_tasks`](tools/ubuntu_tasks/), the same two commands work in real software: the file manager, LibreOffice, the settings of the computer and those of the web browser. `--worlds` is then the folder with the contents, and `--most 30` lets the teacher take 30 actions for each task. No program knows the way in this software, so `record --again` goes by the pictures that the teacher was shown. It does an action once the screen looks as it did then, above all around the target. It leaves out what the teacher only did because a program was slow to open, and ends the run if the screen never fits. Of the steps that led nowhere, the wrong ones have `"learn": false`, and the way back counts. A file is saved only if the request says so.
   A teacher seldom has to search. With `--astray 0.15`, that share of the runs in LibreOffice first opens one to three menus in which somebody could expect the function, and closes each of them before the next. `wrong_menus.toml` names them for each function, and none of them has it. The click on a wrong menu has `"learn": false`, but closing it and trying another one is learned. The run ends if the screen isn't as before once a menu is closed. In the settings of the system and of the browser, the same share first opens one to three wrong pages, which are in `wrong_pages.toml`. There is nothing to close, so only the click on the right page is learned.
   Often a step brings nothing, and a model that doesn't know this does it again or waits for ever. With `--dead 0.15`, that share of the runs has such a step, up to three times in a row: a click on something that is open already or beside the target, one click where it takes two, a button that is still grey, typing before the cursor is in the field, or a key while nothing is selected. Less than 1 % of the screen may change, such as a highlight or a hint, or else the run ends. These steps and the one to five seconds after each have `"learn": false`. The next action is always another one, and it is learned. `dead` in `info` says what went wrong, how many times, what helped and how much of the screen changed.
+  In the file manager and the settings the user may also say something else midway, or add something (`lines` in a task). Nobody knows beforehand after which of its steps a teacher hears that. So `solve` first lets it go on until the moment for the line is over. On another desktop it then makes the steps until that moment again, and there the teacher hears the line. `record --again` says the line at the same moment. All steps before it are made before a word tells that something is off ([`midway.py`](tools/desktop_sessions/midway.py)). If the line comes once everything is done, the teacher sees the screen after a while, when the notification with its undo button is gone. A step for a wish that is taken back later was not in vain, so it is learned.
 - A trained model can do the tasks itself, in real time, and the program takes over once it goes wrong. These sessions show what to do in the very places where the model fails:
 
   ```sh
