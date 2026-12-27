@@ -18,8 +18,8 @@ from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
+from . import browsing, switches
 from . import home as files
-from . import switches
 from .compare import differences, norm, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Window
@@ -35,7 +35,7 @@ MENUS = {tuple(line.split("\t")[:2]): tuple(line.split("\t")[2:4]) for line in (
 SHARES = [(1, 0.15), (3, 0.35), (8, 0.4), (99, 0.1)]
 FUNCTIONS = {(f.app, f.id): f for f in (*CALC, *FORMULAS, *WRITER, *IMPRESS, *AWAY)}
 # How often a task is about which program, and how often about two of them.
-PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "several": 0.12}
+PROGRAMS = {"files": 0.18, "scalc": 0.3, "swriter": 0.13, "simpress": 0.12, "settings": 0.08, "browser": 0.07, "browsing": 0.07, "several": 0.12}
 # The programs in which something is switched or chosen.
 SWITCHED = ("settings", "browser")
 # In which program the second of two changes is, after which first one.
@@ -340,7 +340,9 @@ def screen(known: Row, start: Row, changes: list[Row]) -> str:
     page = lambda app, at: next(s.page for s in switches.SWITCHES if s.app == app and s.at == at)
     if "panel" in start:
         out.append(say["settings"].format(page=page("settings", start["panel"])))
-    if "browser" in start:
+    if "browser" in start and "web" in start:
+        out.append(say["web"].format(page=browsing.shown(start["browser"], start["web"])))
+    elif "browser" in start:
         out.append(say["empty page"] if start["browser"] == "about:blank" else say["browser"].format(page=page("browser", start["browser"])))
     if start.get("selected"):
         out.append(say["selected"].format(what=changes[0]["place"]["says"][0].upper() + changes[0]["place"]["says"][1:]))
@@ -361,6 +363,8 @@ class Picker:
         self.done: Counter[Any] = Counter()
         self.used: Counter[str] = Counter()
         self.known = json.loads((folder / "files.json").read_text(encoding="utf-8"))
+        if (folder / "web.json").exists():
+            self.known["web"] = json.loads((folder / "web.json").read_text(encoding="utf-8"))
         for path, file in self.known["files"].items():
             if file["kind"] == "zip":
                 with zipfile.ZipFile(folder / "home" / path) as z:
@@ -918,14 +922,44 @@ class Picker:
         kept = {"settings": switches.LIGHT | start} if app == "settings" else {"preferences": start} if start else {}
         return self.started({"app": app, "asked": self.rng.choice(("name", "state")), "functions": [s.id for s, _ in picked], "changes": changes, "goal": {"ways": [switches.goal(picked)]}, "refused": 1, "start": kept}, wanted)
 
+    def web_task(self, wanted: int) -> Row:
+        """One to three things with the bookmarks, the history or the downloads of the web browser."""
+        rng, known = self.rng, self.known
+        if not wanted or "web" not in known:
+            raise Bad("hardly anything there takes only one step, and there has to be something to remember")
+        web, changes = browsing.remembered(rng, known), []
+        for _ in range(rng.choice(((1,), (1,), (1, 2, 2), (2, 3, 3))[wanted])):
+            fresh = changes and changes[-1]["function"] == "Bookmarks: Add new folder" and rng.random() < 0.6
+            some = [a for a in browsing.ACTIONS if a.id in ("Bookmarks: Add new bookmark", "Bookmarks: Copy")] if fresh else browsing.ACTIONS
+            action = rng.choices(some, [a.weight for a in some])[0]
+            here = [p for p in browsing.places(web, known["lang"]) if p["kind"] == action.what]
+            if fresh and action.what == "folder":
+                here = [browsing.just_made(changes[-1])]
+            if not here:
+                raise Bad("no place")
+            place = rng.choice(here)
+            value = browsing.path_of(changes[-1]) if fresh and action.what != "folder" else action.value(rng, known, web, place) if action.value else None
+            if action.value and value is None:
+                raise Bad("no value")
+            changes.append({"function": action.id, "place": place, "value": value})
+        if browsing.clash(web, changes):
+            raise Bad("the changes get in each other's way")
+        typed = [w for c in changes for w in browsing.typed(c, known["lang"])]
+        if len({*typed}) < len(typed):
+            raise Bad("the same words twice")
+        goal = {"ways": browsing.goals(web, changes)} | ({"typed": typed} if typed else {})
+        return self.started({"app": "browsing", "functions": [c["function"] for c in changes], "changes": changes, "goal": goal, "refused": 1, "start": {"web": web}}, wanted)
+
     def started(self, task: Row, wanted: int, but: tuple[str, ...] = (), clicks: int | None = None) -> Row:
         """The task with a beginning from which it takes as many steps as wanted. `clicks` is how many it takes from where the first change can be made, if that is known."""
         changes, trash = task["changes"], task.pop("trash", None) or task.get("start", {}).get("trash", [])
-        kept = {k: v for k, v in task.get("start", {}).items() if k in ("settings", "preferences")} | ({"trash": trash} if trash else {})
+        kept = {k: v for k, v in task.get("start", {}).items() if k in ("settings", "preferences", "web")} | ({"trash": trash} if trash else {})
         if task["app"] in SWITCHED:
             picked = [(switches.BY_ID[task["app"], c["function"]], c["value"]) for c in changes]
             clicks = sum(s.clicks for s, _ in picked) + switches.between(picked)
             options = switches.begin(self.rng, picked, lambda: self.rng.choice(sorted(self.places)))
+        elif task["app"] == "browsing":
+            clicks, options = browsing.further(changes), browsing.begin(self.rng, kept["web"], changes, lambda: self.rng.choice(sorted(self.places)))
         elif task["app"] == "files":
             action = files.BY_ID[changes[0]["function"]]
             clicks, options = action.clicks + files.further(changes), begin_files(self.rng, self.known, action, changes[0]["place"])
@@ -944,7 +978,7 @@ class Picker:
         """The same request from another beginning, if it makes sense there: what names no file needs the file in front."""
         if task["app"] == "several":
             raise Bad("one beginning is enough")
-        if task["app"] in SWITCHED:
+        if task["app"] in (*SWITCHED, "browsing"):
             return self.started(task, wanted, (task["begins"],)) | {"id": f"{task['id']}-again", "same_request": task["id"]}
         in_front = {"files": ("shown", *THIS)}.get(task["app"], ("shown", "elsewhere", "far", "dialog", *THIS))
         if task["begins"] in THIS or task["app"] == "files" and task["begins"] == "shown":
@@ -1133,6 +1167,9 @@ def notes(task: Row) -> str:
             s = switches.BY_ID[app, c["function"]]
             out.append(f"- {c['place']['says']} {s.does(c['value'])}{f' ({s.about})' if s.about else ''}")
             continue
+        if app == "browsing":
+            out.append(f"- {c['place']['says']}: {browsing.BY_ID[c['function']].does.format(value=c['value'])}")
+            continue
         f = files.BY_ID[c["function"]] if app == "files" else FUNCTIONS[app, c["function"]]
         where = SAY["in_file"].format(name=Path(path).stem) if task["app"] == "several" and path else ""
         so = f.does.format(value=c["value"]) if app == "files" else SAY["result"]["column" if "heading" in c["value"] else "cell"].format(**c["value"]) if task.get("asked") == "result" and c["function"].startswith("formula") else does(f, c["value"])
@@ -1202,6 +1239,8 @@ def pages(app: str, start: Row) -> str:
 def computer(known: Row, task: Row) -> str:
     if task["app"] in SWITCHED:
         return pages(task["app"], task["start"])
+    if task["app"] == "browsing":
+        return browsing.listing(task["start"]["web"])
     listing = "Files and folders on the computer:\n" + "\n".join(files.paths(known | {"trash": task["start"].get("trash", [])}))
     if task["app"] == "files":
         return listing + ("\n\nIn the trash:\n" + "\n".join(task["start"]["trash"]) if task["start"].get("trash") else "")
@@ -1419,9 +1458,9 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         there = {*files.paths(known)}
         left = [a | {"file": f} for a in left for some in [re.split(r"\s*[,;]\s*|\s+and\s+", a["file"])] for f in (some if len(some) > 1 and {f.strip("/ ") for f in some} <= there else [a["file"]])]
     problems = []
-    for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else [c])):
+    for c in (x for c in task["changes"] for x in (files.apart(c) if about(task, c)[0] == "files" else browsing.apart(c) if about(task, c)[0] == "browsing" else [c])):
         app, path = about(task, c)
-        f = files.BY_ID[c["function"]] if app == "files" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
+        f = files.BY_ID[c["function"]] if app == "files" else browsing.BY_ID[c["function"]] if app == "browsing" else switches.BY_ID[app, c["function"]] if app in SWITCHED else FUNCTIONS[app, c["function"]]
 
         def fits(a: Row) -> str:
             looked_up = c["function"] == "look up"
@@ -1430,6 +1469,8 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
                 return f"somebody who hears it does something else ({a['change']})"
             if app in SWITCHED:
                 return "" if norm(a["value"]) == norm(c["value"]) else f"it does not say this clearly: {c['place']['says']} {f.does(c['value'])}"
+            if app == "browsing":
+                return browsing.understood(c, a)
             if app == "files":
                 if a["file"].strip("/ ") not in (c["place"]["path"], *c["place"].get("also", ())) and c["place"]["kind"] != "whole trash":
                     return f"it is not clear that this is meant: {c['place']['says']}"
@@ -1481,6 +1522,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     this = next((k for k in THIS if task.get("start", {}).get(k)), "")
+    if task.get("app") == "browsing" and (why := browsing.slip(task["changes"], said)):
+        return why
     if m := re.search(r"[A-Z]{9,}|\d(\.\d+)?E[-+]?\d+|\d+x\d+", said):
         return f"nobody can say “{m[0]}” out loud"
     if (m := re.search(r"\b(active|current|open|selected|visible) (tab|sheet)\b", said, re.IGNORECASE)) and any(norm(t["name"]) == m[1].casefold() for f in known.get("files", {}).values() for t in f.get("tabs", ())):
@@ -1734,6 +1777,10 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     if task["app"] in SWITCHED:
         names = [s.id for s in switches.SWITCHES if s.app == task["app"]]
         return "\n".join([SAY["switch"], SAY["open"], SAY["other"]]), record(change={"enum": [*names, "open", "other"]}, value=text(80)), SAY["where"]["switched"]
+    if task["app"] == "browsing":
+        some = [a for a in browsing.ACTIONS if a.what in browsing.SORTS]
+        listing = [f"{a.id} = {browsing.SORTS[a.what]}: {a.does}" + (f" ({a.given})" if a.given else "") for a in some]
+        return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*(a.id for a in some), "open", "other"]}, what=text(160), where=text(60), value=text(160)), SAY["where"]["browsing"]
     apps, either = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])], task.get("what") == "either"
     options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places)])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
@@ -1859,11 +1906,11 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
     for n in range(count):
         wanted = some_length()
         # Only the programs of LibreOffice have functions that are kept for testing.
-        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else True)]
+        apps = [a for a in PROGRAMS if a in APPS.values() or picker.use == "training" and (wanted > 0 if a in SWITCHED else wanted > 1 if a == "several" else wanted > 0 and "web" in picker.known if a == "browsing" else True)]
         app = rng.choices(apps, [PROGRAMS[a] for a in apps])[0]
         for _ in range(60):
             try:
-                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
+                task = KINDS[what[n % len(what)]](picker, some_length()) if what else picker.several_task(wanted) if app == "several" else picker.home_task(wanted) if app == "files" else picker.web_task(wanted) if app == "browsing" else picker.switch_task(app, wanted) if app in SWITCHED else picker.office_task(app, wanted, picker.use == "exam" and rng.random() < 0.5)
             except Bad as problem:
                 given_up[str(problem)[:200]] += 1
                 continue
@@ -1887,7 +1934,7 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
 
 
 # What only some lists are made of.
-KINDS = {"ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task, "table-work": Picker.work_task, "page-work": Picker.page_task}
+KINDS = {"ranges": Picker.range_task, "formulas": Picker.formula_task, "two-files": Picker.spread_task, "table-work": Picker.work_task, "page-work": Picker.page_task, "browsing": Picker.web_task}
 
 
 def tasks(folder: Path, office: Office, window: Window, writer: Model, reader: Model, count: int, seed: int, kept_out: dict[str, set[str]], use: str = "training", what: tuple[str, ...] = (), at_once: int = 4) -> tuple[list[Row], list[str]]:

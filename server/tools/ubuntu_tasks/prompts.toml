@@ -76,6 +76,19 @@ codes = """Plan a small spreadsheet file in which this person keeps a list of {t
 
 month = "- month: the heading of a column with a month and a year, such as March 2026, for example when it was bought or is due.\n"
 
+web = """Plan what the web browser of this person remembers. A program fills in days and times from your plan.
+
+The person: {name}, {job}. Files on their computer, which show what they work on and what they like:
+{files}
+
+- sites: nine to eleven different websites that such a person goes to, for work and in their free time: small shops, clubs, newspapers, suppliers, forums, courses and offices. You make up all of them, and none is a site that people know.
+  - address: what stands in the address bar, short and easy to say: one to three plain English words written together, such as gardenpath.com, without signs and numbers and never in Pinyin, and then .com, .org or .net.
+  - pages: two to four pages of this site that they have opened. title: the title of the page in {language}, three to eight words, as such a page would really be called, without the name of the site. short: one to three words in {language} that the person would call this page by in a list of their own.
+- folders: four folders in which they keep bookmarks. name: one or two words in {language}. titles: the titles of two to five pages from above that belong in it, exactly as they are written there. No page is in two folders.
+- new: four more websites that they have just heard of. name: what they would call it, two to four words in {language}. address: as above.
+- gone: four files that they downloaded once and have deleted since, with plain names of two to four words in {language} and without an ending.
+Titles and names have no numbers and no codes in them. No title, no name and no address appears twice."""
+
 [columns]
 number = "  - number ({count}): the lowest and the highest value and the number of decimals. The heading makes clear what is counted; the cells have no unit."
 choice = "  - choice ({count}): three to five short values, such as a status or a type"

@@ -118,6 +118,7 @@ If only some words in a paragraph are changed, and not all of it, `where` is its
 simpress = """`file` is the presentation and `tab` is empty. `where` is what is changed there: "4" for a whole slide, "4 title" for the title on this slide, "4 text" for the text under the title, "all" for all slides."""
 all_but = """If something is left out of a place, as in all rows but one, `where` is all of it, and `except` is the row, the column, the cell or the paragraph that is left out, such as "7", "C", "B7" or "12". Otherwise `except` is empty."""
 switched = "`change` is what is switched or chosen, and `value` what it is afterwards, also if it was like that before."
+browsing = """`what`, `where` and `value` are what it says in brackets behind each change, with names as they are written above, and empty otherwise. The same thing for several bookmarks or several downloads is one change for each of them, but all pages of one site are one change."""
 files = """`file` is the path of the file or folder as it is written above, `tab` and `where` are empty. Several files that get the same are one change for each of them. If one file gets two things, one after the other, these are two changes with the same `file`, and a file that is only made on the way goes by its new name."""
 
 [screen]
@@ -134,6 +135,7 @@ also = "The file “{name}” is open as well, behind it."
 settings = "The settings of the computer are open, on the page “{page}”."
 browser = "The web browser is open and shows its settings, on the page “{page}”."
 "empty page" = "The web browser is open with an empty page."
+web = "The web browser is open and shows {page}."
 dialog = "A dialog window that has nothing to do with it is in the way."
 
 [programs]

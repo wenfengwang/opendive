@@ -18,7 +18,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
-from ubuntu_tasks import compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
+from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -106,6 +106,7 @@ def made(folder, lang, office):
         (world / f"{part}.json").write_text(json.dumps(value), encoding="utf-8")
     (folder / f"{name}.json").write_text(json.dumps(plan(lang)), encoding="utf-8")
     files.build(folder / f"{name}.json", world, folder / "homes" / name, office)
+    (folder / "homes" / name / "web.json").write_text(json.dumps(BROWSER[lang]), encoding="utf-8")
     return folder / "homes" / name
 
 
@@ -206,6 +207,7 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     have = {(app, id.split()[0]) for (app, id), f in make.FUNCTIONS.items() if f.places and not id.startswith(("formula", "look up", "fill the", "type as"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
     views = {"Show files as": ["slot.files-view-mode-toggle"], "Show Hidden Files": ["view.show-hidden-files"], "Show Sidebar": ["app.show-hide-sidebar"], "Size of the icons": ["view.zoom-in", "view.zoom-out"], "Sort the folder Documents": [f"view.sort::{how}" for how in ("name", "name-desc", "modification-date", "modification-date-desc", "size", "type")]}
     have |= {("nautilus", id) for s in switches.SWITCHES for id in views.get(s.name, ())}
+    have |= {("browsing", id) for id in browsing.BY_ID if id not in ("Bookmarks: Delete several", "Bookmarks: Delete folder", "Downloads: Delete several")}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
 
@@ -1214,6 +1216,106 @@ def test_switches_start_as_something_else_than_what_is_asked_for():
     assert all(s.default in s.options for s in switches.SWITCHES if s.app == "browser")
 
 
+# The pages of the web browser.
+
+WEB = {
+    "bookmarks": [
+        ["Bookmarks bar", [["Travel", [["Night trains in Europe", "https://railnotes.com/night-trains"], ["Packing list for a weekend", "https://railnotes.com/packing-list"]]], ["Tide times", "https://harbour.org/tides"]]],
+        ["Other bookmarks", [["Garden", [["How to repot a fern", "https://gardenpath.com/fern"], ["Planting garlic", "https://gardenpath.com/garlic"], ["Pruning roses", "https://gardenpath.com/roses"]]], ["Choir plan", "https://choir.org/plan"]]],
+    ],
+    "visits": [[12, "Tide times", "https://harbour.org/tides"], [300, "Pruning roses", "https://gardenpath.com/roses"], [2000, "How to repot a fern", "https://gardenpath.com/fern"], [2100, "Tide times", "https://harbour.org/tides"], [14000, "Choir plan", "https://choir.org/plan"]],
+    "downloads": [[200, "choir plan.pdf", "https://choir.org/plan"], [5000, "garlic guide.pdf", "https://gardenpath.com/garlic"], [50000, "tides.zip", "https://harbour.org/tides"]],
+}
+BROWSER = {
+    "en": {
+        "sites": [{"address": f"{a}{b}.com", "pages": [{"title": f"{a.title()} {b} {c} page", "short": f"{a} {c}"} for c in ("first", "second", "third")]} for a in ("garden", "harbour", "train") for b in ("path", "notes")],
+        "folders": [{"name": n, "titles": [f"{a.title()} {b} {c} page" for c in ("first", "second", "third")]} for n, a, b in (("Travel", "train", "path"), ("Home", "garden", "path"), ("Sea", "harbour", "notes"))],
+        "new": [{"name": "ferry times", "address": "islandferry.com"}, {"name": "old maps", "address": "mapcellar.org"}], "gone": ["choir plan", "garlic guide", "old map"],
+    },
+    "zh": {
+        "sites": [{"address": f"{a}{b}.com", "pages": [{"title": f"{t}{u}的第{c}页", "short": f"{t}{c}"} for c in "一二三"]} for a, t in (("garden", "花园"), ("harbour", "海港"), ("train", "火车")) for b, u in (("path", "小路"), ("notes", "笔记"))],
+        "folders": [{"name": n, "titles": [f"{t}的第{c}页" for c in "一二三"]} for n, t in (("旅行", "火车小路"), ("家里", "花园小路"), ("海边", "海港笔记"))],
+        "new": [{"name": "轮渡时刻", "address": "islandferry.com"}, {"name": "旧地图", "address": "mapcellar.org"}], "gone": ["合唱计划", "大蒜指南", "旧地图"],
+    },
+}
+
+
+def asked(id, kind, says="", value=None, lang="en"):
+    place = next(p for p in browsing.places(WEB, lang) if p["kind"] == kind and says in p["says"])
+    return {"function": id, "place": place, "value": value}
+
+
+def test_what_the_pages_of_the_browser_do_is_worked_out_on_what_it_remembers():
+    ways = lambda *changes: browsing.goals(WEB, [*changes])
+    fern = "web bookmarks: Other bookmarks/Garden/How to repot a fern"
+    assert ways(asked("Bookmarks: Edit", "bookmark", "fern", "ferns")) == [{fern: None, "web bookmarks: Other bookmarks/Garden/ferns": "https://gardenpath.com/fern", "web bookmarks: in Other bookmarks/Garden": ["ferns", "Planting garlic", "Pruning roses"]}]
+    new = ways(asked("Bookmarks: Add new bookmark", "folder", "Travel", {"name": "Ferry", "address": "islandferry.com"}))
+    assert [w["web bookmarks: Bookmarks bar/Travel/Ferry"] for w in new] == ["http://islandferry.com/", "https://islandferry.com/"]
+    assert new[0]["web bookmarks: in Bookmarks bar/Travel"] == {"others": ["Night trains in Europe", "Packing list for a weekend"], "anywhere": ["Ferry"]}
+    folder = asked("Bookmarks: Add new folder", "folder", "bar", "Sea")
+    into = {"function": "Bookmarks: Copy", "place": asked("", "bookmark", "Tide")["place"], "value": browsing.path_of(folder)}
+    assert ways(folder, into) == [{"web bookmarks: in Bookmarks bar": {"others": ["Travel", "Tide times"], "anywhere": ["Sea"]}, "web bookmarks: Bookmarks bar/Sea": "folder", "web bookmarks: in Bookmarks bar/Sea": ["Tide times"], "web bookmarks: Bookmarks bar/Sea/Tide times": "https://harbour.org/tides"}]
+    gone = ways(asked("Bookmarks: Delete folder", "own folder", "Travel"))[0]
+    assert gone["web bookmarks: in Bookmarks bar"] == ["Tide times"] and gone["web bookmarks: in Bookmarks bar/Travel"] is None and gone["web bookmarks: Bookmarks bar/Travel/Night trains in Europe"] is None
+    assert ways(asked("History: Delete selected items", "site", "gardenpath")) == [{"web history: visits https://gardenpath.com/roses": None, "web history: visits https://gardenpath.com/fern": None}]
+    day = ways(asked("History: Delete browsing data", "history", value="last 24 hours"))
+    assert day == [{"web history: visits https://harbour.org/tides": 1, "web history: visits https://gardenpath.com/roses": None}, day[0] | {"web history: download choir plan.pdf": None}]
+    assert ways(asked("Downloads: Clear all", "downloads")) == [{f"web history: download {n}": None for n in ("choir plan.pdf", "garlic guide.pdf", "tides.zip")}]
+    assert browsing.number(WEB, "Bookmarks bar/Travel") == 2 and browsing.number(WEB, "Other bookmarks/Garden") == 7
+
+
+def test_nobody_asks_for_two_things_that_get_in_each_others_way_on_the_pages_of_the_browser():
+    fern, garden = asked("Bookmarks: Edit", "bookmark", "fern", "ferns"), asked("Bookmarks: Delete folder", "own folder", "Garden")
+    folder = asked("Bookmarks: Add new folder", "folder", "Garden", "Sea")
+    into = {"function": "Bookmarks: Add new bookmark", "place": browsing.just_made(folder), "value": {"name": "Ferry", "address": "islandferry.com"}}
+    assert browsing.clash(WEB, [fern, garden]) and browsing.clash(WEB, [asked("Bookmarks: Copy", "bookmark", "Choir", "Other bookmarks/Garden"), garden])
+    assert browsing.clash(WEB, [asked("History: Delete from history", "page", "roses"), asked("History: Delete browsing data", "history", value="last 24 hours")])
+    assert not browsing.clash(WEB, [folder, into]) and not browsing.clash(WEB, [fern, asked("Downloads: Clear all", "downloads")])
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_request_about_the_browser_is_understood_by_the_names_of_things(lang):
+    say = lambda what="", where="", value="": {"what": what, "where": where, "value": value}
+    new = asked("Bookmarks: Add new bookmark", "folder", "Garden", {"name": "Ferry", "address": "islandferry.com"}, lang)
+    assert not browsing.understood(new, say(f"Ferry | {browsing.said('islandferry.com', lang)}", "Other bookmarks > Garden")) and browsing.understood(new, say("Ferry | islandferry.com", "Travel")) and browsing.understood(new, say("Ferry", "Garden"))
+    copy = asked("Bookmarks: Copy", "bookmark", "fern", "Bookmarks bar/Travel")
+    assert not browsing.understood(copy, say("How to repot a fern", "Travel")) and not browsing.understood(copy, say("How to repot a fern", "Garden", "Travel")) and browsing.understood(copy, say("How to repot a fern", "Garden"))
+    assert not browsing.understood(asked("History: Delete from history", "page", "roses"), say("Pruning roses | gardenpath.com")) and browsing.understood(asked("History: Delete from history", "page", "roses"), say("Choir plan"))
+    but = asked("Downloads: Delete several", "several downloads", "except")
+    assert len(browsing.apart(but)) == 2 and {c["function"] for c in browsing.apart(but)} == {"Downloads: Delete from history"}
+    one = [asked("Downloads: Delete from history", "download", "garlic")]
+    assert not browsing.slip(one, "take the garlic guide off the download list") and not browsing.slip(one, "把大蒜指南从下载列表里去掉")
+    assert browsing.slip(one, "delete the garlic guide") and browsing.slip(one, "把下载列表里大蒜指南那个文件删掉") and browsing.slip([], "delete all of gardenpath.com")
+
+
+def test_what_is_made_up_for_the_browser_has_no_real_sites_and_nothing_twice():
+    good = BROWSER["zh"]
+    bad = good | {"sites": [*good["sites"], {"address": "taobao.com", "pages": [{"title": "手工花盆", "short": "花盆"}]}, {"address": "teacup.net", "pages": [{"title": "Tea cups of the year", "short": "cups"}]}], "new": [*good["new"], {"name": "独立设计师平台", "address": "dushusheji.com"}]}
+    assert browsing.sound(bad, "zh") == good
+    with pytest.raises(ValueError):
+        browsing.sound(good | {"folders": good["folders"][:2]}, "zh")
+
+
+def test_tasks_on_the_pages_of_the_browser_begin_in_many_ways(person, tmp_path):
+    empty = shutil.copytree(person, tmp_path / person.name)
+    (empty / "web.json").unlink()
+    with pytest.raises(make.Bad):
+        picker(empty).web_task(2)
+    p = picker(person)
+    lang = p.known["lang"]
+    some = [t for w in (1, 2, 3) for _ in range(150) if (t := tried(lambda: p.web_task(w)))]
+    assert {f for t in some for f in t["functions"]} == {*browsing.BY_ID} and {t["begins"] for t in some} == {"shown", "elsewhere", "far", "nothing", "behind", "deeper"}
+    assert {len(t["changes"]) for t in some} == {1, 2, 3} and any(" except " in c["place"]["says"] for t in some for c in t["changes"])
+    for t in some:
+        before = browsing.facts(t["start"]["web"])
+        assert t["goal"]["ways"] and all(way and all(before.get(k) != v for k, v in way.items()) for way in t["goal"]["ways"])
+        assert make.notes(t).count("\n") == len(t["changes"]) - 1 and make.computer(p.known, t).startswith("The bookmarks") and make.screen(p.known, t["start"], t["changes"])
+        said = [w for c in t["changes"] for w in browsing.typed(c, lang)]
+        assert t["goal"].get("typed", []) == said
+    times = [m for t in some for m, *_ in t["start"]["web"]["visits"]]
+    assert not any(edge - 30 < m <= edge for m in times for edge in browsing.RANGES.values()), "it could slip out of the last hour while somebody works"
+
+
 # What is written and kept.
 
 
@@ -1498,6 +1600,32 @@ def test_a_setting_of_the_browser_counts_once_the_browser_has_written_it_down(ad
                 d.act({"type": "computer.click", "at": [835, 467], "button": "left", "count": 1})
                 desk.calm(d)
             assert (end := task.look())["done"] is done and not end["unasked"], (clicks, end)
+
+
+CLICK = lambda x, y, button="left": {"type": "computer.click", "at": [x, y], "button": button, "count": 1}
+TYPE = lambda text: {"type": "computer.text", "text": text}
+PRESS = lambda *keys: {"type": "computer.hotkey", "keys": [*keys]}
+FERRY = {"function": "Bookmarks: Add new bookmark", "place": {"kind": "folder", "path": "Other bookmarks/Garden", "says": ""}, "value": {"name": "Ferry times", "address": "islandferry.com"}}
+ADD = [CLICK(660, 920, "right"), CLICK(720, 940), TYPE("ferry times"), PRESS("tab")]
+PAGES = {
+    "a new bookmark": (FERRY, "chrome://bookmarks/?id=7", [*ADD, TYPE("islandferry.com"), PRESS("return")], [*ADD, TYPE("islandferry.org"), PRESS("return")]),
+    "all downloads": (asked("Downloads: Clear all", "downloads"), "chrome://downloads/", [CLICK(921, 162)], [CLICK(847, 283)]),
+    "the last hour": (asked("History: Delete browsing data", "history", value="last hour"), "chrome://settings/clearBrowserData", [CLICK(688, 824)], [CLICK(614, 382), CLICK(688, 824)]),
+}
+
+
+@container
+@pytest.mark.parametrize("name", PAGES)
+def test_what_is_done_on_the_pages_of_the_browser_is_found_in_its_files(ada, name):
+    change, page, right, wrong = PAGES[name]
+    typed = browsing.typed(change, "en")
+    for actions, done in (([], False), (right, True), (wrong, False)):
+        with Desktop(Ubuntu(for_training=True)) as d:
+            task = desk.Started(d, row("browsing", {"browser": page, "web": WEB}, ways=browsing.goals(WEB, [change]), **({"typed": typed} if typed else {})), ada.parent)
+            for action in actions:
+                d.act(action)
+                desk.calm(d)
+            assert (end := task.look())["done"] is done and bool(end["changed"]) is bool(actions), (name, end)
 
 
 @container

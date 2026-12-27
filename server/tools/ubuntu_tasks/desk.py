@@ -215,7 +215,7 @@ class Started:
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""
         known = self.begun["files"] | self.begun["trash"]
-        if not isinstance(wanted, dict):
+        if not isinstance(wanted, dict) or "anywhere" in wanted:
             return wanted
         if "tree" in wanted:
             above = f"{wanted['tree']}/"

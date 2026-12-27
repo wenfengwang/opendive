@@ -367,7 +367,8 @@ def preferences(names):
     """What the web browser has written down of these, and None for the ones that nobody has touched. It writes for certain when it ends."""
     running = lambda: [int(p.name) for p in Path("/proc").iterdir() if p.name.isdigit() and b"--remote-debugging-port" in (line := command(p)) and b"--type=" not in line]
     for pid in running():
-        os.kill(pid, signal.SIGTERM)
+        # With SIGTERM it does not write down which downloads were taken off the list just before.
+        os.kill(pid, signal.SIGINT)
     end = time.monotonic() + WAIT_SECONDS
     while running() and time.monotonic() < end:
         time.sleep(0.1)

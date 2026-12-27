@@ -776,3 +776,30 @@ scalc	FVSCHEDULE	Insert > Function	Returns the future value of the initial princ
 scalc	WEEKS	Insert > Function	Calculates the number of weeks in a specific period	not made yet
 scalc	MONTHS	Insert > Function	Determines the number of months in a specific period.	not made yet
 scalc	YEARS	Insert > Function	Calculates the number of years in a specific period.	not made yet
+browsing	Bookmarks: Add new bookmark	chrome://bookmarks	Add new bookmark	
+browsing	Bookmarks: Add new folder	chrome://bookmarks	Add new folder	
+browsing	Bookmarks: Copy	chrome://bookmarks	Copy	
+browsing	Bookmarks: Delete	chrome://bookmarks	Delete	
+browsing	Bookmarks: Edit	chrome://bookmarks	Edit	
+browsing	Bookmarks: Open all	chrome://bookmarks	Open all	it only goes or selects somewhere
+browsing	Bookmarks: Open in Incognito window	chrome://bookmarks	Open in Incognito window	only the view changes
+browsing	Bookmarks: Open in new tab	chrome://bookmarks	Open in new tab	only the view changes
+browsing	Bookmarks: Open in new window	chrome://bookmarks	Open in new window	only the view changes
+browsing	Bookmarks: Paste	chrome://bookmarks	Paste	half a step of something else
+browsing	Bookmarks: Undo	chrome://bookmarks	Undo	half a step of something else
+browsing	History: Delete browsing data	chrome://history	Delete browsing data	
+browsing	History: Open	chrome://history	Open	it only goes or selects somewhere
+browsing	History: Tabs from other devices	chrome://history	Tabs from other devices	it needs something outside this computer
+browsing	History: Delete all from history	chrome://history	Delete all from history	the same as another one, or nothing changes
+browsing	History: Delete bookmark	chrome://history	Delete bookmark	the same as another one, or nothing changes
+browsing	History: Delete from history	chrome://history	Delete from history	
+browsing	History: Delete selected items	chrome://history	Delete selected items	
+browsing	Downloads: Clear all	chrome://downloads	Clear all	
+browsing	Downloads: Cancel	chrome://downloads	Cancel	it needs something outside this computer
+browsing	Downloads: Delete from history	chrome://downloads	Delete from history	
+browsing	Downloads: Open anyway	chrome://downloads	Open anyway	whole files are saved, printed or opened
+browsing	Downloads: Open now	chrome://downloads	Open now	whole files are saved, printed or opened
+browsing	Downloads: Pause	chrome://downloads	Pause	it needs something outside this computer
+browsing	Downloads: Resume	chrome://downloads	Resume	it needs something outside this computer
+browsing	Downloads: Open downloads folder	chrome://downloads	Open downloads folder	it only goes or selects somewhere
+browsing	Downloads: Undo	chrome://downloads	Undo	half a step of something else
