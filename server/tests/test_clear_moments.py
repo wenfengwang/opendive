@@ -84,6 +84,7 @@ def test_the_first_action_waits_for_a_screen_that_changed_by_itself():
 @pytest.mark.parametrize("between, first, after, begins", [
     ([StoredUnit(screen="note.png")], {}, {}, 1),
     ([StoredUnit(screen="cover.png")], {}, {}, 4),
+    ([StoredUnit(screen="name.png")], {}, {}, 4),
     ([StoredUnit(screen="cover.png"), StoredUnit(screen="note.png")], {}, {}, 1),
     ([StoredUnit(screen="note.png")], {"screen": "cover.png"}, {}, 6),
     ([StoredUnit(screen="note.png", result=DONE)], {}, {}, 4),
@@ -91,7 +92,7 @@ def test_the_first_action_waits_for_a_screen_that_changed_by_itself():
     ([StoredUnit(screen="note.png")], {"reply": Reply(action=Press("enter"))}, {}, 4),
 ])
 def test_with_the_screens_it_only_waits_for_a_change_where_it_goes(between, first, after, begins, tmp_path):
-    for name, spot in ("0.png", None), ("note.png", (150, 20)), ("cover.png", (1, 1)):
+    for name, spot in ("0.png", None), ("note.png", (150, 20)), ("cover.png", (1, 1)), ("name.png", (10, 1)):
         picture = Image.new("RGB", (200, 200), "gray")
         if spot:
             picture.putpixel(spot, (255, 255, 255))

@@ -15,7 +15,7 @@ from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUn
 from clear_moments.marks import MODEL, PAUSE
 
 MARKER, LEAST = Source(**MODEL), 0.15
-NEAR, SAME = 1 / 40, 24
+NEAR, BESIDE, SAME = 1 / 40, 1 / 16, 24
 
 
 def heard(mark: dict[str, Any], words: list[dict[str, Any]]) -> int:
@@ -29,10 +29,11 @@ def starts(info: dict[str, Any]) -> list[float]:
 
 
 def around(picture: Path, point: Point) -> np.ndarray:
-    """A twentieth of the width and height of a screen, with a point in the middle."""
+    """What a screen shows around a point and to the right of it. The boxes to tick all look the same, so without the first letters of the name
+    beside it there is no telling whether the list has moved."""
     with Image.open(picture) as screen:
         (x, y), (w, h) = (n / 1000 for n in point), screen.size
-        box = max(0, x - NEAR) * w, max(0, y - NEAR) * h, min(1, x + NEAR) * w, min(1, y + NEAR) * h
+        box = max(0, x - NEAR) * w, max(0, y - NEAR) * h, min(1, x + BESIDE) * w, min(1, y + NEAR) * h
         return np.asarray(screen.convert("RGB").crop([round(edge) for edge in box]), np.int16)
 
 
