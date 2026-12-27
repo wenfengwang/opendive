@@ -467,11 +467,9 @@ def test_a_task_shows_every_next_step_that_is_equally_good_if_asked_to(world, mo
     assert [build(row, world.folder.parent, every).next_actions(store(world, ["search_btn"])) for every in (False, True)] == [ways[:1], ways]
 
 
-def test_only_the_applications_on_the_desktop_have_facts(world, monkeypatch):
+def test_only_the_applications_on_the_desktop_have_facts():
     known = {"mail.view.folder": "inbox", "shop.view.page": "home"}
-    monkeypatch.setattr("task_maker.tasks.world", lambda folder: (world, known))
-    row = {"contents": world.name, "start": {"apps": "mail,chat"}}
-    assert [at_first(row | extra, world.folder.parent) for extra in ({}, {"start": {}})] == [{"mail.view.folder": "inbox"}, known]
+    assert [at_first({"start": start}, known) for start in ({"apps": "mail,chat"}, {})] == [{"mail.view.folder": "inbox"}, known]
 
 
 def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):

@@ -35,7 +35,8 @@ def is_final(name: Any, obs: Obs) -> bool:
 def build(row: dict[str, Any], worlds: Path) -> Task:
     """One part of a row, with only the next step of the reference."""
     folder = worlds / row["contents"]
-    w, start = world(folder)[0], at_first(row, worlds)
+    w, start = world(folder)
+    start = at_first(row, start)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
 
     def left(obs: Obs) -> list[dict[str, Any]]:

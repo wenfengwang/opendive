@@ -290,16 +290,17 @@ def world(folder: Path) -> tuple[World, Facts]:
     return World(folder), json.loads(known.read_text(encoding="utf-8")) if known.exists() else {}
 
 
-def at_first(row: Row, worlds: Path) -> Facts:
-    """The facts at the start, of those applications that are on the desktop."""
-    apps = row["start"].get("apps", ",".join(APPS)).split(",")
-    return {name: value for name, value in world(worlds / row["contents"])[1].items() if name.partition(".")[0] in apps}
+def at_first(row: Row, known: Facts) -> Facts:
+    """What is known about the start, of those applications that are on the desktop."""
+    apps = row.get("start", {}).get("apps")
+    return known if apps is None else {name: value for name, value in known.items() if name.partition(".")[0] in apps.split(",")}
 
 
 def build(row: Row, worlds: Path, every: bool = False) -> Task:
     """`next_actions` has one next step, or with `every` all that are equally good on this route."""
     folder = worlds / row["contents"]
-    w, start = world(folder)[0], at_first(row, worlds)
+    w, start = world(folder)
+    start = at_first(row, start)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
     spare = row.get("spare", {})
 
