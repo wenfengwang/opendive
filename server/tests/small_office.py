@@ -240,9 +240,15 @@ class SmallOffice:
             c = {"ctrl+down": a, "ctrl+shift+down": wide}.get(keys, c)
             self.chosen = [(a, b, c, r) if "shift" in keys else (c, r, c, r)]
             self.top = max(0, r - ROWS + 5) if r > ROWS else 0
-        elif keys == "shift+up":
+        elif keys in ("shift+up", "shift+down"):
             a, b, c, d = self.chosen[0]
-            self.chosen = [(a, b, c, d - 1)]
+            self.chosen = [(a, b, c, d + (1 if keys == "shift+down" else -1))]
+        elif keys == "shift+space":
+            self.chosen = [(0, b, LAST[0], d) for _, b, _, d in self.chosen]
+        elif keys in ("up", "down", "left", "right"):
+            a, b, _, _ = self.chosen[0]
+            across, down = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}[keys]
+            self.chosen = [(max(0, a + across), max(0, b + down)) * 2]
         elif keys == "f8":
             self.sticky = not self.sticky
         elif keys == "shift+f8":
@@ -328,6 +334,8 @@ class SmallWriter(SmallOffice):
             self.last_sought, self.sought = self.sought, None
         elif keys == "home":
             self.ends = [[n, i - i % IN_LINE]] * 2
+        elif keys == "ctrl+up":
+            self.ends = [[n if i else max(0, n - 1), 0]] * 2
         elif keys in ("end", "shift+end"):
             end = [n, min(i - i % IN_LINE + IN_LINE, len(self.text[n]))]
             self.ends = [self.ends[0] if keys == "shift+end" else end, end]
