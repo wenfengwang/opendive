@@ -220,7 +220,8 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
         order = before.get("dock") if before else dock.shuffle(desktop, luck(row, seed, "/dock"), beside(row))
         if before and order:
             dock.put(desktop, order)
-        started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
+        start = {name: value for name, value in row["start"].items() if name != "dock"}
+        started = Started(desktop, row | {"start": start, "goal": further[-1]["goal"] if further else row["goal"]}, worlds)
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
             clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app and "commands" not in row else {}
