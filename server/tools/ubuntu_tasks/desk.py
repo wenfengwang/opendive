@@ -297,8 +297,9 @@ class Started:
             return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
-        looks = lambda runs: {(n, json.dumps(v)) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())}
-        return bool(looks(then) - looks(before) - looks(way[name]))
+        looks = lambda runs: [(n, v) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())]
+        fine = looks(before) + looks(way[name])
+        return any(not any(n == m and same("", v, w) for m, w in fine) for n, v in looks(then))
 
     @staticmethod
     def _elsewhere(name: str, way: Row) -> bool:

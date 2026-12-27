@@ -19,9 +19,9 @@ from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
-from . import browsing, switches, terminal
+from . import browsing, colors, switches, terminal
 from . import home as files
-from .compare import differences, norm, same, settled
+from .compare import differences, norm, reached, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
@@ -564,7 +564,7 @@ class Picker:
             tries.append(f.steps(other["at"][0], c["value"] | {"cells": other["empty"]} if "empty" in other else c["value"]))
         if f.value:
             for _ in range(8):
-                if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]):
+                if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]) and not colors.counts(value, c["value"]):
                     tries.append(f.steps(c["place"]["at"][0], value))
                     break
         if c["function"].startswith("formula"):
@@ -602,7 +602,7 @@ class Picker:
                 outcome = self.after(path, steps)
             except Bad:
                 continue
-            if outcome in good:
+            if any(reached(outcome, goal) for goal in good):
                 raise Bad(f"a wrong solution leads to the same: {c['function']}, {json.dumps(steps[-1], ensure_ascii=False)[:120]}")
             tested += 1
         if not tested:
@@ -933,7 +933,7 @@ class Picker:
             taken = {family(x["function"]) for n, x in enumerate(changes) if n not in last and x["place"]["at"] == c["place"]["at"]}
             others = [g for (a, id), g in FUNCTIONS.items() if a == app and g is not f and family(id) not in taken and c["place"]["kind"] in g.places and (g.looks or not pair) and id not in self.kept_out.get(app, ()) and close(f, g)]
             some = [(g.id, c["value"] if g.given and g.given == f.given else g.value(rng, self.known, file, c["place"]) if g.value else None) for g in others]
-            some = [(id, value) for id, value in some if value is not None or not FUNCTIONS[app, id].value]
+            some = [(id, value) for id, value in some if (value is not None or not FUNCTIONS[app, id].value) and (not id.endswith("Dialog color") or value in colors.INKS)]
         if not some:
             raise Bad("nothing is close to it")
         id, value = rng.choice(some)
@@ -1846,6 +1846,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{odd}” is no word"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
+    if color := next((c["value"] for c in task["changes"] if isinstance(c.get("value"), str) and c["value"] in colors.COLORS and c["value"] not in colors.said(said)), ""):
+        return f"nobody would take this for {color}"
     if (m := re.search(r"第[一二三四五六七八九十]+(?=出现)", said)) and not any(m[0] in str(c["place"].get("at")) for c in task["changes"]):
         return f"it says “{m[0]}”, but not the first or second what"
     if len(lines := {c["function"] for c in task["changes"] if re.match("Underline|Strikeout", c["function"])}) == 1 and lines <= {*OTHER_LINE} and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
