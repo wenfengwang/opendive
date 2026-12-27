@@ -21,6 +21,7 @@ from sd_server import eventlog
 from sd_server.native.format import Codec, Reply, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
+from .desk import TOP
 from .made import ADDING, turning
 from .program import FINISH, LOOK_SECONDS, STUCK
 from .program import spoken as by_second
@@ -57,11 +58,15 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def dock(made: Mapping[str, Any]) -> dict[str, list[str]]:
-    """The programs in the dock in their order, if the task has a dock of its own. On the web desktop it is called `bar`."""
-    start = made["start"] if isinstance(made.get("start"), dict) else {}
-    order = start["bar"].split(",") if "bar" in start else start.get("dock")
-    return {"dock": order} if order else {}
+def desk(start: Any) -> dict[str, Any]:
+    """The programs in the dock in their order, and on the web desktop, where the dock is called `bar`, where the page is on the screen. Desktops without a desk of their own have neither."""
+    start, out = start if isinstance(start, dict) else {}, {}
+    if order := start["bar"].split(",") if "bar" in start else start.get("dock"):
+        out["dock"] = order
+    if "window" in start:
+        left, top, *size = json.loads(f"[{start['window']}]")
+        out["window"] = {"box": [left, TOP + top, *size[:2]], "zoom": (*size, 1)[2]}
+    return out
 
 
 def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
@@ -227,6 +232,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
-            **dock(made or {}),
+            **desk(row.get("start") or (made or {}).get("start")),
         },
     )
