@@ -401,7 +401,7 @@ AWAY = [
     Function("swriter", "no CommonAlignHorizontalCenter", (), run("CommonAlignLeft"), "it is at the left edge of the page", looks=True),
     Function("scalc", "no FormatCellDialog background", (), run("BackgroundColor", BackgroundColor=-1), "the cells have no color behind them any more", looks=True),
     *letters("swriter", "FontDialog", (), 1),
-    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", given="the number or the words that stand there afterwards", clicks=3),
+    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "typed", "args": {"words": v["value"]}} if v.get("day") else {"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", given="the number or the words that stand there afterwards", clicks=3),
 ]
 
 def does(function: Function, value: Any) -> str:

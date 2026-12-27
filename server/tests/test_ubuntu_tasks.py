@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import csv
 import importlib
@@ -1342,6 +1343,33 @@ def test_new_words_belong_to_the_file_and_a_result_means_something(person):
     assert not make.pointless(find(lambda f: f.id == "Bold"), p.known)
 
 
+class Document(Pretended):
+    """In place of LibreOffice, but as it is there: of two values at one place only the last one is left, what is there can be taken away again, and a picture stands beside another one."""
+
+    ALIGNED = ("CommonAlignHorizontalCenter", "CommonAlignRight", "CommonAlignLeft", "CommonAlignJustified", "LeftPara", "CenterPara", "RightPara", "JustifyPara")
+    LISTS = ("DefaultBullet", "DefaultNumbering")
+
+    def after(self, path, steps):
+        out, called = {}, {}
+        for n, step in enumerate(steps):
+            at, name, args = step["at"] or {}, step.get("command") or step["name"], step.get("args") or {}
+            if "sheet" in at:
+                if at["sheet"] in called.values() and at["sheet"] not in called:
+                    raise ValueError("no such sheet")
+                at = at | {"sheet": called.get(at["sheet"], at["sheet"])}
+            what = "aligned" if name in self.ALIGNED else "list" if name in self.LISTS else name.replace("None", "Single").removeprefix("Underline") if "Underline" in name else "holds" if name in ("ClearContents", "formula", "value") else name
+            key = json.dumps([at, f"{what} {n}" if name in ("picture", "chart", "pivot") else what], sort_keys=True)
+            plain = name in ("UnderlineNone", "ClearContents") and key in out or name == "rename sheet" and args["to"] == at["sheet"] or False in args.values() or -1 in args.values() or name == ("CenterPara" if at.get("shape") == 0 else "LeftPara") or name == "CommonAlignLeft" and "paragraphs" in at
+            value = json.dumps([name, args], sort_keys=True)
+            if plain or out.get(key) == value and not args or what == "list" and key in out:
+                out.pop(key, None)
+            else:
+                out[key] = value
+            if name == "rename sheet":
+                called = {now: was for now, was in called.items() if was != at["sheet"]} | {args["to"]: at["sheet"]}
+        return out
+
+
 KINDS_AND_NOTHING = turns.KINDS | {"nothing": 0.15}
 
 
@@ -1365,16 +1393,18 @@ def later(some):
 
 
 @pytest.mark.parametrize("app", ["office", "files", "settings"])
-def test_only_what_was_finished_last_is_taken_back(person, app):
-    for task, line in later(turned(p := picker(person), app=app)):
-        old, done, undo = turns.full(task), line["when"]["done"], line["undo"]
-        assert undo == [*range(done - len(undo), done)] and len(undo) <= 3 and not any(turns.turner(p, task).lasting(old[i]) for i in undo)
-        assert line["changes"][: done - len(undo)] == old[: done - len(undo)] and not (line["when"]["into"] and done == len(old))
+def test_what_is_finished_and_off_goes_back_and_the_rest_stays(person, app):
+    for task, line in later(turned(p := picker(person, office=Document()), app=app)):
+        old, done, undo, over = turns.full(task), line["when"]["done"], line["undo"], line.get("over", [])
+        gone = [i for i in range(done) if i in line["off"]]
+        assert undo == [i for i in gone if i not in over] and len(undo) <= 3 and not any(turns.turner(p, task).lasting(old[i]) for i in undo)
+        assert line["changes"][: done - len(gone)] == [old[i] for i in range(done) if i not in gone] and not (line["when"]["into"] and done == len(old))
         come = turns.come(old, line)
         stays = [c for c in old if c in line["changes"]]
         assert {"drop": stays and not come and len(stays) < len(old), "cancel": not line["changes"], "add": line["changes"] == [*old, *come] and len(come) == 1, "nothing": line["changes"] == old,
                 "switch": len(come) == 1 and len(stays) < len(old), "correct": len(come) == 1 and len(stays) == len(old) - 1}[line["kind"]], line
-        assert ("back" in line) == (bool(undo) and app == "settings") and [c["function"] for c in line.get("back", ())] == [old[i]["function"] for i in undo if "back" in line]
+        last = [i for i in range(done) if undo and old[i]["file"] == old[undo[0]]["file"]][-len(undo) :] if undo else []
+        assert ("back" in line) == (bool(undo) and (app == "settings" or undo != last)) and ("back" not in line or [c["place"] for c in line["back"]] == [old[i]["place"] for i in undo] or app == "files")
         assert line.get("confirm", []) == [i for i in undo if app == "files" and old[i]["function"].startswith(("view.new-folder", "view.copy"))]
         if line["kind"] == "correct":
             wrong = old[line["off"][0]]
@@ -1383,24 +1413,161 @@ def test_only_what_was_finished_last_is_taken_back(person, app):
 
 @pytest.mark.parametrize("app", ["office", "files", "settings"])
 def test_a_goal_after_a_line_refuses_whoever_did_not_listen(person, app):
-    p = picker(person)
+    p = picker(person, office=Document())
     for first, line, second in turned(p, 40, app):
         for task, line, earlier in [(first, line, []), *([(turns.after(first, line), second, turns.full(first))] if second else [])]:
             t, old = turns.turner(p, task), turns.full(task)
             assert t.passes(line["goal"], line["changes"]) and (line["kind"] == "nothing") == t.passes(line["goal"], old) and not (earlier and t.passes(line["goal"], earlier))
+            done = line["when"]["done"]
+            rest = line["changes"][done - len(line["undo"]) - len(line.get("over", ())) :]
+            if "back" in line or "over" in line and app != "files":
+                rest = [c | {"place": turns.renamed(old[line["over"][0]])} if "over" in line and c["function"] == "RenameTable" and c not in old else c for c in rest]
+                assert t.passes(line["goal"], [*old[:done], *line.get("back", ()), *rest]) and ("over" in line or not t.passes(line["goal"], [*old[:done], *rest]))
             if None not in {c["file"] for c in old}:
                 parts = line["goal"].get("parts", [line["goal"]])
                 assert {x["file"] for x in parts} == {c["file"] for c in [*old, *line["changes"], *earlier]} and all((x["ways"] == [[]]) == (not any(c["file"] == x["file"] for c in line["changes"])) for x in parts)
 
 
 def test_most_people_have_something_taken_back_and_some_change_their_mind_twice(person):
-    some = turned(picker(person), 80)
+    some = turned(picker(person, office=Document()), 80)
     lines = [line for _, line in later(some) if line["kind"] in turns.STOPPING]
-    assert 0.5 < sum(bool(line["undo"]) for line in lines) / len(lines) < 0.75 and 0.1 < sum(bool(second) for *_, second in some) / len(some) < 0.35
+    assert 0.5 < sum(bool(line["undo"] or "over" in line) for line in lines) / len(lines) < 0.75 and 0.1 < sum(bool(second) for *_, second in some) / len(some) < 0.35
     for task, line, second in some:
         if second:
-            kept = line["when"]["done"] - len(line["undo"])
+            kept = line["when"]["done"] - len(line["undo"]) - len(line.get("over", ()))
             assert line["kind"] != "cancel" and (second["when"]["done"] > kept or second["when"] == {"done": kept, "into": True} and not line["undo"])
+
+
+def of_several(p, count):
+    """Tasks in documents that ask for more than one thing."""
+    return [t for t in picked(p, count) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"]) and len(make.units(t)) > 1]
+
+
+def test_another_value_at_the_same_place_comes_over_the_first_one(person):
+    p, seen = picker(person, office=Document()), Counter()
+    for task in (t for t in picked(p, 260) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])):
+        t = turns.turner(p, task)
+        for moment in ("begun", "back"):
+            for _ in range(6):
+                with contextlib.suppress(make.Bad):
+                    line = t.turn("correct", moment)
+                    (wrong,), (right,) = [t.old[i] for i in line["off"]], turns.come(t.old, line)
+                    if right["place"] != wrong["place"]:
+                        assert "over" not in line and bool(line["undo"]) == (moment == "back")
+                        continue
+                    beside = wrong["function"] in ("InsertGraphic", "InsertObjectChart", "DataDataPilotRun")
+                    assert (line["undo"], line.get("over")) == (([], None) if moment == "begun" else (line["off"], None) if beside else ([], line["off"])) and "back" not in line
+                    again = right | {"place": turns.renamed(wrong)} if right["function"] == "RenameTable" else right
+                    assert t.passes(line["goal"], [*t.old, again]) != beside
+                    seen[moment, beside] += 1
+    assert seen["begun", False] > 5 and seen["back", False] > 5
+
+
+@pytest.mark.parametrize("app", ["office", "files"])
+def test_something_that_was_done_before_the_last_thing_is_put_back_by_hand(person, app, monkeypatch):
+    monkeypatch.setattr(turns, "EARLIER", 1)
+    p, seen = picker(person, office=Document()), Counter()
+    rows = of_several(p, 400) if app == "office" else []
+    while app == "files" and len(rows) < 60:
+        with contextlib.suppress(make.Bad):
+            rows += [t for t in [p.home_task(3)] if len(t["changes"]) > 1]
+    for task in rows:
+        t = turns.turner(p, task)
+        for kind in ("drop", "switch", "correct"):
+            for _ in range(4):
+                with contextlib.suppress(make.Bad):
+                    line = t.turn(kind, "back")
+                    if "back" not in line:
+                        continue
+                    done, undo = t.old[: line["when"]["done"]], line["undo"]
+                    stays = [c for i, c in enumerate(done) if i > undo[-1] and i not in undo]
+                    assert stays and all(c in line["changes"] for c in stays) and not t.passes(line["goal"], [*done, *turns.come(t.old, line)])
+                    assert app == "files" or all(c["steps"] == p.steps_for(c["file"], c) and c["place"] in [t.old[i]["place"] for i in undo] for c in line["back"])
+                    seen[kind] += 1
+                    seen.update(c["function"] for c in line["back"])
+    assert min(seen[kind] for kind in ("drop", "switch", "correct")) and len(seen) > 5, seen
+
+
+class Cells(Pretended):
+    """In place of LibreOffice: one table, with what stands in its cells and how it looks."""
+
+    HELD = {"A1": "Item", "B1": "Cost", "C1": "Due", "A2": "Garden hose", "B2": "36", "C2": "45210", "B3": ""}
+
+    def after(self, path, steps):
+        now = {f"sheet Orders.{cell}": held for cell, held in self.HELD.items()} | {f"sheet Orders.{cell}.{name}": value for cell in self.HELD for name, value in (("CharHeight", 14.0 if cell[1] == "1" else 10.0), ("CharFontName", "Liberation Sans"), ("CharWeight", 100.0))}
+        now |= {"sheets": ["Orders"], "sheet Orders.A.Width": 2258, "sheet Orders.B.Width": 4500, "sheet Orders.1.Height": 900, "sheet Orders.2.Height": None}
+        for step in steps:
+            tab, cells, args = step["at"]["sheet"], step["at"].get("cells", ""), step.get("args") or {}
+            if tab not in now["sheets"]:
+                raise ValueError("no such sheet")
+            some = [f"sheet {tab}.{cell}" for cell in self.HELD if cell in cells.split(":") or cells == "A1:C2" and cell != "B3"]
+            what = {"FontHeight": "CharHeight", "CharFontName": "CharFontName", "Bold": "CharWeight", "ColumnWidth": "Width", "RowHeight": "Height"}.get(step.get("command"))
+            if step.get("name") == "rename sheet":
+                now = {k.replace(f"sheet {tab}.", f"sheet {args['to']}."): v for k, v in now.items()} | {"sheets": [args["to"]]}
+            elif what in ("Width", "Height"):
+                now[f"sheet {tab}.{step['at'].get('columns', step['at'].get('rows'))[0]}.{what}"] = [*args.values()][0]
+            elif what:
+                now |= {f"{cell}.{what}": ([*args.values()] or [150.0])[0] if what != "CharWeight" else 150.0 if args.get("Bold", True) else 100.0 for cell in some}
+            else:
+                held = {"value": args.get("value"), "typed": "45210" if args.get("words") == "2023-10-11" else args.get("words"), "formula": args.get("formula")}.get(step.get("name"), "")
+                now |= dict.fromkeys(some, str(held))
+        return now
+
+
+def test_what_was_there_before_is_put_back_by_hand(person):
+    p = picker(person, office=Cells())
+    path = next(x for x, file in p.known["files"].items() if file["kind"] == "xlsx")
+    p.before[path] = p.office.after(path, [])
+    of = lambda function, value=None, holds="", **at: {"app": "scalc", "file": path, "function": function, "value": value, "place": {"kind": "cell", "at": [{"sheet": "Orders"} | at], "says": "the tab “Orders”", "holds": holds}}
+    back = lambda c: [(x["function"], x["value"]) for x in turns.Turner(p, {"app": "scalc", "changes": [c], "goal": {"file": path}, "start": {}}).away(c)]
+    number = {"value": 52, "named": "the number 52"}
+    assert back(of("write", number, "36", cells="B2")) == [("write", {"value": 36, "named": "the number 36"})] and back(of("write", number, "Garden hose", cells="A2")) == [("write", {"value": "Garden hose", "named": "“Garden hose”"})]
+    assert back(of("write", number, "2023-10-11", cells="C2")) == [("write", {"value": "2023-10-11", "named": "the date 2023-10-11", "day": True})] and back(of("write", number, cells="B3")) == [("Delete", None)]
+    assert back(of("FormatCellDialog size", 18, cells="B2")) == [("FormatCellDialog size", 10)] and back(of("FormatCellDialog font", "Ubuntu", cells="A1:C2")) == [("FormatCellDialog font", "Liberation Sans")] and back(of("Bold", cells="A1")) == [("no Bold", None)]
+    assert back(of("ColumnWidth", "4 cm", columns=["A", "A"])) == [("ColumnWidth", "0.89 inches")] and back(of("RowHeight", "2 inches", rows=[1, 1])) == [("RowHeight", "0.35 inches")]
+    new = of("RenameTable", "Plans")
+    assert back(new) == [("RenameTable", "Orders")] and turns.renamed(new)["at"] == [{"sheet": "Plans"}] and "“Plans”" in turns.renamed(new)["says"]
+    # Letters of several sizes, a row that is as high as its text needs, and words that the notes cut short.
+    for c in (of("FormatCellDialog size", 18, cells="A1:C2"), of("RowHeight", "2 cm", rows=[2, 2]), of("write", number, "Garden ho ...", cells="A2")):
+        with pytest.raises(make.Bad, match="nobody puts it back by hand"):
+            back(c)
+
+
+def test_what_letters_looked_like_is_read_where_the_facts_have_it(person, monkeypatch):
+    names = ast.literal_eval(re.search(r"^LETTERS = (\(.*?\))$", (TOOLS / "ubuntu_tasks/office.py").read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)[1])
+    look = lambda size, font="Arial": [{"CharHeight": size, "CharFontName": font}.get(name) for name in names]
+    p = picker(person)
+    t = turns.Turner(p, {"app": "swriter", "changes": [], "start": {}})
+    was = lambda *some: monkeypatch.setattr(p, "after", lambda path, steps: {"text.1.portions": ([["Text", words, seen] for words, seen in some], [])})
+    was(("Hello", look(12.0)), (" ", look(9.0)))
+    assert t.former("", [], *turns.SETS["size"]) == [12] and t.former("", [], *turns.SETS["font"]) == ["Arial"]
+    was(("Hello", look(10.5)), ("there", look(10.5, "Ubuntu")))
+    assert t.former("", [], *turns.SETS["size"]) == [10.5] and t.former("", [], *turns.SETS["font"]) == []
+
+
+def test_no_key_takes_back_what_was_put_back_by_hand(person, monkeypatch):
+    monkeypatch.setattr(turns, "EARLIER", 0.5)
+    p, seen = picker(person, office=Document()), Counter()
+    for task in of_several(p, 400):
+        t = turns.turner(p, task)
+        for kind in ("drop", "switch", "correct") * 3:
+            with contextlib.suppress(make.Bad):
+                line = t.turn("drop", "back")
+                second = t.again(line, kind, "back")
+                kept = line["when"]["done"] - len(line["undo"])
+                early = any(i < kept for i in second["undo"])
+                assert "back" not in line or not early or "back" in second
+                seen["back" in line, early] += 1
+    assert seen[False, True] and seen[True, False], seen
+
+
+def test_what_moves_once_more_is_not_put_back(person):
+    p = picker(person, office=Document())
+    for task in of_several(p, 400):
+        t = turns.turner(p, task)
+        for c in (c for c in t.old if c["function"] in turns.MOVES):
+            with pytest.raises(make.Bad, match="nobody puts it back by hand"):
+                t.away(c)
 
 
 def test_what_has_no_value_is_corrected_to_another_place(person):
@@ -1422,6 +1589,18 @@ def test_what_the_settings_had_before_is_written_down_and_a_switch_for_tests_nev
         now = lambda c: switches.BY_ID["settings", c["function"]].now(task["start"]["settings"])
         assert [c["value"] for c in line.get("back", ())] == [now(turns.full(task)[i]) for i in line["undo"]] and all(now(c) != c["value"] for c in line["changes"])
         assert "Appearance: Style" not in {c["function"] for c in turns.come(turns.full(task), line)}
+
+
+def test_only_what_can_be_read_beside_a_switch_is_put_back(person):
+    p, seen = picker(person), Counter()
+    of = lambda name, value, **start: turns.turner(p, {"app": "settings", "changes": [{"function": name, "place": {}, "value": value}], "goal": {}, "start": {"settings": start}})
+    for s in (s for s in switches.SWITCHES if s.app == "settings"):
+        for now in s.options:
+            t = of(s.id, next(o for o in s.options if o != now), **s.options[now])
+            c = t.old[0]
+            assert t.now(s) == now and t.lasting(c) == (s.name in turns.SLIDERS) and [x["value"] for x in t.away(c)] == [now]
+            seen[t.lasting(c), len(s.options) > 2] += 1
+    assert min(seen[False, False], seen[False, True]) > 20 and turns.turner(p, {"app": "settings", "changes": [{"function": "Multitasking: Number of Workspaces", "place": {}, "value": "3"}], "goal": {}, "start": {}}).lasting({"function": "Multitasking: Number of Workspaces"})
 
 
 def test_a_file_that_goes_on_under_its_new_name_belongs_to_what_came_before(person):
@@ -1488,6 +1667,39 @@ def test_what_becomes_of_every_single_thing_has_to_be_clear(person):
     assert "what becomes of this" in turns.becomes(task, line, turns.full(task), p.known, turns.full(task)[0]["file"], "stop", Says(everything))
 
 
+def heard_as(task, line, known, **more):
+    """What is wrong if somebody understands what becomes of every thing, and this about where it goes."""
+    got = {f"thing_{n}": "back" if u[0] in line["undo"] else "off" if u[0] in line["off"] else "stays" if u[-1] < line["when"]["done"] else "wanted" for n, u in enumerate(turns.units(task), 1)}
+    model = Says(got | more)
+    return turns.becomes(task, line, turns.full(task), known, turns.full(task)[0]["file"], "stop", model), model.asked[0]
+
+
+def test_words_that_name_another_place_than_the_one_where_something_was_are_wrong(person):
+    folder = lambda name: f"Documents/{name}"
+    known = picker(person).known | {"files": {folder("Old plans/Route list.txt"): {"kind": "txt"}}}
+    moved = {"app": "files", "function": "view.cut", "place": {"kind": "file", "path": folder("Old plans/Route list.txt"), "says": "the file"}, "value": "Pictures"}
+    task = {"app": "files", "lang": "en", "request": "move it", "changes": [moved], "goal": {}, "start": {}}
+    line = {"kind": "cancel", "how": "back", "off": [0], "undo": [0], "changes": [], "when": {"done": 1, "into": False}}
+    for to, right in (("", True), ("the old plans folder", True), ("Documents", True), ("Downloads", False), ("the inbox", False)):
+        why, asked = heard_as(task, line, known, back_to=to)
+        assert ("where it was before" in why) != right and "back_to" in asked, to
+    assert turns.elsewhere_back("the budget", [moved | {"function": "view.rename", "value": "Plans"}]) and not turns.elsewhere_back("the route list", [moved | {"function": "view.rename", "value": "Plans"}])
+    assert not turns.elsewhere_back("桌面", [moved | {"place": {"kind": "file", "path": "Desktop/Route list.txt"}}]) and turns.elsewhere_back("桌面", [moved])
+
+
+def test_words_that_name_another_choice_than_the_one_that_held_are_wrong(person):
+    seen = 0
+    for task, line in later(turned(picker(person), 40, "settings")):
+        for c in line.get("back", ()):
+            again = f"again_{line['undo'][line['back'].index(c)] + 1}"
+            rest = {f"again_{i + 1}": "not named" for i in line["undo"]}
+            other = next(o for o in switches.BY_ID["settings", c["function"]].options if o != c["value"])
+            for said, right in ((c["value"], True), ("not named", True), (other, False)):
+                assert (f"it was “{c['value']}” before" in heard_as(task, line, {"files": {}, "folders": []}, **rest | {again: said})[0]) != right
+            seen += 1
+    assert seen > 10
+
+
 def test_what_puts_back_something_that_is_off_is_no_new_wish(person):
     known = {"files": {f"Documents/{n}": {"kind": n[-3:]} for n in ("a.pdf", "b.pdf")} | {"Downloads/d.txt": {"kind": "txt"}}, "trash": []}
     change = lambda function, path, value=None: {"app": "files", "function": function, "place": {"kind": "file", "path": path, "says": "it"}, "value": value}
@@ -1500,6 +1712,9 @@ def test_what_puts_back_something_that_is_off_is_no_new_wish(person):
     tab = [{"app": "scalc", "file": "a.xlsx", "function": f, "place": {"at": [{"sheet": "May"}]}} for f in ("RenameTable", "Bold", "ColumnWidth")]
     again = lambda what, tab_said, value="", new=(): turns.puts_back({"change": make.called(what), "file": "a.xlsx", "tab": tab_said, "value": value}, {"off": [0, 1, 2]}, tab, list(new), known)
     assert again("RenameTable", "June", "may") and not again("RenameTable", "May", "July") and again("Bold", "May") and not again("Bold", "June") and not again("Italic", "May") and not again("Bold", "May", new=tab[1:]) and not again("ColumnWidth", "May", "2 cm")
+    size = [tab[0] | {"function": "FormatCellDialog size", "value": 18}, tab[0] | {"function": "write", "value": {"value": 52}}]
+    was = lambda what, value: turns.puts_back({"change": make.called(what), "file": "a.xlsx", "tab": "May", "value": value}, {"off": [0, 1], "back": [size[0] | {"value": 10}, size[1] | {"value": {"value": 36}}]}, size, [], known)
+    assert all(was("FormatCellDialog size", x) for x in ("", "10", "the original size", "原来的大小")) and not was("FormatCellDialog size", "24") and not was("FormatCellDialog font", "") and was("write", "36") and not was("write", "40")
     switch = lambda name: {"app": "settings", "function": name}
     assert turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [], known) and not turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [switch("Sound: Mute")], known)
 
@@ -1539,9 +1754,10 @@ def test_a_request_that_names_things_in_another_order_is_known():
 
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="", when=(1, False), undo=(0,): turns.unsaid(said, lang, {"kind": kind, "how": how, "off": [0], "undo": undo, "when": {"done": when[0], "into": when[1]}}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
-    assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True)
+    assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True, undo=())
+    assert "stay as it is now" in unsaid("不用改最后一行了", "zh", early=True) and "stay as it is now" in unsaid("Don't touch the last row", early=True) and not unsaid("Don't touch the last row, put it back", early=True)
     assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("wait, not the last row", early=None) and not unsaid("The last row can stay as it is, stop there", stop=True)
-    assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
+    assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False, undo=()) and unsaid("a " * 40)
     assert not unsaid("is that the bell", kind="nothing", how="aside") and unsaid("is that the postman", kind="nothing", how="aside") and unsaid("好像是邮递员来了", "zh", "nothing", how="remark") and unsaid("no, go on", kind="nothing")
     assert unsaid("wait, the first row too", kind="add") and unsaid("等一下，第一行也要", "zh", "add") and not unsaid("oh, and the first row too", kind="add") and not unsaid("对了，第一行也要", "zh", "add")
     back = "Never mind, put the row back"
@@ -1554,7 +1770,7 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     assert none("The large text, please") and none("别改", "zh") and not any(none(x) for x in ("undo that", "never mind")) and not none("就停", "zh") and not none("刚才加的删掉吧", "zh")
     assert "asks for" in none("Cancel that, I meant the first empty cell") and "asks for" in none("停一下，把字体恢复，然后加粗", "zh") and "twice" in none("撤回撤销", "zh")
     assert more("Hold on, the first one is right, make the second one bold too", kind="correct") and more("别动，刚才那个是对的，第二个也加粗", "zh", "correct") and not more("No, that is not right, I meant the second one", kind="correct")
-    was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
+    was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"app": "settings", "function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
     assert was("set it back to normal", "Dark") and not was("set it back to normal", "Light") and not was("undo that", "Dark")
     assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
@@ -1600,6 +1816,64 @@ def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
     reader = Says({"sounds": "clear", "means": "all off", "new": []}, held)
     assert turns.say(task, line, p, writer, reader, words, random.Random(seed)) == {"text": words["off"][0] + rest, "tries": 3, "opening": words["off"][0]}
     assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "what becomes of this" in writer.asked[3]
+
+
+class Understands:
+    """Writes these lines, one after the other, and takes each of them for this change in place of the first thing."""
+
+    def __init__(self, new, *lines):
+        self.new, self.lines, self.told = new, [*lines], []
+
+    def ask(self, system, prompt, form, **more):
+        fields = form["properties"]
+        if "request" in fields:
+            self.told.append(prompt)
+            return {"request": self.lines.pop(0)}
+        if "wants" in fields:
+            return {k: "other" if k.startswith("thing") else "not named" for k in fields}
+        return {"sounds": "clear", "means": "other detail", "new": [{"change": self.new["function"], "value": self.new["value"]}]}
+
+
+def corrected(p, name, value, right):
+    """A switch that has been set, and a line that means `right` instead."""
+    s = switches.BY_ID["settings", f"Appearance: {name}"]
+    task = {"id": "x", "app": "settings", "lang": p.known["lang"], "request": "the first request", "changes": [{"function": s.id, "place": s.place, "value": value}], "goal": {}, "start": {"settings": {}}}
+    lines = (turns.turner(p, task).turn("correct", "back") for _ in range(400))
+    return task, next(x for x in lines if (x["changes"][0]["function"], x["changes"][0]["value"]) == right)
+
+
+def test_the_right_one_alone_is_enough_where_there_is_only_room_for_one(person, monkeypatch):
+    p, lang = picker(person), person.name[:2]
+    task, line = corrected(p, "Position on screen", "Bottom", ("Appearance: Position on screen", "Right"))
+    assert line["over"] == [0] and not line["undo"]
+    said, beside = {"en": ("The dock on the right", "The dock belongs on the right, not at the bottom"), "zh": ("程序坞放在右边", "程序坞要放右边，不是下面")}[lang]
+    for share, words, told in ((1, said, "only room for one of them"), (0, beside, "has done it already")):
+        monkeypatch.setattr(turns, "ONLY", share)
+        monkeypatch.setattr(turns, "opening", lambda *how: ("", False))
+        writer = Understands(line["changes"][0], words)
+        assert turns.say(task, line, p, writer, writer, {}, random.Random(1)) == {"text": words, "tries": 1, "opening": ""}
+        assert told in writer.told[0] and ("The very first words" in writer.told[0]) != share
+
+
+def test_somebody_who_names_the_right_place_does_not_have_to_say_that_the_first_one_goes_back(person, monkeypatch):
+    p, lang = picker(person), person.name[:2]
+    task, line = corrected(p, "Panel mode", "off", ("Appearance: Show Personal folder", "off"))
+    assert line["undo"] == [0] and "over" not in line and [c["value"] for c in line["back"]] == ["on"]
+    same, back, right = {"en": ("The personal folder goes away", "The personal folder goes away instead, so put the panel mode back", "The personal folder is what I meant, not the panel mode"),
+                         "zh": ("个人文件夹关掉", "应该关掉的是个人文件夹，面板模式改回去", "要关的是个人文件夹，不是面板模式")}[lang]
+    monkeypatch.setattr(turns, "opening", lambda *how: ("", False))
+    for share, tries in ((1, 3), (0, 2)):
+        monkeypatch.setattr(turns, "UNSAID", share)
+        writer = Understands(line["changes"][0], same, back, right)
+        assert turns.say(task, line, p, writer, writer, {}, random.Random(1)) == {"text": right if share else back, "tries": tries, "opening": ""}
+        assert ("not that something has to be put back" in writer.told[0]) == bool(share) and "nothing tells that the first one was wrong" in writer.told[1]
+
+
+def test_few_people_say_stop(person):
+    words = {"stop": ["Stop it"], "off": ["No"], "more": []}
+    for kind in turns.STOPPING:
+        some = [turns.opening(kind, "", "en", words, random.Random(n)) for n in range(4000)]
+        assert 0.05 < sum(stop for _, stop in some) / len(some) < 0.09 and all((first == "Stop it") == stop for first, stop in some if first)
 
 
 def test_a_formula_counts_by_what_it_gives():
