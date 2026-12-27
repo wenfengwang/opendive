@@ -370,7 +370,7 @@ def mails(w: World, rng: random.Random) -> Iterator[Found]:
                     if folder == "inbox":
                         del parts["facts"][f"mail.{new}.folder"]
 
-                yield Found("mail", d, change, way(new), edit, f"{new}-{d.what}-{'inbox' if far else 'archive'}", (f"mail.row_{new}",), (("mail.folder", "inbox"),))
+                yield Found("mail", d, change, way(new), edit, f"{new}-{d.what}-{'inbox' if far else 'archive'}", (f"mail.row_{new}",), (("mail.folder", "archive" if change["args"].get("to") == "inbox" else "inbox"),))
 
 
 def files(w: World, rng: random.Random) -> Iterator[Found]:
@@ -517,6 +517,8 @@ def visible(w: World, f: Found, start: Row) -> bool:
     if start["app"] != OPERATIONS[f.change["op"]].app:
         return False
     match f.sort:
+        case "mail":
+            return start.get("mailfolder") == w.mails[mail_of(f.second)]["folder"]
         case "event":
             return bool(f.lists) and f.lists[0][1] == cal.monday(w.today.isoformat())
         case "cell":
@@ -573,10 +575,10 @@ def mail_of(change: Row) -> str:
     return change["args"]["mails"][0] if "mails" in change["args"] else change["args"]["mail"]
 
 
-def first_is_wrong(w: World, there: Row) -> Row:
-    """Nobody should learn to go to the inbox for a mail in the archive."""
-    change = there["changes"][0]
-    return {"wrong": 1} if change["op"].startswith("mail_") and w.mails[mail_of(change)]["folder"] == "archive" else {}
+def first_is_wrong(w: World, change: Row, places: list[list[str]]) -> Row:
+    """Nobody should learn to go to the inbox for a mail in the archive, or to the first of several tables if the number is in the second."""
+    (name, *what), a = places[0], change["args"]
+    return {"wrong": 1} if name == "mail.folder" and what != [w.mails[mail_of(change)]["folder"]] or name == "sheet.tab" and what != [a["sheet"]] else {}
 
 
 def further_away(w: World, there: Row) -> list[Row]:
@@ -744,7 +746,7 @@ def three(left: World, w: World, f: Found, name: str, seed: int, writer: Model, 
     if (line := tried(partial(answer, left, thing, meant, said, missing, writer, reader, rng), tries)) is None:
         return dropped()
     ends = at_the_end(left, line["changes"], f"{said} {missing} {line['text']}", writer, reader, rng, tries)
-    out = [there | {"looks": {"places": where, "target": [*f.target]} | first_is_wrong(w, there)} | at_the_end(w, there["changes"], said, writer, reader, rng, tries), right | at_the_end(left, right["changes"], right["request"], writer, reader, rng, tries)]
+    out = [there | {"looks": {"places": where, "target": [*f.target]} | first_is_wrong(w, there["changes"][0], where)} | at_the_end(w, there["changes"], said, writer, reader, rng, tries), right | at_the_end(left, right["changes"], right["request"], writer, reader, rng, tries)]
     if f.sort == "mail":
         out += further_away(w, out[0])
     if rng.random() < SAME and (other := tried(lambda now: in_other_words(left, f, right, thing, f.detail.here[0][0], writer, reader, rng, now), tries)):

@@ -112,7 +112,18 @@ def test_the_computer_looks_in_every_place_that_there_is_before_it_asks(full, so
             case "product":
                 assert names == ["shop.search"] * len(names) and len({x for _, x in where}) == len(where)
             case "cell":
-                assert where[-1] == ["sheet.tab", f.second["args"]["sheet"]]
+                assert where[-1] == ["sheet.tab", f.second["args"]["sheet"]] and details.first_is_wrong(w, f.second, where) == ({"wrong": 1} if len(where) > 1 else {})
+
+
+def test_nobody_looks_in_the_inbox_for_a_mail_that_is_to_go_back_there(full, some):  # noqa: F811
+    i = next(f.change["args"]["mail"] for f in some if f.sort == "mail" and f.change["op"] == "mail_open")
+    left = asks.contents(absent.altered(full.folder, "archived", lambda parts: next(m for m in parts["mail"]["messages"] if m["id"] == i).update(folder="archive")))
+    f = next(f for f in details.mails(left, random.Random(1)) if f.change["args"].get("to") == "inbox")
+    w, rng = copy_with(left, f), random.Random(1)
+    where = details.looks(w, f, asks.note(w, f.second), rng)
+    assert where[0] == ["mail.folder", "archive"] and details.first_is_wrong(w, f.second, where) == {} and details.first_is_wrong(w, f.second, [["mail.folder", "inbox"]]) == {"wrong": 1}
+    starts = [details.first_screen(w, Picker(left, n), f, rng) for n in range(40)]
+    assert not any("mailfolder" in start for start in starts) and any(start["app"] == "mail" for start in starts)
 
 
 def test_the_amount_that_somebody_says_is_not_in_the_row(full, some):  # noqa: F811
