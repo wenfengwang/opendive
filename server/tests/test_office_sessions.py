@@ -381,6 +381,12 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
         assert max(rows) > 120 and rows[: highest + 1] == sorted(rows[: highest + 1]) and rows[highest:] == sorted(rows[highest:], reverse=True) and office.top == 0
 
 
+def test_the_first_row_below_frozen_headings_is_brought_back_although_the_headings_are_in_view():
+    ticks = Person(SmallOffice(), KNOWN, random.Random(1)).ticks
+    assert ticks(3, 4, 120, 150, 4, 3) > 0
+    assert not any(ticks(first, last, 120, 150, 4, 3) for first, last in ((0, 3), (-1, -1), (3, 130), (3, 500)))
+
+
 def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
     monkeypatch.setattr(Person, "listed", lambda person, name: {"role": "canvas", "box": [600, 300, 700, 400]})
     person, look = Person(SmallOffice(), KNOWN, random.Random(1)), lambda t, **more: {"title": "", "open": [], "windows": [], "front": False, "t": t} | more

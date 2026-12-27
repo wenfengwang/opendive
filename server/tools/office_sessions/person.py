@@ -807,6 +807,8 @@ class Person:
 
     def ticks(self, first: int, last: int, begin: int, end: int, fixed: int, step: int) -> int:
         """How far the wheel has to go for these rows or columns. Positive is towards the beginning."""
+        if first < fixed <= last < begin:
+            first = last
         if first < fixed or first >= begin and (last <= end - 1 or first <= begin + step):
             return 0
         if first >= end or first < begin and last < begin:
