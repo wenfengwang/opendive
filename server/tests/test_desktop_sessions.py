@@ -62,8 +62,8 @@ class Page:
     `heard` has for each unit how many lines have been heard by then, and `words` how many words of the last one. The last of them stays.
     `whole` has the number of whole lines for the units in which the user speaks, if that is not the last one in `heard`."""
 
-    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), heard=(1,), words=(0,), whole=(), query=""):
-        self.steps, self.react, self.rects, self.unseen = steps, react, rects, unseen
+    def __init__(self, steps, react, last, rects=BUTTONS, unseen=(), heard=(1,), words=(0,), whole=(), query="", focus=None):
+        self.steps, self.react, self.rects, self.unseen, self.focus = steps, react, rects, unseen, focus
         self.number, self.loading, self.unit, self.clock, self.blockers, self.notes, self.busy = 0, 0, 0, None, [], {}, ()
         app = WebApp("world/os.html", query)
         self.task = Task("a", "a", "en", "single", "Go", app, lambda obs: obs.state["app"] == last, lambda obs: self.steps[obs.state["app"]])
@@ -73,7 +73,7 @@ class Page:
         self.voice, self.desktop = SimpleNamespace(zero=0), self
 
     def observe(self):
-        desk = {"active": "app", "loading": self.loading > 0, "unseen": [*self.unseen], "pointer": self.unit, "blockers": self.blockers}
+        desk = {"active": "app", "loading": self.loading > 0, "unseen": [*self.unseen], "pointer": self.unit, "blockers": self.blockers, "focus": self.focus}
         return Obs({"os": desk, "app": self.number, **self.notes}, self.rects, vt=7000, t=time.monotonic())
 
     def screen(self):
@@ -459,14 +459,17 @@ def test_the_next_request_can_follow_after_less_than_a_second(codec):
     assert len(begins) == 40 and 3.7 <= min(begins) < max(begins) <= 4.4
 
 
-@pytest.mark.parametrize("button, wrote", [("app.two", [WAIT, TWO, FINISH, WAIT]), ("mail.c_send", [WAIT, WAIT, TWO, FINISH])])
-def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, button, wrote):
-    page = Page([[click(button)], []], go_on, last=1, rects=BUTTONS | {"mail.c_send": BUTTONS["app.two"]}, heard=(None, 1))
-    page.user.last = lambda: (1, 1.4)
+@pytest.mark.parametrize("way, wrote", [(click("app.two"), [WAIT, TWO, FINISH, WAIT]), (click("mail.c_send"), [WAIT, WAIT, TWO, FINISH]), (tasks.Key(("enter",)), [WAIT, WAIT, Press("enter"), FINISH])])
+def test_only_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec, way, wrote):
+    def react(page, action):
+        page.number += action not in (FINISH, None)
+
+    page = Page([[way], []], react, last=1, rects=BUTTONS | {"mail.c_send": BUTTONS["app.two"]}, heard=(None, 1), focus="chat.composer")
+    page.user.last, waits = lambda: (1, 1.4), way != click("app.two")
     ran = model(page, codec)
     assert page.do(ran, 4) == wrote
-    assert [unit for unit, note in ran.notes.items() if note.get("held")] == [n for n in (1,) if button == "mail.c_send"]
-    assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * (button == "mail.c_send")
+    assert [unit for unit, note in ran.notes.items() if note.get("held")] == [n for n in (1,) if waits]
+    assert [note["mark"] for note in ran.notes.values() if "mark" in note] == [{"undo": False}] * waits
 
 
 def test_it_says_that_everything_is_done_only_after_a_second_of_silence(codec):
@@ -482,6 +485,11 @@ def test_to_save_an_event_and_to_delete_a_mail_can_be_taken_back_or_not():
     folder = lambda name: Obs({"mail": {"folder": name}}, {})
     assert [final.is_final("calendar.ed_save", event(*guests)) for guests in (("p1",), (), ("p1", "p2"))] == [False, False, True]
     assert [final.is_final("mail.tb_delete", folder(name)) for name in ("inbox", "trash")] == [False, True]
+
+
+def test_enter_sends_only_what_is_written_in_the_chat():
+    at_field = lambda name: Obs({"os": {"focus": name}}, {})
+    assert [final.is_final(tasks.Key((keys,)), at_field(name)) for keys, name in (("enter", "chat.composer"), ("enter", "chat.th_composer"), ("enter", "mail.c_to"), ("ctrl+a", "chat.composer"))] == [True, True, False, False]
 
 
 def test_a_correction_that_follows_at_once_changes_what_is_wanted_at_once(codec):
