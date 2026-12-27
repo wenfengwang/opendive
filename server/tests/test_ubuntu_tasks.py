@@ -408,13 +408,93 @@ def test_a_box_goes_to_the_middle_only_for_those_who_say_in_which_direction():
 
 
 def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_written():
-    task = lambda heading: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "formula days later", "value": {"formula": "=A2+7", "heading": heading}, "place": {"kind": "new column", "at": [{"sheet": "Orders", "cells": "D1:D9"}], "says": "the first empty column to the right of the table in the tab “Orders”"}}]}
+    task = lambda heading: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "formula days later", "value": {"formula": "=A2+7", "heading": heading}, "place": {"kind": "new column", "at": [{"sheet": "Orders", "cells": "D1:D9"}], "says": "the first empty column to the right of the table in the tab “Orders”", "holds": "Day, Who, Boxes"}}]}
     files = {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Day", "Who", "Boxes"], "rows": [["2026-05-24", "Farm", 3]] * 8}]}}
     english, chinese = (lambda said: make.slip(task("Due Date"), {"lang": "en", "files": files}, said)), (lambda said: make.slip(task("到期日"), {"lang": "zh", "files": files}, said))
     assert not any(english(f"{said} the day a week later in every row") for said in ("add a due date column and put", "in the first empty column write due date at the top, and then", "put a new column with the heading due date there with"))
     assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
     assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
+    assert "to the right of the table" in english("add a due date column right next to the who column with the day a week later in every row") and not english("add a due date column next to the boxes with the day a week later in every row")
     assert "first empty one" in chinese("第一列标题写到期日，每一行填上七天以后的日子") and "first empty one" in english("call the first column due date and put the day a week later in every row")
+
+
+def test_a_request_names_the_box_with_the_shadow_all_of_the_words_that_are_replaced_and_the_rows():
+    wish = lambda function, value=None, app="simpress": {"app": app, "goal": {"file": "a"}, "changes": [{"function": function, "value": value, "place": {"kind": "slide body", "says": "the text under the title of slide 3"}}]}
+    assert make.slip(wish("FillShadow"), {}, "add a shadow to the text under the title") and not make.slip(wish("FillShadow"), {}, "add a shadow to the box under the title") and not make.slip(wish("FillShadow"), {}, "给标题下面的文本框加个阴影")
+    words = wish("SearchDialog", {"find": "储藏室角落", "replace": "冰箱下层"}, "scalc")
+    assert "nothing less" in make.slip(words, {}, "把储藏角落全部改成冰箱下层") and not make.slip(words, {}, "把储藏室角落全部改成冰箱下层")
+    emptied = wish("Delete", app="scalc")
+    emptied["changes"][0]["place"] = {"kind": "notes", "says": "the cells under the heading “访客”, B2 to B79", "at": [{"sheet": "主表", "cells": "B2:B79"}]}
+    assert "counts" in make.slip(emptied, {}, "把访客那一列从第二个到第七十九个全清空") and not make.slip(emptied, {}, "把访客那一列从第二行到第七十九行全清空")
+    raised = wish("SuperScript", app="swriter")
+    assert "one more thing" in make.slip(raised, {}, "把可以节省这几个字改成上标，字号也变小一点") and not make.slip(raised, {}, "把可以节省这几个字改成上标")
+
+
+def test_short_forms_are_said_in_full():
+    known = {"lang": "en", "files": {"Desktop/sun hours.xlsx": {"kind": "xlsx", "tabs": [{"name": "Main", "title": "", "top": 1, "headings": ["Bed", "Feb", "Qty", "Sun Hours"], "rows": [["Roses", 3, 4, 5]] * 8}]}}}
+    task = {"app": "scalc", "goal": {"file": "Desktop/sun hours.xlsx"}, "changes": [{"function": "Bold", "place": {"kind": "cell", "says": "cell B2", "at": [{"sheet": "Main", "cells": "B2"}]}}]}
+    said = lambda words, **goal: make.cut_short(task | {"goal": task["goal"] | goal}, known, words)
+    assert "say “February”" in said("make the feb number of the roses bold") and "say “quantity”" in said("make the qty column bold") and "“February for”" in said("make the february of roses bold")
+    assert not any(said(x) for x in ("make the february number for the roses bold", "make the sun hours bold", "write the fifth of february of twenty twenty six", "make the quantity bold")) and not said("call it feb plan", typed=["Feb plan"])
+    assert not make.cut_short(task, known | {"lang": "zh"}, "把 feb 加粗")
+    listed = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": {"kind": "list", "says": "all points of the list except point 1, “Roses, Feb: 3”"}}]}
+    assert "February" in make.cut_short(listed, {"lang": "en", "files": {"a.docx": {}}}, "make all of the list bold except the roses feb three")
+
+
+def test_a_table_is_only_sorted_by_what_people_put_in_the_same_order():
+    order = functions.in_people_s_order
+    assert all(order(v) for v in (["Pear", "apple"], [3, 10, 9], ["2026-10-11", "2026-09-01"], ["029", "030"], ["6/8", "2/8"], ["Lagavulin 16", "Macallan 12"]))
+    assert not any(order(v) for v in (["October 2027", "March 2025"], ["10/12", "9/12"], ["1/4", "1/8"], ["1.10", "1.9"], ["10月", "9月"], ["周一", "周二"]))
+
+
+def test_an_order_is_said_in_words_that_fit_the_column():
+    rows = [["Roses", 3, "2026-10-11"], ["Beans", 9, "2026-09-01"]] * 4
+    known = {"lang": "en", "files": {"beds.xlsx": {"kind": "xlsx", "tabs": [{"name": "Main", "title": "", "top": 1, "headings": ["Bed", "Water", "Latest check"], "rows": rows}]}}}
+    said = lambda cell, words: make.out_of_order({"app": "scalc", "goal": {"file": "beds.xlsx"}, "changes": [{"function": "SortAscending", "place": {"kind": "sorted column", "at": [{"sheet": "Main", "cells": cell}]}}]}, known, words)
+    assert said("A2", "sort the beds from smallest to largest") and said("A2", "把花圃从早到晚排一下") and not said("A2", "sort the beds from a to z") and not said("A2", "sort the beds in alphabetical order, the earliest ones on top")
+    assert said("B2", "sort the water from a to z") and said("B2", "put the earliest water on top") and not said("B2", "sort the water with the smallest number on top")
+    assert said("C2", "sort the latest check from a to z") and not said("C2", "sort by the latest check, the oldest on top") and not said("C2", "把日期从小到大排一下")
+
+
+def test_a_table_that_is_not_on_the_screen_is_called_one():
+    files = {"Desktop/beds.xlsx": {"kind": "xlsx", "tabs": [{"name": "Main", "title": "", "top": 1, "headings": ["Bed", "Water"], "rows": [["Roses", 3]] * 8}]}}
+    task = lambda *open: {"app": "scalc", "goal": {"file": "Desktop/beds.xlsx"}, "start": {"open": [{"file": f} for f in open], "folder": "Desktop"}, "changes": [{"function": "Bold", "place": {"kind": "cell", "says": "cell B2", "at": [{"sheet": "Main", "cells": "B2"}]}}]}
+    say = lambda task, said, lang="en": make.slip(task, {"lang": lang, "files": files}, said)
+    assert "stands in a table" in say(task(), "open beds and make the water for the roses bold") and not say(task(), "open beds and make the water cell for the roses bold")
+    assert "stands in a table" in say(task(), "打开花圃，把玫瑰的浇水量加粗", "zh") and not say(task(), "打开花圃那个表，把玫瑰的浇水量加粗", "zh") and not say(task("Desktop/beds.xlsx"), "make the water for the roses bold")
+
+
+def test_a_request_does_not_speak_of_something_else_that_is_near():
+    files = {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "Orders", "title": "", "top": 1, "headings": ["Who", "Boxes"], "rows": [["Farm", 3]] * 8}]}}
+    least = {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "formula INDEX", "value": {"formula": "", "words": "what stands under “Who” in the row with the smallest number under “Boxes”"}, "place": {"kind": "beside the table", "at": [{"sheet": "Orders", "cells": "D2"}], "says": "the empty cell D2"}}]}
+    say = lambda task, said: make.slip(task, {"lang": "en", "files": files}, said)
+    assert "other end" in say(least, "put our top buyer, the one with the fewest boxes, into D2") and not say(least, "put whoever has the fewest boxes into D2")
+    switch = lambda function, value="": {"app": "settings", "goal": {}, "changes": [{"function": function, "place": {"kind": "switch"}, "value": value}]}
+    dark, by_size = switch("Privacy, Screen Lock: Blank Screen Delay"), switch("Window of the file manager: Sort the folder Pictures")
+    slow, cursor = switch("Accessibility: Double-Click Delay", "as long as possible"), switch("Accessibility: Cursor Size", "Large")
+    assert "as long as possible" in say(slow, "make the computer wait longer for a double click") and not say(slow, "make the computer wait as long as it can for a double click") and not say(slow, "把双击延迟调到最长")
+    assert "which of the sizes" in say(cursor, "把光标调大一点") and "which of the sizes" in say(cursor, "make the cursor bigger, and the icons as small as they can be") and not any(say(cursor, x) for x in ("把光标调成大号", "光标大小调到大", "set the cursor to large"))
+    assert "after it is locked" in say(dark, "屏幕锁定两分钟后变黑") and not say(dark, "把屏幕锁定那一页的黑屏时间设为两分钟")
+    assert "another matter" in say(dark, "make sure the screen locks after ten minutes") and not say(dark, "make the screen go black after ten minutes")
+    assert "the folder Documents" in say(by_size, "in the documents folder, sort the pictures by size") and not say(by_size, "sort the pictures folder by size")
+    assert "Pictures is sorted" in say(by_size, "sort the folder by size")
+    backwards, dock = switch("Window of the file manager: Sort the folder Downloads", "Z-A"), switch("Appearance: Auto-hide the Dock", "off")
+    assert "from Z to A" in say(backwards, "把下载文件夹按名称从大到小排") and not say(backwards, "把下载文件夹按名称从Z到A排") and not say(backwards, "sort the downloads by name, backwards")
+    assert "it is to stay" in say(dock, "把垃圾桶和自动隐藏程序坞都隐藏掉") and not say(dock, "把自动隐藏程序坞关掉") and not say(dock, "keep the dock on the screen all the time")
+    trash, volumes, place = switch("Privacy, File History & Trash: Automatically Delete Period", "7 days"), switch("Appearance: Show Volumes and Devices", "on"), switch("Appearance: Position on screen", "Bottom")
+    assert "like that already" in say(trash, "不过保留七天自动删除的设置") and not say(trash, "回收站里的东西只保留七天")
+    assert "not at the bottom" in say(volumes, "把桌面底部栏的显示磁盘选项打开") and not say(volumes, "把程序坞的显示磁盘选项打开") and not say(place, "把程序坞移到屏幕底部，当成底部栏用")
+    own = lambda *changes, **start: {"app": "files", "goal": {}, "start": start, "functions": [f for f, _ in changes], "changes": [{"function": f, "place": {"kind": "file", "says": says, "path": "Pictures/Red Boat.png"}, "value": None} for f, says in changes]}
+    thrown, new = ("view.delete-from-trash", "the file “Red Boat.png” in the trash"), ("view.new-folder several", "all pictures")
+    assert "nobody sees" in say(own(thrown), "delete red boat for good") and not say(own(thrown, folder="trash:///"), "delete red boat for good") and not say(own(thrown), "delete red boat from the trash for good")
+    assert "somewhere else too" in say(own(thrown), "把红船彻底删掉，连回收站里的也一起清掉") and not say(own(thrown), "把回收站里的红船彻底删掉")
+    assert "same folder as the files" in say(own(new), "put the pictures into a new folder next to this one") and not say(own(new), "put the pictures into a new folder")
+    packed = own(("view.compress folder", "the folder “Boats”"), ("view.move-to-trash folder", "what is in the zip file now, but where it was before,"))
+    assert "could mean the zip file" in say(packed, "zip the boats folder and then move it to the trash") and not say(packed, "zip the boats folder and then move the folder itself to the trash")
+    swap = {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "SearchDialog", "value": {"find": "remix start", "replace": "vocal issue"}, "place": {"kind": "tab", "at": [{"sheet": "Orders"}], "says": "the tab “Orders”"}}]}
+    assert "another letter" in say(swap, "change all the remix starts to vocal issues") and not say(swap, "change every remix start to vocal issue")
+    up = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "MoveUp", "place": {"kind": "lower point", "says": "point 3 of the list", "at": [{}]}}]}
+    assert "not its level" in make.slip(up, {"lang": "zh"}, "把列表里的第三项上移一级") and not make.slip(up, {"lang": "zh"}, "把列表里的第三项往上移一位")
 
 
 def test_the_heading_of_a_new_column_is_no_change_of_its_own(person, monkeypatch):
@@ -639,14 +719,23 @@ def test_a_request_says_as_much_as_is_checked():
     task = lambda change, **start: {"app": "scalc", "functions": [change["function"]], "goal": {"file": "service records.xlsx"}, "changes": [change], "start": start}
     assert "whole row" in make.slip(task(row), known, "in the service records, put mina falk in italics") and not make.slip(task(row), known, "put the row of mina falk in italics")
     assert not make.slip(task(row, selected=True), known, "put this in italics please") and not make.slip(task(row | {"function": "DeleteRows"}), known, "take mina falk out of the service records")
+    assert "not clear" in make.slip(task(row | {"function": "DeleteRows"}), known | {"lang": "zh"}, "把 mina falk 那行的内容去掉") and not make.slip(task(row | {"function": "DeleteRows"}), known | {"lang": "zh"}, "把 mina falk 那行去掉")
     table = {"function": "DefinePrintArea", "place": {"kind": "table", "at": [{"sheet": "Visits", "cells": "A1:B2"}], "says": "the whole table in the tab “Visits”", "holds": "Name, Fee"}}
     for said in ("select the visits table so i can print just that", "print the whole visits table", "把就诊那张表打印出来"):
         assert "not clear" in make.slip(task(table), known, said)
+    for said in ("please print only the visits table", "只打印就诊那张表", "我想打印就诊那张表，其他的都别打印"):
+        assert "not clear" in make.slip(task(table), known, said)
+    top = {"function": "FreezePanes", "place": {"kind": "headings and above", "at": [{"sheet": "Visits", "rows": [3, 3]}], "says": "row 3 with the headings and the 2 rows above it in the tab “Visits”", "holds": "Name, Fee"}}
+    assert "headings is to stay" in make.slip(task(top), known, "keep the first two rows of the visits in sight") and not any(make.slip(task(top), known, said) for said in ("keep the first three rows of the visits in sight", "keep the headings of the visits and everything above them in sight"))
     assert not any(make.slip(task(table), known, said) for said in ("when i print the visits tab, only the table should come out", "set the print area to the visits table", "选中就诊那张表，把它设成打印区域", "打印的时候只要就诊那张表"))
     cell = {"place": {"kind": "cell", "at": [{"sheet": "Visits", "cells": "B2"}], "says": "cell B2, column “Fee” of the row “Mina Falk”, in the tab “Visits”", "holds": "12"}, "value": None}
     for function, short, said in (("DeleteCell", "take the fee of mina falk out", "take the fee of mina falk out so the ones below move up"), ("InsertCell", "for mina falk, put an empty cell at the top of the fee column and push the rest down", "put an empty cell where the fee of mina falk is and push the rest down"),
+                                  ("InsertCell", "insert a new row at the fee of mina falk so that the rest moves down", "make room at the fee of mina falk so that the rest moves down a row"),
+                                  ("InsertCell", "在 mina falk 的 fee 那格下面插一个空格，后面的往下挪", "在 mina falk 的 fee 那里空出一格，下面的往下挪一行"),
                                   ("FormatCellDialog font", "make the fee of mina falk ubuntu", "put the fee of mina falk in the ubuntu font"), ("ToggleSheetGrid", "take the borders of the cells away", "take the grey lines between the cells away"),
-                                  ("FormatCellDialog color", "make the fee of mina falk blue", "make the text of mina falk's fee blue"), ("FormatCellDialog background", "make the fee of mina falk blue", "fill the fee of mina falk with blue")):
+                                  ("FormatCellDialog color", "make the fee of mina falk blue", "make the text of mina falk's fee blue"), ("FormatCellDialog background", "make the fee of mina falk blue", "fill the fee of mina falk with blue"),
+                                  ("CommonAlignJustified", "把 mina falk 的 fee 设成分散对齐", "把 mina falk 的 fee 设成两端对齐"),
+                                  ("SortAscending", "sort the visits by fee", "sort the visits by fee, lowest on top"), ("SortDescending", "把就诊按 fee 排个序，让最靠前的排在最上面", "把就诊按 fee 从大到小排个序")):
         assert "not clear" in make.slip(task(cell | {"function": function}), known, short) and not make.slip(task(cell | {"function": function}), known, said)
     lined, rest = cell | {"function": "UnderlineDouble"}, row | {"place": {"kind": "column", "at": [{"sheet": "Visits", "columns": ["B", "B"]}], "says": "all cells in column B, “Fee”, except the one in row 2, “Mina Falk”, in the tab “Visits”", "holds": "Fee | 12"}}
     assert "takes away" not in make.slip(task(lined | {"place": lined["place"] | {"says": "the words “remove sand” in paragraph 1"}}), known, "make the words remove sand underlined twice")
@@ -742,7 +831,9 @@ def test_a_single_word_is_whole_and_no_word_for_a_place():
 ])
 def test_a_line_through_some_words_is_none_under_them(function, said, wrong):
     task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": function, "place": {"kind": "words", "at": [{"paragraphs": [4, 4], "words": "文件夹"}], "says": "the words “文件夹” in paragraph 2 in the part “五、资源共享”"}, "value": None}]}
-    assert ("another line" in make.slip(task, {"lang": "zh", "files": {"a.docx": NUMBERED}}, said)) == wrong
+    known = {"lang": "zh", "files": {"a.docx": NUMBERED}}
+    assert ("another line" in make.slip(task, known, said)) == wrong
+    assert "another line" not in make.slip(task | {"changes": [*task["changes"], {"function": "UnderlineDouble", "place": {"kind": "title", "says": "the title", "at": [{}]}, "value": None}]}, known, said)
 
 
 def test_a_request_counts_the_characters_of_a_few_words_and_names_a_footnote():
@@ -842,7 +933,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
     assert make.slip(text, known, "make it bold, in a casual tone") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
-    assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗")
+    assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗") and "out loud" in make.slip(text, known, "把 YS202704248892 这几个字加粗")
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
     assert "cut off" in make.slip(text, named("Fees"), f"open {'a long name ' * 5}and make it bold") and not make.slip(text, named("Fees"), "open a long name and make it bold")
@@ -1358,6 +1449,7 @@ def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
     assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("wait, not the last row", early=None) and not unsaid("The last row can stay as it is, stop there", stop=True)
     assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
     assert not unsaid("is that the bell", kind="nothing", how="aside") and unsaid("is that the postman", kind="nothing", how="aside") and unsaid("好像是邮递员来了", "zh", "nothing", how="remark") and unsaid("no, go on", kind="nothing")
+    assert unsaid("wait, the first row too", kind="add") and unsaid("等一下，第一行也要", "zh", "add") and not unsaid("oh, and the first row too", kind="add") and not unsaid("对了，第一行也要", "zh", "add")
     back = "Never mind, put the row back"
     assert not unsaid(back, early=True) and unsaid(back, early=True, undo=()) and unsaid(back, early=True, when=(0, False), undo=()) and not unsaid(back, early=True, when=(0, True), undo=()) and unsaid("算了，都改回去", "zh", early=True, when=(0, False), undo=())
     assert unsaid("Wait, don't restore it, rename it instead", early=True) and not unsaid("Don't throw it away, put it back", early=True) and unsaid("算了，别恢复了，改个名字", "zh", early=True)
@@ -1431,6 +1523,25 @@ def test_a_new_formula_gives_something_in_every_cell():
 def test_a_date_is_no_number_to_add_up():
     tab = lambda heading: {"top": 1, "headings": ["Who", heading], "rows": [["a", 45210], ["b", 45300]]}
     assert formulas.number_columns(tab("Days")) == formulas.number_columns(tab("天数")) == [1] and not any(formulas.number_columns(tab(h)) for h in ("Date", "Start date", "年份", "送达日期"))
+
+
+def test_something_grows_only_from_one_month_to_the_next():
+    assert [functions.month(w) for w in ("March 2027", "sept", "2027-03", "2027年3月", "三月", "十月", "十二月", "market", "3", "2027", "2027-03-05", "")] == [3, 9, 3, 3, 3, 10, 12, 0, 0, 0, 0, 0]
+    assert all(functions.in_time(some) for some in (["十一月", "十二月", "一月"], ["2026-11", "2026-12", "2027-01"], ["2024", "2025", "2026"], [2025, 2026]))
+    assert not any(functions.in_time(some) for some in (["三月", "二月", "一月"], ["2027-01-15", "2027-01-22"], ["2024", "2026"], ["January", "March"], ["Farm", "Mill"]))
+    file = lambda headings, rows: {"kind": "xlsx", "tabs": [{"name": "Costs", "title": "", "top": 1, "headings": headings, "rows": rows}]}
+    down, over = file(["Month", "Spent"], [[f"2027-0{n}", 100 * n] for n in range(1, 8)]), file(["Thing", "Jan", "Feb", "Mar"], [[f"Farm {n}", 90 + n, 100 + n, 120 + n] for n in range(9)])
+    found = lambda file: {p["kind"]: v for p in functions.calc_places(file) if p["kind"] in make.NEW_COLUMN and (v := formulas.growth(random.Random(1), {"lang": "en"}, file, p))}
+    assert {k: (v["formula"], v.get("above")) for k, v in found(down).items()} == {"new column from the second row on": ("=(B3-B2)/B2", 2)}
+    [(kind, value)] = found(over).items()
+    assert kind == "new column" and value["formula"] in ("=(C2-B2)/B2", "=(D2-C2)/C2") and value["hundred"] == value["formula"] + "*100" and "above" not in value
+    place = next(p for p in functions.calc_places(over) if p["kind"] == "new column")
+    assert {formulas.difference(random.Random(n), {"lang": "en"}, over, place)["formula"] for n in range(20)} == {"=C2-B2", "=D2-C2"}
+
+
+def test_nobody_wants_a_comma_in_a_year():
+    kinds = lambda heading, first: {p["kind"] for p in functions.calc_places({"kind": "xlsx", "tabs": [{"name": "Cars", "title": "", "top": 1, "headings": ["Car", heading], "rows": [[f"Car {n}", first + n] for n in range(9)]}]})}
+    assert "large numbers" in kinds("Miles", 41000) and not any("large numbers" in kinds(*x) for x in (("Built", 2011), ("Extension", 4100), ("工号", 20270)))
 
 
 def test_the_file_manager_does_what_the_goal_says(person):
@@ -1518,6 +1629,7 @@ def test_switches_start_as_something_else_than_what_is_asked_for():
         rng = random.Random(seed)
         app = rng.choice(("settings", "browser"))
         some, start = switches.pick(rng, app, rng.choice((1, 2, 4)))
+        assert not any(pair <= {s.name for s, _ in some} for pair in switches.APART)
         goal = {k.removeprefix("setting "): v for k, v in switches.goal(some).items()}
         assert all(s.now(start) != option and s.daily and not s.left_out for s, option in some)
         assert len(goal) == sum(len(s.options[option]) for s, option in some), "two of them are about the same key"
@@ -1678,6 +1790,7 @@ def test_a_request_for_the_terminal_is_understood_by_what_it_is_about():
     assert not terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 10, "name": "Short list.txt"}) and terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 5, "name": "short list"})
     line, shown = asked_for("echo", "text", value={"line": "Radishes"}), {"terminal": "Documents"}
     assert not terminal.slip([line], shown, "put radishes at the end of the list") and terminal.slip([line], shown, "put radishes on the list") and terminal.slip([line], {}, "put radishes at the end of the list")
+    assert "which nobody sees" in terminal.slip([line], shown | {"open": [{"file": "a.docx", "at": {}}]}, "put radishes at the end of the list")
     assert not terminal.slip([line], {}, "用终端在清单最后加一行樱桃萝卜") and terminal.slip([line], shown, "grep the list and put radishes at the end")
     copied = [asked_for("cp folder", "own folder", "Documents/Garden", {"name": "Plans"})]
     assert "not into it" in terminal.slip(copied, shown, "copy the garden folder into the garden folder in documents and call it plans") and "not into it" in terminal.slip(copied, shown, "把 garden 文件夹复制一份到文档下的 garden 文件夹里，名字叫 plans")

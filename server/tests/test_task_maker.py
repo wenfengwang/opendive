@@ -240,6 +240,16 @@ def test_nobody_reads_out_a_head_that_is_cut_short(world, monkeypatch):
     assert ("March" if world.lang == "en" else "上月") in make.note(world, change)
 
 
+def test_a_sheet_that_is_not_on_the_screen_is_called_one(world, monkeypatch):
+    monkeypatch.setitem(world.sheets, "Sums", {"A1": "Name", "B1": "Boxes" if world.lang == "en" else "箱数", "A2": "Hiring", "B2": "19"})
+    row = task(world, ("cell", {"sheet": "Sums", "cell": "B2", "value": "28"}))
+    bare, told = {"en": ("Set the boxes for Hiring to twenty-eight", "Set the boxes for Hiring to twenty-eight in the sheet"), "zh": ("把Hiring的箱数改成二十八", "把表格里Hiring的箱数改成二十八")}[world.lang]
+    said = lambda words, app: make.written(world, row | {"start": {"app": app}}, Fake({"request": words}), make.TRIES - 1, [])[0]
+    with pytest.raises(make.Bad, match="not on the screen" if world.lang == "en" else "没有打开"):
+        said(bare, "mail")
+    assert said(told, "mail") == told and said(bare, "sheet") == bare
+
+
 def test_wishes_are_tied_together_only_with_the_word_that_was_picked(world):
     row = task(world, MUTE, LIGHT)
     said, bare = {"en": ("Mute the computer. Oh, and also make everything dark, then.", "Mute the computer. Make everything dark."), "zh": ("把电脑静音。对了，另外把界面换成深色", "把电脑静音。把界面换成深色")}[world.lang]

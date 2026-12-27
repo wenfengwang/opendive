@@ -9,6 +9,7 @@ as office.py understands them: a column with or without its heading, for example
 names.json has what a function is called in such programs, as far as people would not say it anyway. Two open-weight models made this list.
 """
 
+import calendar
 import random
 import re
 from collections import Counter
@@ -75,8 +76,8 @@ def two_columns(rng: random.Random, known: Row, file: Row, place: Place) -> Row 
     """What a table is sorted by: a column in which some rows are alike, and one more for those."""
     t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
     values = [[row[c] for row in t["rows"]] for c in range(len(t["headings"]))]
-    alike = [c for c, some in enumerate(values) if 2 <= len({*some}) <= len(some) / 2 and "" not in some]
-    others = [c for c, some in enumerate(values) if len({*some}) > len(some) * 0.8 and "" not in some]
+    full = [(c, len({*some}) / len(some)) for c, some in enumerate(values) if "" not in some and len({*some}) >= 2 and in_people_s_order(some)]
+    alike, others = [c for c, share in full if share <= 0.5], [c for c, share in full if share > 0.8]
     if len(t["rows"]) < 8 or not alike or not others:
         return None
     a, b = rng.choice(alike), rng.choice(others)
@@ -357,7 +358,7 @@ IMPRESS = [
     Function("simpress", "CenterPara", ("slide body",), run("CenterPara"), "the text is centered inside its box", weight=1.5, **LOOKS),
     Function("simpress", "RightPara", SHAPES, run("RightPara"), "the text is aligned with the right edge of its box", **LOOKS),
     Function("simpress", "JustifyPara", ("slide body",), run("JustifyPara"), "the lines of the text are even on both sides, left and right", clicks=3, weight=1, looks=True),
-    Function("simpress", "FillShadow", SHAPES, run("FillShadow"), "it has a shadow", clicks=3, weight=0.7, looks=True),
+    Function("simpress", "FillShadow", SHAPES, run("FillShadow"), "the box has a shadow, and not only its letters", clicks=3, weight=0.7, looks=True),
     Function("simpress", "ObjectAlignLeft", ("slide body box",), run("ObjectAlignLeft"), "the box is moved to the left edge of the slide", clicks=3, weight=1),
     Function("simpress", "ObjectAlignRight", SHAPE_BOXES, run("ObjectAlignRight"), "the box is moved to the right edge of the slide", clicks=3, weight=0.7),
     Function("simpress", "AlignUp", SHAPE_BOXES, run("AlignUp"), "the box is moved to the upper edge of the slide", clicks=3, weight=0.7),
@@ -416,6 +417,15 @@ def chinese(text: str) -> bool:
     return any(ord(c) > 0x2E80 for c in text)
 
 
+def in_people_s_order(values: list[Any]) -> bool:
+    """Whether LibreOffice sorts these values the way people would: it puts October before September, 10 of 12 before 9 of 12, and 1/4 before 1/8."""
+    words = {v for v in values if isinstance(v, str) and v}
+    if any(re.match(rf"({'|'.join((*spoken.MONTHS, *spoken.DAYS['en']))})\b|周[一二三四五六日]|星期", w) for w in words) or len({w.split("/")[1] for w in words if re.fullmatch(r"\d+/\d+", w)}) > 1:
+        return False
+    natural = lambda w: [(0, int(x), "") if x.isdecimal() else (1, 0, x.casefold()) for x in re.findall(r"\d+|\D+", w)]
+    return sorted(words, key=str.casefold) == sorted(words, key=natural)
+
+
 def sayable(text: Any) -> bool:
     """Whether somebody can say this name, and whoever hears it finds it on the screen. In files from elsewhere that is not so for many."""
     text = str(text)
@@ -441,6 +451,15 @@ def repeated(words: list[str], texts: list[str]) -> list[str]:
 
 def spread(some: list[int], most: int) -> list[int]:
     return some if len(some) <= most else [some[i * len(some) // most] for i in range(most)]
+
+
+# The headings of numbers that count nothing.
+ONLY_NAMES = re.compile(r"\b(date|year|extension|ext|phone|id|code|zip)\b|\b(number|no)\.?$|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编", re.IGNORECASE)
+
+
+def counts(head: str, values: list[Any]) -> bool:
+    """Whether numbers say how many or how much, and not which one, such as years, dates like 20270301 and telephone numbers."""
+    return not ONLY_NAMES.search(head) and not any(all(low <= v <= high and v == int(v) for v in values) for low, high in ((1900, 2100), (19000101, 21001231)))
 
 
 def numeric(values: list[Any]) -> bool:
@@ -491,7 +510,7 @@ def calc_places(file: Row) -> list[Place]:
             full = [v for v in values if v != ""]
             if number[c]:
                 place("numbers", spans, some, shown)
-                if max(full) >= 1000:
+                if max(full) >= 1000 and counts(str(head), full):
                     place("large numbers", spans, some, shown)
                 if 0 <= min(full) and max(full) <= 1 and any(v % 1 for v in full):
                     place("fractions", spans, some, shown)
@@ -506,7 +525,7 @@ def calc_places(file: Row) -> list[Place]:
                     r = min(first + int(len(rows) * part) + 2 * c, last - 8)
                     for kind in ("rest of a column", *(("rest of the numbers",) if number[c] else ())):
                         place(kind, [{"cells": f"{col}{r}:{col}{last}"}], f"the cells {col}{r} to {col}{last}, which is the column “{head}” from {called(r)} down to the last row {f'before “{below[0][0]}”' if below else 'of the table'}, in", cut(values[r - first]))
-            if long and len({*values}) > 3:
+            if long and len({*values}) > 3 and in_people_s_order(values):
                 place("sorted column", [{"cells": f"{col}{first}"}, {"cells": f"{col}{top}"}, {"cells": f"{col}{last}"}], some, shown)
             if len(full) < len(values):
                 place("notes", [{"cells": f"{col}{first}:{col}{last}"}], f"the cells under the heading “{head}”, {col}{first} to {col}{last}, in", shown)
@@ -605,10 +624,22 @@ def all_but(parts: list[list[Row]], kind: str, says: str, holds: str) -> Place:
     return first | ({"rest": rest[0] | {"after": True}} if rest else {})
 
 
+def month(words: Any) -> int:
+    """The number of a month such as “March 2027”, “2027-03” or “三月”, and 0 for anything else."""
+    low = str(words).casefold()
+    if m := re.fullmatch(r"\d{4}[-/年](\d{1,2})月?|(\d{1,2})月", low):
+        return int(m[1] or m[2])
+    if m := re.fullmatch("([一二三四五六七八九]|十[一二]?)月", low):
+        return 10 * (m[1][0] == "十") + "一二三四五六七八九".find(m[1][-1]) + 1
+    m = re.fullmatch(r"([a-z]{3,9})\.?( \d{4})?", low)
+    return next((n for n in range(1, 13) if m and calendar.month_name[n].casefold().startswith(m[1])), 0)
+
+
 def in_time(labels: list[Any]) -> bool:
-    """Whether the rows follow each other in time, so that one can be compared with the one before."""
-    text = [str(x) for x in labels]
-    return text == sorted({*text}) and all(re.fullmatch(r"(19|20)\d\d(-\d\d){0,2}", x) for x in text)
+    """Whether each row is the month or the year after the one before, so that people compare them."""
+    months, years = [month(x) for x in labels], [int(x) if re.fullmatch(r"(19|20)\d\d", str(x)) else 0 for x in labels]
+    steps = lambda some: {b - a for a, b in zip(some, some[1:])}
+    return all(months) and {n % 12 for n in steps(months)} == {1} or all(years) and steps(years) == {1}
 
 
 def without_people(file: Row, places: list[Place]) -> list[Place]:

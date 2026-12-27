@@ -287,6 +287,11 @@ def understood(change: Row, answer: Row) -> str:
     return "" if right else f"it is not clear that this is meant: {place['says']}: {told(change)}"
 
 
+def seen(start: Row) -> bool:
+    """Whether the terminal is on the screen at the start. A document in front of it covers all of it."""
+    return "terminal" in start and not start.get("open")
+
+
 def away(task: Row) -> list[str]:
     """The names of new text files that go to another folder than the one in which the terminal is, so that somebody has to say so."""
     makes = [c for c in task["changes"] if BY_ID[c["function"]].makes_text and c["function"] != "touch"]
@@ -298,8 +303,8 @@ def slip(changes: list[Row], start: Row, request: str) -> str:
     if m := re.search(r"\b(mkdir|chmod|grep|cp|mv|rm|ls|sudo|bash|executable bit|stdout|regex)\b", request, re.IGNORECASE):
         return f"“{m[0]}” is a word for the terminal, and not one that people say"
     first = re.split(r"[.?!。！？;；]", request)[0] if len(changes) > 1 else request
-    if "terminal" not in start and not re.search(r"\bterminal\b|command line|终端|命令行", first, re.IGNORECASE):
-        return "it does not say that all of this is to be done in the terminal, which is not open"
+    if not seen(start) and not re.search(r"\bterminal\b|command line|终端|命令行", first, re.IGNORECASE):
+        return "it does not say that all of this is to be done in the terminal, which nobody sees"
     if any(re.search(r"[到进在][^，。；]{0,20}%s\s?(这个|那个)?(文件夹)?(里|下|中|内)|\binto\b[^.,;]{0,30}\b%s\b" % ((re.escape(last(c["place"]["path"])),) * 2), request, re.IGNORECASE) for c in changes if c["function"] == "cp folder"):
         return "the copy goes next to the folder, and not into it"
     if any(c["function"] in ("echo", "nano") for c in changes):

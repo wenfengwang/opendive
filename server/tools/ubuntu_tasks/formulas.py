@@ -8,14 +8,12 @@ import random
 import re
 from typing import Any
 
-from .functions import Function, Place, Row, letter, numeric, sayable, typed_formula
+from .functions import Function, Place, Row, counts, letter, numeric, sayable, typed_formula
 
 OVER = {"SUM": "the sum", "AVERAGE": "the average", "MAX": "the largest number", "MIN": "the smallest number", "MEDIAN": "the median"}
 ACROSS = {"row sum": ("SUM", "the sum"), "row average": ("AVERAGE", "the average"), "row largest": ("MAX", "the largest")}
 MIDDLE = {"en": ("Normal", "Moderate", "Average", "Standard", "Typical"), "zh": ("适中", "普通", "一般", "中等", "常规")}
 # Written by Qwen3.6 (task_maker.model.WRITER), for columns whose contents say nothing about the table.
-# The headings of numbers that count nothing.
-NAMES = re.compile(r"\b(date|year|extension|ext|phone|id|code|zip)\b|\b(number|no)\.?$|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编", re.IGNORECASE)
 HEADINGS = {
     "en": {"RANK": ("Rank", "Position", "Place"), "ROUND": ("Round", "Whole"), "LEFT": ("Prefix", "Name Start", "Name Prefix"), "join": ("Full", "Text"), "MONTH": ("Month",), "YEAR": ("Year",),
            "difference": ("Difference", "Delta", "Gap"), "growth": ("Growth", "Increase", "Rise"), "running total": ("Cumulative", "Total"),
@@ -44,10 +42,7 @@ def filled(t: Row, c: int) -> list[Any]:
 
 def number_columns(t: Row, gaps: bool = True) -> list[int]:
     """Without years, dates such as 20270301, and numbers that only name something, which nobody adds up. What is worked out row by row needs columns without `gaps`."""
-    return [
-        c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"])) and not NAMES.search(str(t["headings"][c]))
-        and not any(all(low <= v <= high and v == int(v) for v in filled(t, c)) for low, high in ((1900, 2100), (19000101, 21001231)))
-    ]
+    return [c for c in columns(t) if numeric([row[c] for row in t["rows"]]) and (gaps or len(filled(t, c)) == len(t["rows"])) and counts(str(t["headings"][c]), filled(t, c))]
 
 
 def alike_columns(t: Row) -> list[int]:
@@ -352,7 +347,8 @@ def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row |
     """One column minus another one with numbers of about the same size."""
     t = sheet_of(file, place)
     size = lambda c: sum(abs(row[c]) for row in t["rows"]) / len(t["rows"])
-    some = [(a, b) for a in number_columns(t, gaps=False) for b in number_columns(t, gaps=False) if a != b and size(b) and 0.1 < size(a) / size(b) < 10]
+    like, whole = alike_columns(t), number_columns(t, gaps=False)
+    some = [(b, a) for a, b in zip(like, like[1:]) if {a, b} <= {*whole}] or [(a, b) for a in whole for b in whole if a != b and size(b) and 0.1 < size(a) / size(b) < 10]
     if not some:
         return None
     a, b = rng.choice(some)
@@ -361,14 +357,16 @@ def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row |
 
 
 def growth(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
-    t = sheet_of(file, place)
-    some = [c for c in number_columns(t, gaps=False) if all(row[c] > 0 for row in t["rows"])]
-    if not some:
+    """From one month to the next one, which may be rows or columns. Nobody asks how much the others grow from row to row."""
+    t, over = sheet_of(file, place), place["kind"] == "new column"
+    above = [c for c in number_columns(t, gaps=False) if all(row[c] > 0 for row in t["rows"])]
+    if not (some := [c for c in alike_columns(t)[1:] if {c - 1, c} <= {*above}] if over else above):
         return None
-    c = rng.choice(some)
-    now, before = f"{letter(c)}{t['top'] + 2}", f"{letter(c)}{t['top'] + 1}"
-    out = headed(rng, known, t, "growth", f"=({now}-{before})/{before}", f"by how many percent its “{t['headings'][c]}” is more than in the row before; the first row, which has none before it, stays empty")
-    return out and out | {"above": 2, "hundred": f"=({now}-{before})/{before}*100"}
+    c, first, heads = rng.choice(some), t["top"] + 1, t["headings"]
+    now, before = (f"{letter(c)}{first}", f"{letter(c - 1)}{first}") if over else (f"{letter(c)}{first + 1}", f"{letter(c)}{first}")
+    words = f"by how many percent “{heads[c]}” is more than “{heads[c - 1]}”" if over else f"by how many percent its “{heads[c]}” is more than in the row before; the first row, which has none before it, stays empty"
+    out = headed(rng, known, t, "growth", f"=({now}-{before})/{before}", words)
+    return out and out | {"hundred": f"=({now}-{before})/{before}*100"} | ({} if over else {"above": 2})
 
 
 def running(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
@@ -412,5 +410,5 @@ FORMULAS = [
         *((name, with_word(name), weight) for name, weight in (("COUNTIF", 4), ("SUMIF", 4), ("AVERAGEIF", 2))))),
     *(Function("scalc", f"formula {name}", ("new column",), typed_formula, value=value, weight=weight, **COLUMN) for name, value, weight in (
         ("IF number", level, 5), ("IF three", three_levels, 2), ("IF average", above_average, 2), *((name, across(name), 3) for name in ACROSS), *((name, with_percent(name), 1.5) for name in ("plus percent", "minus percent")), ("days later", days_later, 1.5), ("IF word", marked, 4), ("IF AND", both, 2.5), ("product", product, 2.5), ("share", share, 2), *((name, of_one(name), weight) for name, weight in (("RANK", 1.5), ("ROUND", 1.5), ("LEFT", 1.2), ("join", 2.5), ("MONTH", 1), ("YEAR", 1))), ("difference", difference, 2.5), ("running total", running, 2))),
-    Function("scalc", "formula growth", ("new column from the second row on",), typed_formula, value=growth, weight=2, **COLUMN),
+    Function("scalc", "formula growth", ("new column", "new column from the second row on"), typed_formula, value=growth, weight=2, **COLUMN),
 ]
