@@ -8,13 +8,16 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from test_designed_voices import likeness, tone
 from test_voices import assets as one_room  # noqa: F401
 
 from voices import audio as au
 from voices import people
 from voices.acoustics import Assets, record
 from voices.align import WordAligner, settle
+from voices.bank import VoiceSpec
 from voices.check import Checker
+from voices.likeness import ReferenceLikeness
 from voices.reading import read_out, respelled, unit
 from voices.request import RequestError, parse
 from voices.speak import Speaker, read, speak
@@ -305,9 +308,9 @@ class FakeChecker(Checker):
         return "something else entirely" if any(w in text for w in self.wrong) else text
 
 
-def speaker(assets, runs_on=0, wrong=(), batch=4):
+def speaker(assets, runs_on=0, wrong=(), batch=4, alike=lambda voice, sound: 1.0):
     engine = FakeEngine(runs_on)
-    return Speaker(engine, FakeAligner(engine), FakeChecker(engine, wrong), batch, assets)
+    return Speaker(engine, FakeAligner(engine), FakeChecker(engine, wrong), alike, batch, assets)
 
 
 def requests(path, *rows):
@@ -365,6 +368,35 @@ def test_a_turn_is_said_again_until_it_stops_at_the_pause_and_says_its_text(tmp_
     assert dropped["id"] == "c" and [f.split(":")[0] for f in dropped["faults"]] == ["text"] * 3 and "words" not in dropped
     assert sorted(p.name for p in (tmp_path / "out/clips").iterdir()) == ["a.wav", "b.wav"]
     assert sum(len(b) for b in talk.engine.batches) == 3 + 2 + 1
+
+
+def test_a_turn_in_the_voice_of_somebody_else_is_said_again(tmp_path, assets):
+    one, two = (v.id for v in people.voices("en", "test")[:2])
+    long = "Open the file that I wrote on Monday."
+    jobs = requests(
+        tmp_path / "in.jsonl", {"id": "a", "voice": one, "text": f"{long} [other Which one do you mean by that, the letter?]"},
+        {"id": "b", "voice": two, "text": long}, {"id": "c", "voice": two, "text": "Close it."},
+    )
+    third, compared = jobs[0].other.id, []
+
+    def alike(voice, sound):
+        compared.append((voice.id, round(len(sound) / RATE, 2)))
+        return 0.45 if voice.id == two or len(compared) == 1 else 0.55
+
+    assert speak(jobs, tmp_path / "out", speaker(assets, alike=alike)) == (2, 1)
+    assert compared == [(one, 1.74), (third, 1.96), (two, 1.74), (one, 1.74), (two, 1.74), (two, 1.74)]
+    clips, [dropped] = lines(tmp_path / "out/clips.jsonl"), lines(tmp_path / "out/dropped.jsonl")
+    assert [(c["id"], len(c["faults"])) for c in clips] == [("a", 1), ("c", 0)] and clips[0]["faults"][0].startswith("voice: only 0.45 like")
+    assert dropped["id"] == "b" and [f.split(":")[0] for f in dropped["faults"]] == ["voice"] * 3
+
+
+def test_a_voice_is_compared_with_the_clip_it_was_cloned_from(tmp_path):
+    clip = tmp_path / "a.wav"
+    au.write_wav(clip, tone(400, 1, people.CLIP_RATE), people.CLIP_RATE)
+    alike, voice = ReferenceLikeness(likeness), VoiceSpec("a", "qwen3tts", "en", params={"ref": str(clip)})
+    assert alike(voice, tone(400, 2, RATE)) == pytest.approx(1, abs=1e-4)
+    clip.unlink()
+    assert alike(voice, tone(1400, 2, RATE)) == pytest.approx(np.cos(1), abs=1e-3)
 
 
 def test_a_second_run_only_speaks_what_is_new(tmp_path, assets):
