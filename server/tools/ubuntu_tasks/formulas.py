@@ -38,6 +38,7 @@ WHOLE = re.compile(r"\b(total|overall|all|world|average|mean|min|max|minimum|max
 PROVINCE = re.compile("(北京|天津|河北|山西|内蒙古|辽宁|吉林|黑龙江|上海|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|广西|海南|重庆|四川|贵州|云南|西藏|陕西|甘肃|青海|宁夏|新疆)(省|市|.{0,4}自治区)?")
 
 
+HOW_MANY = re.compile(r"\b(number|count|amount|total)s?\b|数量$", re.IGNORECASE)
 # A column that says what each row measures, or in which unit.
 MEASURED = re.compile(r"\b(measure|indicator|variable|metric|parameter)s?\b|指标|变量|参数", re.IGNORECASE)
 UNITS = re.compile(r"(^|[\s/])(%|[kmcµμ]?[gml]|[kc]?m[²³23]?|ha|t|tons?|tonnes?|usd|eur|bn|million|billion)( \d{4})?$|^[百千万亿公平方立毫厘分]{0,3}(元|吨|克|斤|米|顷|亩|人|升|%)$", re.IGNORECASE)
@@ -54,8 +55,10 @@ def sheet_of(file: Row, place: Place) -> Row:
     t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
     if "source" not in file:
         return t
-    said = [c for c, said in enumerate(heard(t["headings"])) if said]
-    return t | {"heard": [c for c in said if not numeric([row[c] for row in t["rows"]])] if mixed(t) else said, "about": f"{file.get('title_of_source', '')} {t['name']} {t['title']}"}
+    numbers = [numeric([row[c] for row in t["rows"]]) for c in range(len(t["headings"]))]
+    # A column with the names of places can be headed “Number of schools”.
+    said = [c for c, said in enumerate(heard(t["headings"])) if said and (numbers[c] or not HOW_MANY.search(str(t["headings"][c])))]
+    return t | {"heard": [c for c in said if not numbers[c]] if mixed(t) else said, "about": f"{file.get('title_of_source', '')} {t['name']} {t['title']}"}
 
 
 def speaks_of(t: Row, c: int, *what: re.Pattern[str]) -> bool:

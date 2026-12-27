@@ -1613,6 +1613,7 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert average(["suburb", "kind", "price"], sold("Flat", "House")) == {"price"} and not average(["suburb", "kind", "Value"], sold("Flat", "House"))
     assert not average(["suburb", "measure", "price"], sold("Sales", "Median")) and not average(["project", "unit", "cost"], sold("EUR bn", "USD bn"))
     assert asked("COUNTIF", ["suburb", "measure", "price"], sold("Sales", "Median"), kind="beside the table", lang="en") == {"measure", "Sales", "Median"}
+    assert asked("COUNTA", ["suburb", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en") and not asked("COUNTA", ["Number of schools", "kind", "price"], sold("Flat", "House"), kind="beside the table", lang="en")
 
 
 def test_something_grows_only_from_one_month_to_the_next():
