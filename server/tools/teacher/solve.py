@@ -23,7 +23,7 @@ from desktops.desktop import Desktop, Screen
 from desktops.episode import opened
 from PIL import Image
 from sd_server.native.format import Action, Click, Drag, Hover, Result, Status, action_to_json, to_commands, to_pixel, to_result
-from ubuntu_tasks import desk, switches
+from ubuntu_tasks import desk, home, switches
 
 from .ask import Answer, Move, Talk, Teacher, Unusable, move, png
 
@@ -49,6 +49,10 @@ UNDO = (
     "but not the window. Do not use the Undo button of the notification, because it is soon gone. If it asks whether something may be deleted for good then, click Delete. "
     "What was done before the last thing has to be put back by hand: open Trash, select the file there and click Restore, or move the file back to where it was. "
     "See that everything is back before you go on, and do not do again what has been taken back."
+)
+BY_HAND = (
+    "Do not press ctrl+z and do not use the Undo button of the notification, because that would take back what was done last, and that has to stay. Put this back by hand: {back}. "
+    "What is in the trash comes back if you open Trash, select it there and click Restore. See that it is back before you go on."
 )
 
 
@@ -190,8 +194,12 @@ def hint(functions: Sequence[str]) -> str:
 def heard(row: dict[str, Any], number: int) -> tuple[str, str]:
     """What the user says and what the teacher has to know about it, which nobody can tell it before."""
     line, before = row["lines"][number], [change["function"] for change in midway.wanted(row)[number]["changes"]]
-    back = [f"“{switch.name}” {switch.does(change['value'])}" for change in line.get("back", ()) for switch in [switches.BY_ID["settings", change["function"]]]]
-    undo = [f"There is no undo in the settings. Before you changed anything, this held: {'; '.join(back)}." if back else UNDO] if line["undo"] else []
+    if row["app"] == "settings":
+        back = [f"“{switch.name}” {switch.does(change['value'])}" for change in line.get("back", ()) for switch in [switches.BY_ID["settings", change["function"]]]]
+        undo = [f"There is no undo in the settings. Before you changed anything, this held: {'; '.join(back)}."] if back else []
+    else:
+        back = [f"{change['place']['says']}: {home.BY_ID[change['function']].does.format(value=change['value'])}" for change in line.get("back", ())]
+        undo = [BY_HAND.format(back="; ".join(back)) if back else UNDO] if line["undo"] else []
     return line["text"], " ".join([*undo, *filter(None, [hint([change["function"] for change in line["changes"] if change["function"] not in before])])])
 
 
