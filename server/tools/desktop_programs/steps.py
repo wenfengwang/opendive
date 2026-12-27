@@ -114,7 +114,8 @@ def spot(item: Row, step: Row) -> Box:
     """Where to click on a thing."""
     left, top, right, bottom = seen(item) or item["box"]
     if "at" not in step and "off" not in step:
-        return [left, top, right, bottom]
+        # The buttons for more and less lie in the box of the number.
+        return [left, top, left + (right - left) // 4 if item["role"] == "spin button" else right, bottom]
     whole, (x, y) = item["box"], step.get("at") or step["off"]
     x, y = whole[0] + x if x >= 0 or "off" in step else whole[2] + x, whole[1] + y if y >= 0 or "off" in step else whole[3] + y
     return [x - 2, y - 2, x + 2, y + 2]

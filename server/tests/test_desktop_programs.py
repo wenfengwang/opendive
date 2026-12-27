@@ -116,10 +116,38 @@ def test_what_is_further_down_is_scrolled_into_view_first():
     assert [type(move.action) for move in done][:2] == [Hover, Scroll] and isinstance(done[-1].action, Click)
 
 
+def test_the_pointer_may_be_anywhere_on_a_list_but_on_nothing_that_the_wheel_changes():
+    items = [thing("combo box", "Size", [0, 300, 1000, 420]), thing("check box", "Wrap", [100, 900, 200, 920], clip=[0, 0, 1000, 800])]
+    places = []
+    for seed in range(40):
+        going = Person(Program(items), random.Random(seed)).task({"steps": [{"name": "Wrap"}]})
+        move = next(going)
+        assert isinstance(move.action, Hover)
+        places.append((move.action.point[0] * SIZE[0] / 1000, move.action.point[1] * SIZE[1] / 1000))
+    assert not any(302 < y < 418 for _, y in places) and max(y for _, y in places) - min(y for _, y in places) > 500
+    assert max(x for x, _ in places) - min(x for x, _ in places) > 120
+
+
 def test_a_wrong_place_is_opened_and_left_again_and_only_the_way_back_is_learned():
     program = Program([thing("page tab", "View", [10, 40, 90, 70]), thing("page tab", "Text", [100, 40, 190, 70]), thing("check box", "Wrap", [100, 100, 200, 120])], ticks)
     done = moves(program, {"steps": [{"name": "Wrap"}], "astray": [{"open": [{"name": "View"}], "leave": [{"name": "Text"}]}]})
     assert [(move.what, move.slip) for move in done] == [("click on View", "elsewhere"), ("click on Text", ""), ("click on Wrap", "")]
+
+
+def test_a_page_that_is_open_already_is_not_clicked():
+    page, box, button = thing("page tab", "View", [10, 40, 90, 70], selected=True), thing("check box", "Wrap", [100, 100, 200, 120]), thing("push button", "Close page", [100, 200, 200, 220])
+    clicks = lambda *names: [move.what for move in moves(Program([page, box, button]), {"steps": [{"role": item["role"], "name": item["name"]} for item in names]})]
+    assert clicks(page, box) == ["click on Wrap"]
+    # What a button does may depend on what is selected.
+    assert clicks(page, button) == ["click on View", "click on Close page"]
+    page["selected"] = False
+    assert clicks(page, box) == ["click on View", "click on Wrap"]
+
+
+def test_a_number_is_clicked_far_from_the_buttons_for_more_and_less():
+    size = thing("spin button", "Size", [100, 100, 260, 130])
+    click = moves(Program([size]), {"steps": [{"name": "Size", "write": "12", "over": True}]})[0]
+    assert click.box == [100, 100, 140, 130] and 100 < click.action.point[0] * SIZE[0] / 1000 < 141
 
 
 def test_after_a_step_without_effect_comes_another_one():
@@ -146,6 +174,7 @@ def paced(monkeypatch, codec, program, rows, ends, units, **options):
     monkeypatch.setattr(pace, "LATE_AT_FIRST", 0)
     monkeypatch.setattr(pace, "LATE_LATER", 0)
     monkeypatch.setattr(pace, "WAITS", {1: 1})
+    monkeypatch.setattr(pace, "WATCHED_SECONDS", 0)
     session = SimpleNamespace(desktop=program, voice=SimpleNamespace(zero=0.0), user=SimpleNamespace(complete=lambda until: sum(end <= until for end in ends)))
     hands = Pace(session, codec, random.Random(1), Person(program, random.Random(1)), [lambda person, row=row: person.task(row) for row in rows], (0, 0), **options)
     hands.start()
@@ -162,6 +191,38 @@ def test_it_acts_when_the_request_is_over_and_ends_when_that_can_be_seen(monkeyp
     out, hands = paced(monkeypatch, codec, Program([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [2.5], 6)
     assert [type(action) for action in out[:4]] == [type(None), type(None), Click, Status] and out[4:] == [None, None] and hands.problem is None
     assert hands.notes[2]["box"] == [100, 100, 300, 160]
+
+
+def test_nothing_is_clicked_where_the_last_picture_shows_something_else(monkeypatch, codec):
+    class Moving(Program):
+        pictures = 0
+
+        def screen(self):
+            shown = super().screen()
+            self.pictures += 1
+            if self.pictures == 1:
+                shown.pixels[110:150, 110:290] = 255
+            return shown
+
+    out, hands = paced(monkeypatch, codec, Moving([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [0.5], 4)
+    assert [type(action) for action in out] == [type(None), Click, Status, type(None)] and hands.notes[0] == {"behind": True} and hands.notes[1]["what"] == "click on Wrap"
+
+
+@pytest.mark.parametrize("pictures, units", [(0, 1), (12, 4), (1000, pace.LONGEST + 1)])
+def test_nothing_is_called_done_before_the_screen_stays_as_it_is(monkeypatch, codec, pictures, units):
+    class Drawing(Program):
+        drawn = 0
+
+        def screen(self):
+            shown = super().screen()
+            if self.items[0].get("checked") and self.drawn < pictures:
+                self.drawn += 1
+            shown.pixels[400:460, 400:460] = self.drawn % 200
+            return shown
+
+    out, hands = paced(monkeypatch, codec, Drawing([thing("check box", "Wrap", [100, 100, 300, 160])], ticks), [{"steps": [{"name": "Wrap"}]}], [0.5], 12)
+    done = out.index(FINISH)
+    assert done - out.index(next(action for action in out if action)) == units and [hands.notes[unit] for unit in range(1, done)] == [{"unsettled": True}] * (units - 1)
 
 
 def test_what_cannot_be_taken_back_waits_for_a_second_of_quiet(monkeypatch, codec):

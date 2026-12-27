@@ -103,7 +103,10 @@ Each line of `tasks.jsonl` is one task:
 - **Wrong places count only half.** The click that opens one has `"learn": false`. Closing it and going elsewhere is learned.
 - **A step without effect** and the one to five quiet seconds after it have `"learn": false`. The next step is always another one, and it is learned.
 - **Nobody learns to wait for nothing.** Once a picture shows what a step has done, further quiet seconds have `"learn": false`, and so has any wait of more than three seconds for a picture that stays the same.
-- The end comes only when the outcome is on the screen.
+- **The end comes only when the outcome is on the screen.** While a report is still being filled in or a filter is at work, the model waits. If the screen doesn't stop changing, as with a film, the end comes after six seconds.
+- **A click fits the picture that the model got.** If a list has moved since then, the click waits for the next picture.
+- What is open or selected already isn't clicked again on the way to a setting. A click into a number stays away from its buttons for more and less.
+- Before a list is scrolled, the pointer goes anywhere on it, but not on a number or a dropdown list, which the wheel would change.
 - Positions come from the accessibility service, but the model gets only the pictures, and the mouse pointer isn't in them.
 
 ## How the tasks were made
