@@ -402,7 +402,6 @@ const Probe = (() => {
         tally.works++;
         if (c.op === 'select') {
           try { if (RT.html(app, next) === RT.html(app, state)) note('choice', `nothing shows what has been chosen, the option needs \`selected\` when the state says so: ${shown(c.el)}`); } catch { /* noted when the page is drawn */ }
-          page = draw(app, state);
         }
         if (c.op === 'type') {
           try {

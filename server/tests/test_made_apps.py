@@ -521,7 +521,8 @@ def test_every_application_asks_its_questions_in_a_place_of_its_own(tmp_path):
         trying.prove(app, made)
         trying.play(app, made)
         tasks = [json.loads(line) for line in (app / "play" / "tasks.jsonl").read_text().splitlines()]
-        assert sum(task["first"] == "close" for task in tasks) <= 1
+        firsts = [next(line for line in task["log"] if "slip" not in line) for task in tasks]
+        assert sum(line.get("label") in ("OK", "Cancel") for line in firsts) <= 1
         [place] = {tuple(line["grid"]) for task in tasks for line in task["log"] if line.get("label") == "OK"}
         places.append(place)
     assert max(abs(one - other) for one, other in zip(*places, strict=True)) > 20, places
