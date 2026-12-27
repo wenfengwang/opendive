@@ -272,7 +272,7 @@ def written(w: World, row: Row, writer: Model, seed: int, tries: list[str]) -> s
     prompt = say["request"].format(
         me=w.people["me"]["name"], job=w.about["life"]["job"], today=spoken.date(w.today.isoformat(), w.lang),
         notes="\n".join(f"- {note(w, c)}" for c in changes), style=rng.choice(say["styles"]),
-        rules="".join(["\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
+        rules="".join(["\n" + row["rule"] if "rule" in row else "", "\n" + say["exact"].format(words=" / ".join(words)) if words else "", "\n" + say["other"].format(names=" / ".join(names)) if other else "", "\n" + say["again"].format(why="; ".join(tries)) if tries else ""]))
     said = plain(w, writer.ask(say["write"], prompt, record(request=text(400, 4)), temperature=0.8, seed=rng.randrange(2**31), tokens=400)["request"].strip())
     faithful(w, changes, said)
     if other and (shown := [x for x in names if mentions(said, x)]):

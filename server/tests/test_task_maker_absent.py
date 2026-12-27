@@ -122,6 +122,11 @@ FAR = Thing("sender", ("mail", "n1"), {}, (), "Gareth Mills", "a mail from Garet
 CAKE = Thing("photo", ("photo", "ph1"), {}, (), "a cake with candles", "a photo that shows a cake with candles")
 PREP = Thing("event", ("event", "e1"), {}, (), "Weekend shift prep", 'an event "Weekend shift prep"', ({},), ('"Morning surgery prep" on Friday',), ('the event "Morning surgery prep"',))
 FOLDERS, EVERYWHERE = [["mail.folder", "inbox"], ["mail.folder", "archive"]], [["mail.search", "Gareth"], ["mail.folder", "trash"]]
+WHOLE = [["mail.folder", "inbox"], ["mail.search", "Gareth"], ["mail.folder", "spam"], ["mail.folder", "trash"]]
+ROW = Thing("row", ("row", "3", "4"), {}, (), "Gareth Mills", 'a row "Gareth Mills"')
+SHEETS = [["sheet.tab", x] for x in ("Clients", "Orders", "Stock", "Weekly")]
+WEEKS = [["calendar.week", "2026-12-14"], ["calendar.week", "2026-12-21"], ["calendar.search", "prep"]]
+ALONE_PREP = Thing("own event", ("event", "e1"), {}, (), "Weekend shift prep", 'an event "Weekend shift prep"')
 
 
 @pytest.mark.parametrize("thing, looks, said, why", [
@@ -146,6 +151,17 @@ FOLDERS, EVERYWHERE = [["mail.folder", "inbox"], ["mail.folder", "archive"]], [[
     (PREP, [["calendar.search", "prep"]], "There's no shift prep, just the morning surgery prep. Want that?", "telegram"),
     (FAR, EVERYWHERE, "There's no mail from Gareth Mills in the trash either.", "half"),
     (FAR, EVERYWHERE, "I can't find a mail from Gareth Mills anywhere.", None),
+    (FAR, EVERYWHERE, "There's no mail from Gareth Mills in the inbox or the archive.", "half"),
+    (FAR, WHOLE, "There's no mail from Gareth Mills in the spam or the trash.", "half"),
+    (FAR, WHOLE, "There's no mail from Gareth Mills in your whole mailbox.", None),
+    (ROW, SHEETS, "There's no Gareth Mills on any of the four sheets.", None),
+    (ROW, SHEETS, "There's no Gareth Mills in any sheet.", None),
+    (ROW, SHEETS, "The Gareth Mills row isn't in the second sheet.", "half"),
+    (ROW, SHEETS, "There's no row for Gareth Mills in the list.", "half"),
+    (ROW, SHEETS[:2], "Gareth Mills isn't in Clients or Orders.", None),
+    (ROW, SHEETS[:2], "Gareth Mills isn't in Clients.", "half"),
+    (ALONE_PREP, WEEKS, "There's no weekend shift prep in the calendar.", None),
+    (ALONE_PREP, WEEKS, "There's no weekend shift prep in next week's calendar.", "half"),
     (FAR, FOLDERS, "There's nothing at all from Gareth Mills.", "says_where"),
     (FAR, FOLDERS, "There's no mail from Gareth Mills.", "says_where"),
     (FAR, FOLDERS, "There's no mail from Gareth Mills in your mail. Anything else?", "question_only"),
@@ -173,10 +189,24 @@ def test_the_same_in_mandarin(full):
     thing = Thing("sender", ("mail", "n1"), {}, (), "刘倩", "刘倩发来的邮件")
     check = lambda looks, said: absent.fitting(full, thing, looks, "打开刘倩发来的邮件", said)
     assert check(FOLDERS, "收件箱和归档里都没有刘倩的邮件")[-1] == "。"
-    for looks, said, why in ((FOLDERS, "归档里没有刘倩的邮件。", "half"), (EVERYWHERE, "已删除邮件里也没有刘倩的邮件。", "half"), (FOLDERS, "没有刘倩这个人", "says_where"), (FOLDERS, "收件箱和归档都翻遍了，没有刘倩的邮件。", "thorough")):
+    assert check(WHOLE, "整个邮箱都找过了，没有刘倩发来的邮件。") and check([*FOLDERS, ["mail.folder", "spam"], ["mail.folder", "trash"]], "邮箱里翻遍了，没有刘倩的邮件。")
+    for looks, said, why in ((WHOLE, "收件箱和垃圾邮件里都没有刘倩的邮件。", "half"), (FOLDERS, "归档里没有刘倩的邮件。", "half"), (EVERYWHERE, "已删除邮件里也没有刘倩的邮件。", "half"), (FOLDERS, "没有刘倩这个人", "says_where"), (FOLDERS, "收件箱和归档都翻遍了，没有刘倩的邮件。", "thorough")):
         with pytest.raises(Bad) as problem:
             check(looks, said)
         assert absent.SAY["zh"][why].partition("{")[0] in str(problem.value)
+
+
+def test_the_places_in_words(full):
+    say = absent.SAY[full.lang]["where"]
+    assert absent.where(full, WHOLE) == say["all_mail"] == absent.where(full, [*FOLDERS, ["mail.folder", "trash"], ["mail.folder", "spam"]])
+    # The search goes through the two folders that were looked at before it.
+    assert absent.where(full, [*FOLDERS, ["mail.search", "Gareth"], ["mail.folder", "spam"]]) == absent.where(full, [*FOLDERS, ["mail.folder", "spam"]])
+    week = full.today - absent.timedelta(days=full.today.weekday())
+    weeks = absent.where(full, [["calendar.week", (week + absent.timedelta(weeks=n)).isoformat()] for n in range(4)])
+    assert all(x in weeks for x in say["weeks"]) and absent.where(full, [["calendar.week", week.isoformat()]]) == say["calendar.week"]
+    four = copy(full)
+    four.sheets = {x: {} for _, x in SHEETS}
+    assert absent.where(four, SHEETS) == say["all_sheets"].format(full.say("four", "四")) and "Orders" in absent.where(four, SHEETS[:3])
 
 
 @pytest.mark.parametrize("lang, said, short", [

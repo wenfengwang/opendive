@@ -3,6 +3,9 @@
 In a task with `looks`, the thing can't be seen when the user asks for it. `places` has where to look, first to last, and `target` the elements in
 which it shows. Once one of them is in view, the usual steps of the task go on from there. If the thing isn't there at all, everything in these places
 has to have been in view before the computer says so, and nothing may be changed.
+
+The first of the places can be `wrong`. Then the thing is only found further on. The way to such a place stays in the session, but nobody learns it.
+What is learned is to go on to the next place once it is clear that the thing isn't in this one.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -33,9 +36,11 @@ class Place:
 
 @dataclass(frozen=True)
 class Look(Task):
-    """A task that begins with a search. `seen` has what has been in view so far. If the thing isn't there, the task is done once that is certain."""
+    """A task that begins with a search. `seen` has what has been in view so far, and `toward` the number of the place to which the last step leads.
+    If the thing isn't there, the task is done once that is certain."""
 
     seen: set[Any] = field(default_factory=set)
+    toward: list[int] = field(default_factory=list)
 
 
 def folder(w: World, o: Obs, name: str) -> list[Action] | None:
@@ -50,6 +55,11 @@ def mails_with(w: World, o: Obs, words: str) -> list[Action] | None:
 
 def label_menu(w: World, o: Obs, of: str) -> list[Action] | None:
     return None if mail.M(o).get("menu") == "label_menu" else OPERATIONS["mail_label"].step(w, o, "tick", mails=[of], label="", on=True)
+
+
+def file_of(w: World, o: Obs, i: str) -> list[Action] | None:
+    s = mail.M(o)
+    return None if (s["view"], s["open"]) == ("msg", i) else mail.opened(i).step(o)
 
 
 def week(w: World, o: Obs, monday: str) -> list[Action] | None:
@@ -107,6 +117,7 @@ PLACES = {
     "mail.folder": Place("mail", folder, lambda w, o, *_: map(mail.row, mail.M(o)["list"]), "mail.list"),
     "mail.search": Place("mail", mails_with, lambda w, o, *_: map(mail.row, mail.M(o)["list"]), "mail.list"),
     "mail.labels": Place("mail", label_menu, lambda w, o, *_: [f"mail.lab_{i}" for i in w.labels]),
+    "mail.file": Place("mail", file_of, lambda w, o, *_: ["mail.att_0"], "mail.msg"),
     "calendar.week": Place("calendar", week),
     "calendar.search": Place("calendar", events_with, lambda w, o, *_: [f"calendar.res_{i}" for i in calendar.C(o)["search"]["results"]], "calendar.results"),
     "calendar.names": Place("calendar", lambda w, o: None, lambda w, o: [f"calendar.cal_{i}" for i in w.calendars]),
@@ -121,12 +132,13 @@ PLACES = {
 }
 
 
-def next_look(w: World, places: Sequence[Sequence[str]], seen: set[Any], o: Obs) -> list[Action]:
+def next_look(w: World, places: Sequence[Sequence[str]], seen: set[Any], toward: list[int], o: Obs) -> list[Action]:
     """What it takes until everything in these places has been in view. Nothing once it has, and while something loads."""
     for number, (name, *what) in enumerate(places):
         place = PLACES[name]
         if number in seen:
             continue
+        toward[:] = [number]
         if active(o) != place.app or place.app not in o.state:
             return to_app(place.app)
         if o.state[place.app].get("loading"):
@@ -134,6 +146,10 @@ def next_look(w: World, places: Sequence[Sequence[str]], seen: set[Any], o: Obs)
         if (steps := place.way(w, o, *what)) is not None:
             return steps
         things = {*place.things(w, o, *what)}
+        if (number, BEGUN) not in seen:
+            seen |= {(number, BEGUN), *((number, BEGUN, name) for name in things)}
+        # A mail that comes in only now is at the top of a list that has been scrolled down.
+        things = {name for name in things if (number, BEGUN, name) in seen}
         seen |= {(number, name) for name in things & o.rects.keys()}
         if hidden := sorted(name for name in things if (number, name) not in seen and name in o.state["os"].get("covered", ())):
             # `guarded` first closes what covers it.
@@ -148,6 +164,7 @@ def look_task(row: Row, worlds: Path) -> Task:
     """The request of a task with `looks`. With a question or a sentence of the computer in `asks`, the thing isn't there."""
     w, task, places, target = world(worlds / row["contents"])[0], build(row, worlds), row["looks"]["places"], {*row["looks"]["target"]}
     seen: set[Any] = set()
+    toward: list[int] = []
     tabs = {change["args"]["sheet"] for change in row["changes"] if "sheet" in change["args"]}
 
     def steps(o: Obs) -> list[Action]:
@@ -155,9 +172,12 @@ def look_task(row: Row, worlds: Path) -> Task:
         if "asks" not in row and target & o.rects.keys() and (not tabs or o.state["sheet"]["sheet"] in tabs):
             seen.update({FOUND} if BEGUN in seen else {FOUND, AT_ONCE})
         seen.add(BEGUN)
-        return task.next_actions(o) if FOUND in seen else guarded(lambda o: next_look(w, places, seen, o))(o)
+        if FOUND not in seen:
+            return guarded(lambda o: next_look(w, places, seen, toward, o))(o)
+        toward.clear()
+        return task.next_actions(o)
 
     def nowhere(o: Obs) -> bool:
         return {*range(len(places))} <= seen and FOUND not in seen and task.done(o)
 
-    return Look(row["id"], task.spec, row["lang"], "made", row["request"], task.app, nowhere if "asks" in row else task.done, steps, seen=seen)
+    return Look(row["id"], task.spec, row["lang"], "made", row["request"], task.app, nowhere if "asks" in row else task.done, steps, seen=seen, toward=toward)

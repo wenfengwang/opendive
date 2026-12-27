@@ -431,9 +431,10 @@ def copies(worlds: Path, out: Path, seed: int) -> None:
 
 
 def left_out(worlds: Path) -> set[str]:
-    """The sets of contents that no training task may start from: those on the list in this folder, and copies that lack something."""
+    """The sets of contents that no training task may start from: those on the list in this folder, and copies in which something is missing or stands a second time."""
     listed = {name for path in worlds.glob("exam.txt") for name in path.read_text(encoding="utf-8").split()}
-    return listed | {path.parent.name for path in worlds.glob("*-no-*/world.json") if "lacks" in json.loads(path.read_text(encoding="utf-8"))}
+    copied = (path for way in ("*-no-*", "*-and-*") for path in worlds.glob(f"{way}/world.json"))
+    return listed | {path.parent.name for path in copied if {"lacks", "also"} & json.loads(path.read_text(encoding="utf-8")).keys()}
 
 
 def task(w: World, picker: Picker, gap: Gap, name: str, more: float = WITH_MORE, broken: float = BROKEN_OFF) -> Row | None:

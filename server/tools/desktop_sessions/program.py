@@ -41,6 +41,7 @@ from sd_server.native.format import MODIFIERS, SCROLL_PIXELS_PER_TICK, Action, C
 from sd_server.native.stream import Step
 
 from .final import QUIET_SECONDS, is_final
+from .looking import Look
 from .made import ADDING, Talk, turning
 
 SCREEN = (1280, 720)
@@ -245,6 +246,7 @@ class Program:
         self.before: tuple[Any, ...] | None = None
         self.left: list[Reply] = []
         self.tried: list[tasks.Action | str] = []
+        self.toward: list[int] = []
 
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
         begun = time.monotonic()
@@ -384,6 +386,8 @@ class Program:
             return Reply()
         reply = self.left.pop(0)
         self.before = None if isinstance(reply.action, Hover) else known(obs)
+        if self.toward and not isinstance(reply.action, Status):
+            self.notes[self.unit] = self.notes.get(self.unit, {}) | {"place": self.toward[0]}
         return reply
 
     def plan(self, obs: Obs) -> list[Reply]:
@@ -400,6 +404,7 @@ class Program:
                 self.notes[self.unit] = {"held": True}
             return []
         ways = self.best(self.steps(task, obs), obs)
+        self.toward = [*task.toward] if isinstance(task, Look) else []
         if not ways:
             return []
         if self.tried:

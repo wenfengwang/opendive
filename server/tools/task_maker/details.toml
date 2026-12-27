@@ -1,0 +1,40 @@
+# How the open-weight models are asked about requests that are right but for one detail. What the computer says and what the person answers stands in
+# absent.toml and asks.toml. Names in braces are filled in by details.py.
+
+[en]
+write_other_words = """People tell their computer what to do. They often don't know the exact name of a thing, and everybody still knows what they mean. You write what such a person says.
+
+In your JSON, `said` has five different ways to ask for the same thing. Each is as short as what the person said first, asks for just the same, and is what people really say.
+
+Everyday words, no quotation marks, no brackets, with capitals and punctuation. Numbers, days, months and times are whole words, the way they are spoken. Only a name such as Q3 or 4K keeps its digit."""
+other_words = """Somebody who knows the exact name says: "{request}"
+They mean {thing}.
+
+You write how somebody says it who does not know the name so well. This time, {how}.
+One thing stays exactly as it is: {detail}"""
+how = ["they call it by a short name, with only the one or two words that matter most", "they call it by other everyday words that mean the same", "they have one of the names a little wrong, by a letter or a sound, such as Northstar instead of Nordstern"]
+says_it_once = "The request has to say this, just once, with these words: {words}"
+which_week = "the day of the week alone does not tell which week it is: say the date"
+not_the_same = "somebody who hears this would do something else"
+nothing_to_type = "this has none of the words by which one could search for it"
+keeps_it = "this has to keep these words as they are: {words}"
+same_words = "this has all the words of the exact name"
+
+[zh]
+write_other_words = """人们让电脑替自己办事，常常记不准一样东西的全名，可是谁都听得懂说的是哪个。你写这样的人说的话。
+
+JSON 里的 `said` 是五种不同的说法，办的是同一件事。每一种都和原来那句差不多长，要办的事一点不变，而且真会有人这样说。
+
+用日常的词，不用引号和括号，量词要用对。数字、日期和时间写成汉字，按口语念法。只有 Q3、4K 这类名字里的数字可以保留。"""
+other_words = """记得全名的人说：“{request}”
+指的是{thing}。
+
+你写记不准名字的人怎么说。这一次，{how}。
+只有这一点原样不动：{detail}"""
+how = ["只说名字里最要紧的一两个词", "换成意思一样的日常说法", "把其中一个名字说得差一点，错一个字或者一个音，比如把“北辰”说成“北晨”"]
+says_it_once = "话里要说到这一点，只说一次，就用这几个字：{words}"
+which_week = "光说周几听不出是哪一周：要说日期"
+not_the_same = "听的人会办成别的事"
+nothing_to_type = "没有一个能拿来搜索的词"
+keeps_it = "这几个字要原样保留：{words}"
+same_words = "全名里的词一个都没少"

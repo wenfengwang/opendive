@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 from copy import copy
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from functools import cache, partial
 from pathlib import Path
 from threading import Lock
@@ -64,9 +64,14 @@ EXCUSE = {"en": r"\b(sorry|afraid|unfortunately|apologi\w+|maybe|perhaps|must ha
 # Where the computer can say that it has looked.
 WHERE = {"en": r"\b(mails?|emails?|e-mails?|inbox|archive|trash|calendars?|week|shop|store|page|cart|basket|sheets?|table|tabs?|spreadsheet|list|labels?|chats?|channels?|messages?|photos?|pictures?|library|bluetooth|devices?|settings?|albums?|saved|rows?|columns?)\b",
          "zh": "邮件|邮箱|收件箱|归档|回收站|垃圾箱|日历|日程|商店|商城|店里|页面|这页|页上|购物车|表|列表|标签|聊天|频道|消息|照片|相册|图库|蓝牙|设备|设置|稍后购买|这[一]?周|那[一]?周|下[一]?周|搜"}
-# Folders that a sentence can name, and words that stand for the other places in which the computer has looked.
-FOLDER = {"en": r"\b(inbox|archive|trash)\b", "zh": "收件箱|归档|回收站|垃圾箱|已删除"}
-EVERYWHERE = {"en": r"\b(any other|all (the |of the |your |my )?(e?-?mails?|folders|sheets|tabs)|anywhere|everywhere|search\w*|neither|both|nor|or)\b", "zh": "所有|到处|哪|搜|别的|其他|其它|全部?邮"}
+# What the folders of the mail are called, and words that stand for the other places in which the computer has looked.
+FOLDERS = {"en": {"inbox": "inbox", "archive": "archive", "spam": "spam|junk", "trash": "trash|bin"}, "zh": {"inbox": "收件箱", "archive": "归档", "spam": "垃圾邮件", "trash": "垃圾箱|回收站|废纸篓|已删除"}}
+FOLDER = {"en": rf"\b({'|'.join(FOLDERS['en'].values())})\b", "zh": "|".join(FOLDERS["zh"].values())}
+EVERYWHERE = {"en": r"\b(any other|all (the |of the |your |my )?(e?-?mails?|folders|sheets|tabs)|any of (the|your) (\w+ )?(folders|sheets|tabs)|(the|your) (whole|entire) mailbox|anywhere|everywhere|search\w*)\b", "zh": "所有|到处|哪|搜|别的|其他|其它|全部?邮|整个|邮箱里?都|遍"}
+SEVERAL = {"en": r"\b(sheets|tabs|tables|any (sheet|tab|table)|neither|both|either)\b", "zh": "[两三四几]张|每|都"}
+ONE_WEEK = {"en": r"\bweek\b|\bweek's\b", "zh": "周|星期|礼拜"}
+# A search in the mail goes through these.
+SEARCHED = "inbox", "archive"
 # Only a search goes through everything.
 THOROUGH = {"en": r"\b(all|every\w*|whole|entire\w*|anywhere|nowhere|through|search\w*)\b", "zh": "遍|全(?=[都部看翻查找列相])|所有|整个|到处|哪[儿里]?都|搜"}
 # Among many others there may be a few that are missing as well.
@@ -77,13 +82,15 @@ LONGEST = {"en": 12, "zh": 20}
 LONGEST_OFFER = {"en": 16, "zh": 26}
 # How somebody talks who saves words: parts without a verb, "Take it?" and "Got a blue one", and in Mandarin things right after the word for not.
 VERB = r"\b(is|are|was|were|isn't|aren't|wasn't|weren't|there's|that's|it's|here's|don't|doesn't|didn't|can't|couldn't|see|found|find|have|has|haven't|hasn't|got|came|comes?|looked|checked|searched)\b"
-TELEGRAM = {"en": r"(^|[.!?;:,] )((got|found|see|have) |(take|pick|use|choose|open|add|go with)\b[^.!?]*\?$|want( \w+)?\?$)|\bthere's (other|two|three|several|some|more)\b",
+TELEGRAM = {"en": r"(^|[.!?;:,] )((got|found|see|have) |(take|pick|use|choose|open|add|go with)\b[^.!?]*\?$|want( \w+)?\?$|(is|are|was|does|do) (it|that|this|they)\?$)|\bthere's (other|two|three|several|some|more)\b",
             "zh": "没(?!有|找|看|见|搜|收|翻|查|发现|瞧|碰|着落|能|了|这|再|什么|在|出|列|听)|稍后(?!购买|再买|买)|(?<!吗|么|呢|哪|行|好|啥)(?<!哪.|什么|不要|可以|不是)(?<!哪..)[?？]$"}
 PARTS = r"(?<!\b[A-Z])(?<!\b[DM]r)(?<!\bMrs)[.!?;]\s+"
 # This is how to look for something and not what is to be different.
 TYPING = {"en": r"^(please |can you |could you )*(type|search|enter|look up|look for|find)\b", "zh": "^(请|麻烦|帮我|帮忙)*(输入|搜|查找|找)"}
 # Whoever wants none of the things that are there says no.
 CALLS_OFF = {"en": r"^(?!yes|sure|fine|right|correct|ok)(?=.*\b(no|nope|nah|never mind|forget|leave|don't|skip)\b)", "zh": "^(?!对|好|行|是的|可以)(?=.*(算了|不用|不要|别|不办|不了|不必))"}
+# Whoever says this wants the friend to look again.
+STILL_WANTS = {"en": r"\b(I|we)('m| am| are|'re)? (need|want|wanted|meant|mean|looking)\b|\b(find|look for|look again|keep looking)\b", "zh": "我(说的)?是?要|我说的|要的是|再(找|看|搜|查)|得是"}
 # A title that can be typed the way it is said, and one word of it.
 TITLES = {"en": r"[A-Za-z' ]+", "zh": "[\u4e00-\u9fff]{2,}"}
 WORD = {"en": r"[A-Za-z']{3,}", "zh": "[\u4e00-\u9fff]{2,4}"}
@@ -410,18 +417,28 @@ WITHOUT: dict[str, Callable[..., None]] = {
 }
 
 
-def take_out(folder: Path, gone: Sequence[str]) -> Path:
-    """A copy of these contents, next to them, in which this is missing. No other task may start from it."""
-    place = folder.with_name("-".join([folder.name, "no", *gone]))
+def altered(folder: Path, name: str, change: Callable[[dict[str, Any]], None]) -> Path:
+    """A copy of these contents, next to them, with one change. No other task may start from it."""
+    place = folder.with_name(f"{folder.name}-{name}")
     with COPYING:
         if not (place / "world.json").exists():
             parts = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in folder.glob("*.json")}
-            WITHOUT[gone[0]](parts, *gone[1:])
-            parts["world"] |= {"name": place.name, "lacks": [*gone]}
+            change(parts)
+            parts["world"] |= {"name": place.name}
             place.mkdir(exist_ok=True)
             for name, value in sorted(parts.items()):
                 (place / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
     return place
+
+
+def take_out(folder: Path, gone: Sequence[str]) -> Path:
+    """The same contents, in which this is missing."""
+
+    def change(parts: dict[str, Any]) -> None:
+        WITHOUT[gone[0]](parts, *gone[1:])
+        parts["world"] |= {"lacks": [*gone]}
+
+    return altered(folder, "-".join(["no", *gone]), change)
 
 
 def first_said(said: str, *some: str) -> str:
@@ -514,10 +531,25 @@ def page_texts(lang: str) -> dict[str, str]:
     return dict(re.findall(r'(\w+): "([^"]*)"', re.search(rf"^  {lang}: \{{(.*?)^(?:  zh:|\}};)", html, re.S | re.M)[1]))
 
 
+def folders(looks: Sequence[Sequence[str]]) -> set[str]:
+    """The folders of the mail that have been in view."""
+    return {x for name, *what in looks for x in (SEARCHED if name == "mail.search" else what if name == "mail.folder" else ())}
+
+
 def where(w: World, looks: Sequence[Sequence[str]]) -> str:
     """Where the computer has looked, in words."""
     say, out = SAY[w.lang]["where"], []
+    if folders(looks) == {*FOLDERS[w.lang]}:
+        return say["all_mail"]
+    if len(looks) == len(w.sheets) > 2 and all(name == "sheet.tab" for name, *_ in looks):
+        return say["all_sheets"].format(spoken.number(len(looks), w.lang))
+    several = sum(name == "calendar.week" for name, *_ in looks) > 1
     for name, *what in looks:
+        if name == "mail.search" and [["mail.folder", x] for x in SEARCHED] == [[*x] for x in looks[:2]]:
+            continue
+        if several and name == "calendar.week":
+            out.append(say["weeks"][(date.fromisoformat(what[0]) - w.today + timedelta(days=w.today.weekday())).days // 7])
+            continue
         what = [say[what[0]]] if name == "mail.folder" else [page_texts(w.lang)[what[0]]] if name == "settings.page" else what
         out.append(say[name].format(*what))
     return w.say(", then ", "，然后").join(out)
@@ -626,10 +658,13 @@ def half(w: World, looks: list[list[str]], said: str) -> bool:
     if len(looks) < 2 or re.search(EVERYWHERE[w.lang], said, re.I):
         return False
     if names[0].startswith("mail."):
-        told = {*map(str.lower, re.findall(FOLDER[w.lang], said, re.I))}
-        return bool(told) and (len(told) < len(looks) or "mail.search" in names)
+        told = {x for x, words in FOLDERS[w.lang].items() if re.search(words, said, re.I)}
+        return bool(told) and not folders(looks) <= told
     if names[0] == "sheet.tab":
-        return 0 < sum(mentions(said, tab) for _, tab in looks) < len(looks)
+        told = {tab for _, tab in looks if mentions(said, tab)}
+        return len(told) < len(looks) and (bool(told) or not re.search(SEVERAL[w.lang], said, re.I))
+    if names.count("calendar.week") > 1:
+        return bool(re.search(ONE_WEEK[w.lang], said, re.I))
     return names == ["settings.search", "settings.page"] and not re.search(IN_SETTINGS[w.lang], said, re.I)
 
 
@@ -672,7 +707,7 @@ def fitting(w: World, thing: Thing, looks: list[list[str]], request: str, said: 
         raise Bad(f"{said!r}: " + say["half"].format(where=where(w, looks)))
     if many and re.search(EVERY_OTHER[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["every_other"])
-    if not any(name.endswith(".search") for name, *_ in looks) and re.search(THOROUGH[w.lang], said, re.I):
+    if not any(name.endswith(".search") for name, *_ in looks) and folders(looks) != {*FOLDERS[w.lang]} and re.search(THOROUGH[w.lang], said, re.I):
         raise Bad(f"{said!r}: " + say["thorough"])
     if not asks.sentence(said, w.lang):
         raise Bad(f"{said!r}: " + more["headline"])
@@ -719,7 +754,7 @@ def answer(left: World, thing: Thing, meant: int | None, said: str, sentence: st
         raise Bad(f"{got!r}: " + more["too_long"])
     if meant is not None and len(thing.near) > 1 and not (mentions(got, thing.apart[meant]) or named(got, marks([*thing.apart], "", left.lang)[meant], left.lang)):
         raise Bad(f"{got!r}: " + more["no_answer"])
-    if meant is None and not re.search(CALLS_OFF[left.lang], got, re.I):
+    if meant is None and (not re.search(CALLS_OFF[left.lang], got, re.I) or re.search(STILL_WANTS[left.lang], got, re.I)):
         raise Bad(f"{got!r}: " + say["says_no"])
     changes = [] if meant is None else routed(left, [thing.near[meant]], f"{said} . {got}", rng)
     heard(left, changes, {"request": said, "question": sentence, "answer": got}, reader)

@@ -150,6 +150,16 @@ def test_it_looks_everywhere_before_it_says_that_something_cannot_be_done(codec)
     assert model.says[0] | {"units": 0} == {"what": "cannot", "text": GONE["question"], "unit": 2, "units": 0}
 
 
+def test_every_step_of_a_search_says_to_which_place_it_leads(codec):
+    page, toward = search([], 9, heard=(1,)), []
+    ways = page.task.next_actions
+    steps = lambda obs: toward.__setitem__(slice(None), [obs.state["app"]] if obs.state["app"] < 2 else []) or ways(obs)
+    page.task = replace(page.task, next_actions=steps, parts=(replace(page.task.parts[0], next_actions=steps, toward=toward),))
+    model, wrote = play(page, codec, 4, GONE)
+    assert [action for action, _ in wrote] == [at("app.one"), at("app.two"), STUCK, WAIT]
+    assert {number: note["place"] for number, note in model.notes.items() if "place" in note} == {0: 0, 1: 1}
+
+
 def test_after_that_it_does_what_the_user_asks_for_next(codec):
     page = search([[], [], [THREE], []], 3, (Line("ask", "That one", None),), heard=(1,) * 7 + (2,))
     _, wrote = play(page, codec, 11, GONE)
