@@ -4,6 +4,7 @@ import os
 import shutil
 import time
 import traceback
+from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -17,6 +18,7 @@ from desktops.voice import Clip
 from sd_server.native.format import Codec
 from sd_server.native.session_file import write
 
+from . import gates
 from .checks import check
 from .eyes import Eyes, Row
 from .record import record
@@ -98,6 +100,24 @@ def check_all(args: argparse.Namespace) -> None:
     raise SystemExit(bool(found))
 
 
+def gates_all(args: argparse.Namespace) -> None:
+    os.environ["OMP_NUM_THREADS"] = "1"
+    rows, functions = listed(args.tasks), defaultdict(list)
+    for each in listed(args.functions):
+        functions[each["program"]].append(each)
+    if not args.only_count:
+        gates.replay(rows, functions, args.starts, args.out, args.at_once)
+    replays, idle, looks = gates.load(rows, args.out)
+    rows = [row for row in rows if row["id"] in replays]
+    known = gates.usual(rows, replays, idle, looks, functions)
+    rows = [row | {"besides": gates.besides(row, replays[row["id"]], known[row["program"]])} for row in rows]
+    found = {row["id"]: gates.verdict(row, replays[row["id"]], idle[row["start"]], functions, known[row["program"]]) for row in rows}
+    (args.out / "usual.json").write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
+    (args.out / "gates.tsv").write_text("".join(f"{name}\t{gate}\t{why}\n" for name, (gate, why) in found.items()), encoding="utf-8")
+    (args.out / "passed.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows if not found[row["id"]][0]), encoding="utf-8")
+    print(gates.table(found))
+
+
 parser = argparse.ArgumentParser(prog="python -m desktop_programs")
 commands = parser.add_subparsers(required=True)
 p = commands.add_parser("record", help="record tasks. The same command goes on after a stop")
@@ -117,10 +137,17 @@ r = commands.add_parser("check", help="look for things in a list of sessions tha
 r.add_argument("sessions", type=Path)
 r.add_argument("runs", type=Path, nargs="+", help="where the recordings of its sessions are")
 r.set_defaults(do=check_all)
+g = commands.add_parser("gates", help="find out which tasks a program can judge. The same command goes on after a stop")
+g.add_argument("tasks", type=Path, help="tasks that name the `image` of their program, too")
+g.add_argument("out", type=Path, help="gets passed.jsonl, gates.tsv with the reason for every other task, and usual.json with what each program writes down by itself")
+g.add_argument("--starts", type=Path, required=True, help="folder with the files and settings that the programs start with")
+g.add_argument("--functions", type=Path, required=True, help="what else can be done in the programs: a line with `program`, `start`, `steps` and `changed` for each")
+g.add_argument("--only-count", action="store_true", help="go no way again and count what there is")
+g.set_defaults(do=gates_all)
 for each in (p, q):
     each.add_argument("--clips", type=Path, nargs="+", required=True, help="folders that `python -m voices.speak` wrote, with a clip for the id of each request")
     each.add_argument("--tokenizer", type=Path, required=True, help="tokenizer.json of the base model")
-for each in (p, q, r):
+for each in (p, q, r, g):
     each.add_argument("--at-once", type=int, default=1, help="how many desktops or processes work at the same time")
 
 if __name__ == "__main__":
