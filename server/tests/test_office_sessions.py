@@ -1045,6 +1045,16 @@ def test_another_value_goes_into_what_is_still_open_for_the_first_one(codec, mon
     assert opened[1] and max(opened) <= 2
 
 
+def test_what_is_still_selected_gets_another_value_right_away(codec, monkeypatch):
+    left, back = [], Person.back
+    monkeypatch.setattr(Person, "back", lambda person: left.append(person) or back(person))
+    monkeypatch.setattr(pace, "named", lambda *_: True)
+    for seed in range(4):
+        line = {"kind": "correct", "text": "make that the other one", "when": {"done": 1, "into": False}, "undo": [], "over": [0], "changes": task(TEAL)["changes"], "goal": {"file": "Table.xlsx", "ways": [[TEAL]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, task(GOLD, request="change B 2", lines=[line]), seed)
+        assert office.looks["One", 1, 1, "BackgroundColor"] == "Teal" and not left and "Undo" not in office.given and not hand.problem and not hand.missed
+
+
 def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch):
     plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [step("Italic", {"cells": "B2"}, Italic=False)]}]
     for seed in range(4):

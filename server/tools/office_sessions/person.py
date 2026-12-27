@@ -2609,11 +2609,13 @@ class Person:
                 self.todo.remove((file, step))
             else:
                 off[file] = min(before, off.get(file, before))
+        opened = bool(dialogs(self.now) or colors_in(self.now) or self.now["menus"])
+        selected = not self.begun and self.past and self.todo and "command" in self.todo[0][1] and alike(self.past[-1][:2], self.todo[0])
         self.past, self.begun = [one for one in self.past if one[:2] in wanted], None
         if any(before >= off.get(file, before + 1) for file, _, before in self.past):
             raise Stuck("something that stays would be taken back too")
-        if again and not off and (dialogs(self.now) or colors_in(self.now)):
-            self.still, self.stays = bool(dialogs(self.now)), self.now["chosen"]
+        if not off and (again and (dialogs(self.now) or colors_in(self.now)) or selected and not opened):
+            self.still, self.stays = again and bool(dialogs(self.now)), self.now["chosen"]
         else:
             yield from self.back()
         for file in sorted(off, key=lambda file: not self.now["title"].startswith(file.rpartition("/")[2])):
