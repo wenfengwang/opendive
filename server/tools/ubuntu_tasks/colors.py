@@ -20,9 +20,9 @@ ROWS = {
 }
 PALETTE = {name: int(x, 16) for name, x in zip(GRAYS, "000000 111111 1c1c1c 333333 666666 808080 999999 b2b2b2 cccccc dddddd eeeeee ffffff".split())}
 PALETTE |= {row.format(name): int(x, 16) for row, some in ROWS.items() for name, x in zip(STANDARD, some.split())}
-# What looks like the shade that is asked for, whatever LibreOffice calls it. The first one is what a task means.
+# What looks like the shade that is asked for, whatever LibreOffice calls it. The first one is what a task means. It has to be seen on white.
 SHADES = {
-    "light yellow": ("Light Yellow 3", "Light Yellow 2", "Light Yellow 4", "Light Gold 3", "Light Gold 4", "Light Lime 4"),
+    "light yellow": ("Light Yellow 2", "Light Yellow 3", "Light Yellow 4", "Light Gold 3", "Light Gold 4", "Light Lime 4"),
     "light orange": ("Light Orange 3", "Light Orange 2", "Light Orange 4"),
     "pink": ("Light Red 3", "Light Red 2", "Light Red 4", "Light Magenta 2", "Light Magenta 3", "Light Magenta 4", "Light Brick 3", "Light Brick 4", "Light Purple 4"),
     "light purple": ("Light Indigo 3", "Light Indigo 1", "Light Indigo 2", "Light Indigo 4", "Light Purple 2", "Light Purple 3", "Light Purple 4"),

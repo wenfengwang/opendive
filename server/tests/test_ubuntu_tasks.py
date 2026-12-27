@@ -1007,6 +1007,8 @@ def test_a_request_tells_the_trash_from_deleting_for_good(function, said, wrong)
 def test_every_shade_that_looks_like_what_was_asked_for_is_right():
     assert len(colors.PALETTE) == 120 and all(colors.names(color)[0] == name for name, color in colors.COLORS.items())
     assert {(a, b) for a in colors.COLORS for b in colors.COLORS if a != b and colors.counts(a, b)} == {("indigo", "purple"), ("dark red", "red"), ("dark green", "green")}
+    gray = lambda color: (299 * (color >> 16) + 587 * (color >> 8 & 255) + 114 * (color & 255)) // 1000
+    assert all(255 - gray(color) > 16 for color in colors.COLORS.values()) and all(gray(colors.COLORS[name]) > 16 for name in colors.INKS)
     right = lambda asked: {name for name, color in colors.PALETTE.items() if compare.same("sheet A.B2.CellBackColor", colors.tone(color), colors.tone(colors.COLORS[asked]))}
     assert right("light blue") == {f"Light Blue {n}" for n in (1, 2, 3, 4)} and right("dark blue") == {"Dark Blue 2"} and right("blue") == {"Blue", "Dark Blue 1"}
     assert "Dark Orange 3" in right("brown") and "Dark Orange 3" not in right("orange") and right("teal") == {"Teal"}
