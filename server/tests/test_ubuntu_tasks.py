@@ -609,6 +609,17 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert not says("column", "用这两列做一张柱状图") and not says("bar", "用这两列做一张条形图") and not says("bar", "make a bar chart") and says("bar", "用这两列做一张柱状图") and says("column", "用这两列做一张条形图")
 
 
+def test_a_request_says_which_of_the_paragraphs_below_a_heading_is_meant():
+    text = {"blocks": [{"words": "Plan", "style": "Heading 1"}, {"words": "Water the beds early."}, {"words": "Check the pump."}, {"words": "Costs", "style": "Heading 1"}, {"words": "Hoses cost ten dollars."}, {"words": "Soil", "list": "bullets"}]}
+    at = lambda n, part: {"kind": "paragraph", "at": [{"paragraphs": [n, n]}], "says": f"paragraph 1 in the part “{part}”", "holds": text["blocks"][n]["words"]}
+    wrong = lambda n, part, said, function="Bold", this=False: make.of_several(at(n, part), text, function, said, this)
+    assert "which of the paragraphs" in wrong(1, "Plan", "make the paragraph under plan bold") and "which of the paragraphs" in wrong(1, "Plan", "把 plan 下面那段加粗")
+    assert not any(wrong(1, "Plan", said) for said in ("make the first paragraph under plan bold", "把 plan 下面第一段加粗", "under plan, make water the beds early bold", "make the pump paragraph bold"))
+    assert wrong(1, "Plan", "make this paragraph under plan bold") and not wrong(1, "Plan", "make this paragraph under plan bold", this=True) and not wrong(1, "Plan", "make the text under plan normal again", "no Bold")
+    assert not wrong(4, "Costs", "make the paragraph under costs bold") and "sounds like the end" in wrong(4, "Costs", "put the picture right below the costs section", "InsertGraphic")
+    assert not wrong(4, "Costs", "put the picture below the paragraph on costs", "InsertGraphic")
+
+
 def test_most_people_do_not_know_what_a_function_is_called():
     known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"style": "Heading 1", "words": "1. Next Steps"}]}}}
     task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["CommonAlignJustified"], "words": "outcome", "changes": [{"function": "CommonAlignJustified", "place": {"kind": "paragraph", "at": [{"paragraphs": [1, 1]}], "says": "paragraph 1"}}]}

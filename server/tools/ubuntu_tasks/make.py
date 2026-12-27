@@ -10,7 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from copy import deepcopy
 from difflib import SequenceMatcher
-from itertools import product
+from itertools import product, takewhile
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
-from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, without_number
+from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, hundredths, phrases, without_number
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 NAMES = json.loads((Path(__file__).parent / "names.json").read_text(encoding="utf-8"))
@@ -119,6 +119,9 @@ WIDE = {
 }
 # How people count rows and columns.
 ONE_OF_SEVERAL = r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|(row|column) (one|two|three|four|five|six|seven|eight|nine|ten|\d+))\b|第[一二三四五六七八九十\d]|最后|首[行列]|末[行列]|最[上下左右]"
+# How people count paragraphs, and what they call a heading with everything below it.
+ONE_PARAGRAPH = r"\b(first|second|third|fourth|fifth|last|opening|closing|final|top|bottom|(paragraph|number) (one|two|three|four|five|\d+))\b|第[一二三四五六七八九十\d]|[首末头尾]一?个?段|开头|开篇|结尾|最[后前]|段落?[一二三四五六七八九十]"
+A_PART = r"\W*(section|part)\b|[”’\"]*的?[这那]?一?(部分|[段节块])(?!落)|[”’\"]*的?(下面|下方|后面)"
 # How much of two requests that sound alike is the same.
 ALIKE_WORDS = 0.5
 # How many changes there are in the first and in the second of two files.
@@ -1641,6 +1644,8 @@ def garbled(changes: list[Row], known: Row, said: str) -> str:
 
 def rowless(task: Row, known: Row, said: str) -> str:
     """The row of a table that is meant and that a request does not name, or nothing."""
+        if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and (why := of_several(place, file, c["function"], said, bool(this) and n == 0)):
+            return why
     for c in task["changes"][any(task.get("start", {}).get(k) for k in THIS) :]:
         at, row = c["place"].get("at", [{}])[0], re.search(r"(?:of the row|^row \d+,) “(.*?)”", c["place"].get("says", ""))
         if not row or "sheet" not in at:
@@ -1721,6 +1726,23 @@ def slides_in(said: str, lang: str, count: int) -> set[int]:
     """The slides that are named by their number, counted from 0."""
     if lang == "zh":
         return {n for n in range(count) if re.search(rf"第({spoken.number(n + 1, lang)}|{n + 1})[张页]", said)}
+def of_several(place: Row, file: Row, function: str, said: str, this: bool) -> str:
+    """Why a request does not tell which of the paragraphs below a heading is meant, or nothing."""
+    part = re.search("^paragraph \\d+ in the part “(.+)”$", place.get("says", ""))
+    if place["kind"] not in ("paragraph", "end of a paragraph") or not part or not (name := re.search(re.escape(without_number(part[1])), said, re.IGNORECASE)):
+        return ""
+    if function.startswith("no ") or this and re.search(SELECTED, said, re.IGNORECASE) or re.search(ONE_PARAGRAPH, said, re.IGNORECASE) or any(norm(p) in norm(said[: name.start()] + " " + said[name.end() :]) for p in phrases(place["holds"])):
+        return ""
+    n = place["at"][0]["paragraphs"][0]
+    below = [*takewhile(lambda b: "style" not in b, file["blocks"][n + 1 :])]
+    above = [*takewhile(lambda b: "style" not in b, reversed(file["blocks"][:n]))]
+    if any(b.get("words", "").strip() and "list" not in b for b in above + below):
+        return "it does not say which of the paragraphs below this heading is meant"
+    if below and function in ("InsertGraphic", "InsertTable") and re.match(A_PART, said[name.end() :], re.IGNORECASE):
+        return "it sounds like the end of everything below this heading, and not of its paragraph"
+    return ""
+
+
     out = set()
     for n in range(count):
         *tens, last = spoken.number(n + 1, lang).split("-")
