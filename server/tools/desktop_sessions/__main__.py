@@ -70,16 +70,19 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     options, slips = special(name, args)
     try:
         if made and "functions" in made:
-            source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
-            todo, rng = real.moves(earlier, made["request"], made["app"]), random.Random(f"astray/{args.round}/{name}")
-            if rng.random() < args.astray:
+            solved = json.loads((earlier / "result.json").read_text(encoding="utf-8"))
+            source, texts = solved["source"], [made["request"], *(line["text"] for line in made.get("lines", ()))]
+            todo, rng = real.moves(earlier / str(solved.get("part", "")), made["request"], made["app"]), random.Random(f"astray/{args.round}/{name}")
+            todo, begins = real.in_parts(todo, solved.get("cuts", ()))
+            if not begins and rng.random() < args.astray:
                 todo = real.astray(todo, made, rng.choices([*WRONG_LOOKS], WRONG_LOOKS.values())[0], rng)
             rng = random.Random(f"dead/{args.round}/{name}")
-            if rng.random() < args.dead:
+            if not begins and rng.random() < args.dead:
                 todo = dead(todo, made, rng.choices([*DEAD_TIMES], DEAD_TIMES.values())[0], rng)
-            row = real.record(made, args.worlds, folder, load(args.clips, [made["request"]])[made["request"]], codec(args.tokenizer), args.round,
-                              worker=partial(real.Again, moves=todo), agent=source["name"], after=options["after"])
-            row |= {"round": args.round, "clips": [clip_id(made["request"])], "sources": [source]}
+            said = ["\n".join(texts[: number + 1]) for number in range(len(texts))]
+            row = real.record(made, args.worlds, folder, [*load(args.clips, said).values()], codec(args.tokenizer), args.round,
+                              worker=partial(real.Again, moves=todo, begins=begins), agent=source["name"], after=options["after"])
+            row |= {"round": args.round, "clips": [clip_id(line) for line in said], "sources": [source]}
             result.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
             return row
         if made and "from" in made:

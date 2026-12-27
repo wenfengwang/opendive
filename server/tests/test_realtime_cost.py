@@ -578,11 +578,12 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
     monkeypatch.setattr("task_maker.tasks.build", lambda row, worlds: (row["id"], worlds, row["start"]["app"], row["start"]["newmail"]))
     monkeypatch.setattr("realtime_cost.in_turn.task", lambda row, worlds: (row["id"], worlds))
     plain, changed = {"start": {"app": "mail"}}, {"lines": [{"kind": "add"}], "worlds": "worlds-1"}
+    paired = plain | {"way": "whole"}
     rows = [{"id": name, "use": use, "steps": steps, **more} for name, use, steps, more in (
-        ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed))]
+        ("a", "exam", 1, plain), ("b", "training", 5, plain), ("c", "exam", 17, plain), ("d", "exam", 1, changed), ("e", "exam", 5, changed), ("f", "exam", 31, changed), ("h", "exam", 1, paired), ("i", "exam", 17, paired))]
     several = {"id": "g", "use": "exam", "requests": [{"text": "x"}]}
     found = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, made=made_list(tmp_path, *rows, several), task=None))
-    assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24))} | {
+    assert found == {name: ((name, tmp_path / "worlds", "mail", ""), Limits(most)) for name, most in (("a", 6), ("c", 24), ("h", 6), ("i", 51))} | {
         name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))} | {"g": (("g", tmp_path / "worlds"), LIMITS)}
 
 
