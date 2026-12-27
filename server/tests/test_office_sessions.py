@@ -29,6 +29,7 @@ from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
 from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way
 from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
+from office_sessions.shown import missing
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
 
@@ -1700,6 +1701,18 @@ def test_a_program_that_is_not_in_the_dock_is_not_clicked_on():
     office.button = lambda program: None
     with pytest.raises(Stuck, match="scalc is not in the dock"):
         Person(office, KNOWN, random.Random(1)).button("scalc")
+
+
+@pytest.mark.parametrize("goal, left", [
+    ({"window": "Format Cells"}, []),
+    ({"window": "Page Style"}, ["window Page Style"]),
+    ({"switch": {".uno:GridVisible": True}}, []),
+    ({"switch": {".uno:GridVisible": False, ".uno:Ruler": True}}, ["switch .uno:GridVisible", "switch .uno:Ruler"]),
+    ({"chosen": {"cells": ["A7:AMJ7"], "sheet": "Costs"}}, ["chosen sheet"]),
+])
+def test_what_libreoffice_does_not_show_yet_is_missing(goal, left):
+    look = {"windows": [{"role": "frame", "title": "Page Style"}, {"role": "dialog", "title": "Format Cells"}], "chosen": {"cells": ["A7:AMJ7"], "sheet": "Orders"}}
+    assert missing({"ways": [{}]} | goal, look, {".uno:GridVisible": True, ".uno:Ruler": None}) == left
 
 
 def test_letters_are_half_done_when_each_looks_as_before_or_as_in_the_end():

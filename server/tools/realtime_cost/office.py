@@ -15,6 +15,7 @@ from closed_loop.apps import Ubuntu
 from desktops.desktop import Desktop, podman
 from desktops.episode import Agent, play
 from desktops.voice import Clip
+from office_sessions.shown import Shown, needed
 from ubuntu_tasks.desk import Started, calm
 
 LOOK_SECONDS = PAST_SECONDS = 240
@@ -107,7 +108,7 @@ def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | Non
     If the row has `old`, the result says too how many things could be undone when `beside` took its note, and what was different in each file when so many things could be undone.
     """
     with Desktop(task.app, pointer=pointer) as desktop:
-        started = Started(desktop, task.row, task.contents)
+        started = (Shown if needed(task.row) else Started)(desktop, task.row, task.contents)
         with turn:
             play(task, desktop, task.beside(agent), path, clips=clips, limit=limit)
         undo = desktop.observe().state.get("undo", {})
