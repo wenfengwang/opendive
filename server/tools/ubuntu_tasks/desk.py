@@ -52,6 +52,12 @@ def otherwise(steps: list[Row]) -> list[list[Row]]:
     return [[*some] for some in product(*map(options, steps))]
 
 
+def fitted(file: str, steps: list[Row], wanted: Row) -> Row:
+    """How wide a column gets that fits its text depends on how large the window shows it."""
+    names = {f"{file}: sheet {s['at']['sheet']}.{s['at']['columns'][0]}.Width" for s in steps if s.get("name") == "optimal width"}
+    return {k: {"about": v} if k in names else v for k, v in wanted.items()}
+
+
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
     """Runs a command of inside.py in the container of the desktop."""
     run = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -74,13 +80,15 @@ def copy_home(desktop: Desktop, home: Path) -> None:
 class Office:
     """LibreOffice without a screen, in a container of its own. office.py says what it can be asked."""
 
+    program = "office.py"
+
     def __init__(self) -> None:
         self.busy = threading.Lock()
         self.folder = tempfile.TemporaryDirectory(prefix="ubuntu-tasks")
         Path(self.folder.name).chmod(0o777)
         name = desktops.image(desktops.IMAGES / "ubuntu", "training")
         self.process = podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
-                              "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", "/code/office.py", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                              "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", f"/code/{self.program}", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def __enter__(self) -> "Office":
         return self
@@ -109,11 +117,31 @@ class Office:
         return (Path(self.folder.name) / name).read_bytes()
 
     def after(self, path: Path, steps: list[Row]) -> Row:
-        """What counts in a file after these steps. Pictures are named by their paths below the home folder."""
-        home = next((p for p in path.parents if p.name == "home"), path.parent)
-        known = lambda n, s: s | {"args": s["args"] | {"path": self.put(f"picture{n}{Path(s['args']['path']).suffix}", (home / s["args"]["path"]).read_bytes())}} if s.get("name") == "picture" else s
+        """What counts in a file after these steps."""
         with self.busy:
-            return settled(self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), steps=[known(n, s) for n, s in enumerate(steps)]))
+            return settled(self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), steps=self.with_pictures(path, steps)))
+
+    def with_pictures(self, path: Path, steps: list[Row]) -> list[Row]:
+        """Pictures are named by their paths below the home folder."""
+        home = next((p for p in path.parents if p.name == "home"), path.parent)
+        known = lambda s: s | {"args": s["args"] | {"path": self.put(f"picture {Path(s['args']['path']).name}", (home / s["args"]["path"]).read_bytes())}} if s.get("name") == "picture" else s
+        return [known(s) for s in steps]
+
+
+class Window(Office):
+    """LibreOffice in a window on a screen that nobody looks at."""
+
+    program = "window.py"
+
+    def seen(self, path: Path, changes: list[list[Row]]) -> list[int]:
+        """How many points of the picture are different after each of these changes, one after the other, where the change was made."""
+        with self.busy:
+            return self.ask(open=self.put(f"start{path.suffix}", path.read_bytes()), changes=[self.with_pictures(path, steps) for steps in changes])
+
+    def apart(self, one: Path, other: Path, at: Row) -> int:
+        """How many points of the picture are different between two files, with this place on the screen."""
+        with self.busy:
+            return self.ask(open=self.put(f"one{one.suffix}", one.read_bytes()), other=self.put(f"other{other.suffix}", other.read_bytes()), at=at)
 
 
 @lru_cache(1)
@@ -148,9 +176,11 @@ class Started:
         inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
         self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
-        goal = row["goal"]
-        self.words = goal.get("typed", [])
-        self.ways: list[Row] = [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
+        goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
+        self.words = [t for goal in goals for t in goal.get("typed", [])]
+        self.ways, *self.instead = [self._ways(goal) for goal in goals]
+        # Where a list has numbers already, any other numbers are what the other half asks for, and those that are there are nothing that was done.
+        self.instead = [[way for way in ways if way] for ways in self.instead]
         if "folder" in start:
             place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
             inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
@@ -171,13 +201,16 @@ class Started:
             calm(desktop)
         inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
 
+    def _ways(self, goal: Row) -> list[Row]:
+        return [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
+
     def _wanted(self, goal: Row) -> list[Row]:
         """What is different afterwards, for every way to do it."""
         if "file" not in goal:
             return [heard({k: self._content(v) for k, v in way.items()}, self.words) for way in goal["ways"]]
         file = goal["file"]
         before = heard(untouched(self.home / file), self.words)
-        return [{f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()} for way in goal["ways"] for steps in otherwise(way)]
+        return [fitted(file, steps, {f"{file}: {k}": now for k, (_, now) in differences(before, heard(office().after(self.home / file, steps), self.words)).items()}) for way in goal["ways"] for steps in otherwise(way)]
 
     def _content(self, wanted: Any) -> Any:
         """What home.py says in the names of files, as the contents of these files."""
@@ -230,7 +263,7 @@ class Started:
             return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
-        looks = lambda runs: {(n, json.dumps(v)) for _, _, look in runs or () if look for n, v in enumerate(look)}
+        looks = lambda runs: {(n, json.dumps(v)) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())}
         return bool(looks(then) - looks(before) - looks(way[name]))
 
     @staticmethod
@@ -253,7 +286,7 @@ class Started:
         return out | {kind: [self.begun[kind], now[kind]] for kind in ("bookmarks", "starred") if self.begun[kind] != now[kind]}
 
     def look(self) -> Row:
-        """What is different from the start, what of it nobody asked for, and what is still missing. `done` is whether everything is right."""
+        """What is different from the start, what of it nobody asked for, and what is still missing. `done` is whether everything is right, and `instead` whether it is what `instead` in the row says."""
         now = inside(self.desktop, "look", **self.also, copy=[str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.suffix[1:] in OFFICE])
         changed: Row = {}
         for file, copy in now["copies"].items():
@@ -263,6 +296,10 @@ class Started:
         # Of the settings that belong to one choice, some may have been right from the start.
         there = {f"setting {k}": UNTOUCHED.get(k) if v is None else v for k, v in now.get("settings", {}).items()} | {k: then for k, (_, then) in changed.items()}
         # Where something only was on the way, there is nothing at the start and nothing in the end.
-        there |= {k: None for way in self.ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
-        best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in self.ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
-        return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
+        there |= {k: None for ways in (self.ways, *self.instead) for way in ways for k, v in way.items() if v is None and k not in there and (kind := k.partition(" ")[0]) in ("files", "trash") and k.partition(" ")[2] not in heard(now[kind], self.words)}
+
+        def nearest(ways: list[Row]) -> Row:
+            best = min(({"missing": [k for k, v in way.items() if k not in there or not same(k, there[k], v)], "unasked": [k for k in changed if k not in way]} for way in ways), key=lambda r: (len(r["unasked"]), len(r["missing"])))
+            return {"done": not best["missing"] and not best["unasked"], "changed": changed} | best
+
+        return nearest(self.ways) | {"instead": nearest(ways)["done"] for ways in self.instead}

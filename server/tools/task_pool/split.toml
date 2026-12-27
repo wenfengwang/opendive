@@ -12,8 +12,10 @@
 # Closed models wrote the requests, start files and checkers of CUA-Gym.
 test_only_sources = ["OSWorld", "CUA-Gym"]
 
-# Of the tasks that we make ourselves, only those for testing open these applications. Public recordings that are used for
-# training may show them. gimp, thunderbird and vlc are the real programs, and the two mocks are web pages of CUA-Gym.
+# In this pool, only the tasks for testing open these applications. gimp, thunderbird and vlc are the real programs, and the two
+# mocks are web pages of CUA-Gym. That does not make the real ones new to a model: we train on public recordings that show them and
+# VS Code, and since the fourth main training also on 1,886 sessions of our own in these four (#116). For programs that are new,
+# there is an exam of its own in ../unseen_programs.
 test_only_apps = ["docs", "drive", "gimp", "thunderbird", "vlc", "google_docs_mock", "google_drive_mock"]
 
 [familiar]

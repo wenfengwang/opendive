@@ -145,11 +145,13 @@ python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 # The files, in home folders.
 python -m ubuntu_tasks homes plans worlds homes
 # The tasks. No training task needs a command on the list that is kept for exams.
-python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
-python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks tasks homes tables.jsonl --what table-work --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # What people say while the computer is still at it.
-python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json
+python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
+# Pairs with the same request that only the screen tells apart.
+python -m ubuntu_tasks pairs homes PAIRS --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 ```
@@ -159,6 +161,7 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
 - A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
 - What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
+- The result has to be visible. LibreOffice shows the file in a window before and after every change, and `alters` in a change is the share of the screen that looks different. A task is dropped if nothing does, or if a number no longer fits its column.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
 - No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
 - A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
@@ -176,7 +179,8 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 ```
 
 - `done` means that everything asked for is there and nothing else has changed: in the other files, the trash, the bookmarks, and in a task about settings in any other setting.
-- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Three of four lines leave something out, correct it or call it off. With the others the computer goes on: one more thing is wanted, or the words change nothing.
+- A task with `lines` has one line that comes while the first request is being carried out. `when` says how many of the changes are `done` by then and whether the next one has just begun (`into`). `undo` names the finished ones that have to be taken back, which are always the last ones. `changes` is everything that is wanted in the end, and `goal` checks it. Some lines leave something out, correct it, ask for something else instead or call everything off. With the others the computer goes on: one more thing is wanted, or the words change nothing. A task may have two such lines.
+- `pairs` makes two tasks with the same request and the same screen, but for one spot: a number, a word, a color, a switch or the name of a file. The request says what depends on it, such as "make the total bold if it's over five hundred". What is right in one half is wrong in the other, and `look` says what the difference is. In some pairs one half has nothing to do (`nothing`). `instead` is what somebody would do who doesn't look, and `task.look()` says whether that has happened.
 - For LibreOffice, `row["goal"]["ways"][0]` is the change as steps for [`office.py`](tools/ubuntu_tasks/office.py). A program that does the task with mouse and keyboard can follow them.
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
 - For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
@@ -264,6 +268,13 @@ python -m realtime_cost score runs/base runs/trained
 - `--office LIST` gives it the exam tasks of a list from [`ubuntu_tasks`](tools/ubuntu_tasks/): requests about documents, tables and slides that are open in LibreOffice, with the same limits as OSWorld's tasks. The folder `contents` beside the list has the users' files, and `CLIPS` has each request under the name of its task. A run counts as done only if everything is as the user asked and nothing else in their files is different. The table also counts the runs in which the model did the task and something else, took back what nobody had asked for, or said that it had finished when nothing had changed. `Real damage` means that text, numbers, pictures or files are gone that the task leaves alone. Beside each log, `*.changes.json` has everything that is different, before and after.
 - `--unseen LIST` gives it the tasks of an exam in [applications that no training has shown](tools/unseen_programs/README.md), with the same limits. `CLIPS` has each request under the name of its task. A run counts as done only if all that the user asked for has changed in their files and settings, and nothing else. The table has a row for each application, for each length and for the two kinds of tasks. **Nothing from these runs may be used for training.**
 - `--made LIST` gives a trained model the exam tasks of a list from [`task_maker`](tools/task_maker/) instead. `CLIPS` has each request under the name `TASK.0`. The table is the same as for our own tasks, and `score` needs `--made` for it, too. In some lists the user changes their mind half-way, with a second sentence named `TASK.1`. It comes once a certain part is done. The user doesn't wait for that any longer when the model says that it is finished or can't do it, or when half of its actions or five seconds without one are over. Such a run counts as done if everything is as the user wants it now, and if nothing was done for the old wish more than a second after it was taken back. It may take three times as many actions as the reference solution, at least 12 and at most 60 instead of 6 and 24, and these runs get a table of their own.
+- `--apps LIST` gives it the exam tasks of [`made_apps`](tools/made_apps/) instead, in applications that no training shows. `CLIPS` has each request under the name of its task. A run counts as done only if everything is as asked and nothing else has changed. The table has rows for the first step that a task needs. `Real damage` means that an entry or a text is gone that the task leaves alone. The intervals come from drawing applications, not tasks. A list can also have pairs: a task that can be done, and the same recording where the thing it is about is missing. There, a run counts as done only if the model says that it is impossible and has changed nothing. Build the image `made-apps` first. `prove` does each task the way the list has it, to see whether it is judged right at the start and at the end:
+
+  ```sh
+  python -m desktops build made-apps
+  python -m realtime_cost prove EXAM/exam.jsonl LOGS --at-once 6
+  python -m realtime_cost run runs/unseen --apps EXAM/exam.jsonl --clips CLIPS -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint runs/first/final
+  ```
 - A list for `--made` can also have sessions in which the user asks for two or three things, one after another. The user goes on a few seconds after the model has said that it is finished or can't do it, and no later than after ten seconds without an action or 40 in all. Some requests have a pause inside, and their clips begin so that the model has to decide what to do in the middle of it. Each request is judged by what it changes, from the desktop as it was when the user began to say it. If something can't be taken back, such as sending or ordering, the user has to have been quiet for a second before that step. These runs get a table of their own. Doing nothing avoids every mistake, so the table also says how many of the same requests were done. The format of the list and all rules are in [`in_turn.py`](tools/realtime_cost/in_turn.py).
 - Other rows for `--made` leave something open: several things fit, a detail is missing, or only something similar is there. Then the model should ask about just that, do what is clear meanwhile, and go on after the answer. The user answers the first question a second or two after it is over, and says nothing if there is none. The same list has requests that are as short but leave nothing open, some that can't be done, and some about things that are there but not on the first screen. A question is text with a question mark, and a regular expression for each request tells whether it is about what is open. The table has the runs in which the model guessed, and those in which it can't be taken back. The other tables also count the runs in which a model asks something or says that something isn't there. The format and all rules are in [`left_open.py`](tools/realtime_cost/left_open.py).
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
@@ -376,6 +387,45 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
 [`tools/desktop_programs/`](tools/desktop_programs/README.md) records sessions in VS Code, GIMP, VLC, Thunderbird and a hundred other programs, and lets a model do the tasks alone.
+
+### Small applications written by an open model
+
+`tools/made_apps/` makes many different applications to train in, with tasks and sessions. A program draws what each one is for, how it looks, its language, its screen size and what it must have, such as menus, a tree, a list longer than the screen or dragging. An open-weight model writes it as one page. Programs look for what is broken, carry the tasks out in a browser and turn them into [sessions](../docs/design/session-file.md).
+
+```sh
+python -m desktops build made-apps
+# ARCHIVES has the npm packages that icons.py names, and TANGO is the folder of Debian's tango-icon-theme.
+python -I tools/made_apps/icons.py ARCHIVES TANGO ICONS
+python -m made_apps purposes purposes.txt --model http://127.0.0.1:8000 qwen
+# Designs for 300 applications. Every tenth is for the exam.
+python -m made_apps start ROOT purposes.txt 1-300
+# Both go on until they are stopped, and carry applications from step to step. They can be on different computers that exchange the folders ROOT/*/steps.
+python -m made_apps write ROOT ICONS --model http://127.0.0.1:8000 qwen --reader READER.sock gemma --at-once 140
+python -m made_apps try ROOT ICONS --judge http://127.0.0.1:8000 qwen --tokenizer "$MODEL_DIR/tokenizer.json" --cpus 0-95 --at-once 80
+# The requests that are not in an earlier list, as speech, and then the sessions.
+python -m made_apps requests ROOT plain/ --without earlier/*.jsonl
+python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name made
+# Other goals for the applications that are ready, for what sessions seldom have. `write` and `try` go on with them in MORE.
+python -m made_apps second ROOT MORE
+# Pairs: a task that can be done, and the same request where the thing that it is about is missing.
+python -m made_apps absent ROOT ABSENT
+python -m made_apps sessions ROOT ICONS SESSIONS --speech CLIPS --name pairs --absent ABSENT --pairs 100
+# An exam for `python -m realtime_cost run --apps`, from the applications that no training shows.
+python -m made_apps exam ROOT MORE --icons ICONS --out EXAM --count 150
+```
+
+- **Everything on the screen comes from one state**, with `data` for what the user would lose and `ui` for all that is only shown: the open dialog, what is selected, how far a list is scrolled, what is being typed. [`runtime.js`](tools/made_apps/runtime.js) draws the page from it. So a program can put an application on any screen, compare what a task changed, and find the way to a goal from wherever it is.
+- The pages come from a model and are opened only in a container without a network.
+- `look` drops an application that does not start, throws errors, loses its state, has controls that do nothing, or in which something is cut off, covered, squeezed, empty or shown as `undefined`. What a program can put right it does put right; the rest goes back to the model with a list of faults, three times at most. A model that sees the first screen then answers four questions about it.
+- The model writes goals: a function that changes the state, the steps of a user and one sentence about the result. A goal counts only if the steps, carried out in the application, lead to the same state. The steps are right about details that the application decides, such as the number of a new entry. The sentence has to name what changes the way the screen names it, and nothing else may fit it. Then both models read the sentence next to what is different in the state, and say whether it is true.
+- `play` puts one to three goals together, starts from the first screen or from another one, and carries the task out with real mouse and keyboard input. The check has to refuse the same thing done to something else, only a part of it, and something more.
+- **The same task is also done from up to two other screens**, on which it has to begin with something else, such as scrolling, a dropdown list or another page. All of them share one recording. `info` has the `task`, the `version` and the kind of the `first` step, and `saves` is false for tasks that only show something.
+- A request is kept only if the second model, which sees the words on the screen, finds for each part of it one of the wanted changes among up to eighteen others. Then the first model marks it four times, for being clear and for being natural. Of 200 requests that were read one by one, 19 were not good. This leaves out 16 of them, and 40% of all, which are then written again.
+- **A quarter of the tasks have a step that goes wrong**, mostly the first. It opens or selects something else, or does nothing, and is never close to the right place. It isn't learned, but what puts it right is.
+- In the sessions some pages load slowly, and a tenth to a sixth of the actions come a little late unless `--on-time` is given. One of five users falls silent for some seconds where everybody can hear that more has to come, such as after "to". The time between two screens is made up, because the applications have no clock. A step that can't be taken back has `"mark": {"undo": false}` in its `info`.
+- **Some requests can't be met.** `absent` takes the one entry that a task is about out of the application, if it can't be seen at first and nothing else has its name or nearly the same one. It goes to the place where the task has found the entry and looks through the whole list. The session then ends with `impossible` in the unit that shows the last part of the list, and nothing has changed. Its twin is the task as it was done, with the same recording, and both have the same `pair` in `info`. `exam --absent ABSENT` makes an exam of such pairs. A name can still fit something else that is left in the list, so have every request read together with that list first, and pass those that are clear to `--only`.
+- [`icons.py`](tools/made_apps/icons.py) names the versions and licenses of ten open icon sets and brings them under one list of names. The set of an application is in the `sources` of its sessions.
+- `exam` draws tasks with as much of every kind of first step, length and language as there is, and no goal of an application twice. Every request in it should be read before. `--only` takes the names of those that are good, and leaves out the rest.
 
 ### Starting while the user is still talking
 

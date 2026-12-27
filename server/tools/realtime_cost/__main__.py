@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
+from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, TURNS, UNSEEN, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -53,6 +53,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         tasks = load(args.unseen)
         return {name: (tasks[name], OSWORLD_LIMITS) for name in args.task or tasks}
+    if args.apps:
+        from .apps import load
+
+        tasks = load(args.apps)
+        return {name: (tasks[name], Limits(most_actions(tasks[name].row["steps"]))) for name in args.task or tasks}
     if args.made:
         from .in_turn import LIMITS
 
@@ -149,6 +154,16 @@ def lines(args: argparse.Namespace) -> None:
         print(json.dumps({"id": clip_id(line), "lang": lang, "split": "test", "seed": seed_for(line), "text": spoken.get(line, line)}, ensure_ascii=False))
 
 
+def prove(args: argparse.Namespace) -> None:
+    from .apps import prove
+
+    found = prove(args.apps, args.out, args.at_once)
+    for row in found:
+        if not row["good"]:
+            print(json.dumps(row, ensure_ascii=False))
+    print(f"{sum(row['good'] for row in found)} of {len(found)} tasks are judged right")
+
+
 def noise(args: argparse.Namespace) -> None:
     from .nearby import save
     from .noise import fetch
@@ -180,6 +195,7 @@ def tasks(args: argparse.Namespace) -> None:
     from desktops.voice import load as spoken
     from native_eval.link import Remote
 
+    from .apps import about as about_app
     from .episodes import in_real_time, one_at_a_time, trained
     from .in_turn import Asking
     from .in_turn import spoken as begun
@@ -192,9 +208,9 @@ def tasks(args: argparse.Namespace) -> None:
     alone = args.nobody or args.popups
     if args.wait and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--wait is only for a trained model")
-    others = args.osworld or args.office or args.unseen or args.made
+    others = args.osworld or args.office or args.unseen or args.apps or args.made
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --office, --unseen, --made, --noise, --nobody and --popups are only for a trained model")
+        raise SystemExit("--osworld, --office, --unseen, --apps, --made, --noise, --nobody and --popups are only for a trained model")
     if others and (args.noise or alone):
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
@@ -216,7 +232,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if not mine:
                     continue
                 listed = made(args.made)[name] if args.made else {}
-                said = {task.utterance: name} if args.office or args.unseen else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
+                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
                 clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})
@@ -234,17 +250,19 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if args.made or args.office or args.unseen:
+                if args.made or args.office or args.unseen or args.apps:
                     row["language"] = task.lang
                 if args.office:
                     row |= {"app": task.row["app"], "length": task.row["measured"]}
                 if args.unseen:
                     row |= {"app": task.row["program"], "length": task.row["length"], "kind": task.row["kind"]}
+                if args.apps:
+                    row |= about_app(task.row, row)
                 if listed.get("lines"):
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 if several:
                     row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
+                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -293,7 +311,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "unseen", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "apps", "made") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -371,11 +389,18 @@ def main() -> None:
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
     desktops.add_argument("--unseen", type=Path, metavar="LIST", help="the tasks in this list instead, which are done in programs that no training has shown (tools/unseen_programs/README.md)")
+    desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead, in applications that a model wrote and no training has shown")
 
     p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
     p.add_argument("--nearby", action="store_true", help="what people nearby say in Mandarin instead, for noise --nearby")
     p.set_defaults(run=lines)
+
+    p = parts.add_parser("prove", help="do the tasks of a list for --apps the way the list has it, to see whether they are judged right at the start and at the end")
+    p.add_argument("apps", type=Path)
+    p.add_argument("out", type=Path, help="a new folder for the logs")
+    p.add_argument("--at-once", type=int, default=4, help="how many desktops run at the same time")
+    p.set_defaults(run=prove)
 
     p = parts.add_parser("noise", help="download the recordings for --noise")
     p.add_argument("folder", type=Path)

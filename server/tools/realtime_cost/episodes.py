@@ -27,7 +27,7 @@ from sd_server.native.format import ACTION, Action, Click, Reply, Result, Screen
 from sd_server.native.stream import Step
 from unseen_programs import tasks as unseen
 
-from . import office
+from . import apps, office
 from .ask import read, seed_for, spell, split_thought, written_actions
 from .model import ModelFailed
 
@@ -75,7 +75,7 @@ def off_by(at: list[int], task: Task, obs: Obs) -> float | None:
 
 
 def judged(action: Action, task: Task, obs: Obs) -> dict[str, Any]:
-    """Whether the action moves the task on, and whether the task was already done before it. In real applications, only the end of a run is judged."""
+    """Whether the action moves the task on, and whether the task was already done before it. In real applications and in those that a model wrote, only the end of a run is judged."""
     if not isinstance(task, Task):
         return {"action": spell(action)}
     command = to_commands(action, task.app.size)[0]
@@ -274,7 +274,7 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | alone.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.Task | alone.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
             background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over, and `turn` is for office.run and alone.run."""
     about = {}
@@ -300,6 +300,8 @@ def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | alone.
         result = alone.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, turn=turn)
     elif isinstance(task, unseen.Task):
         result = unseen.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
+    elif isinstance(task, apps.Task):
+        result = apps.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
     else:
         score = osworld.exam.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer)
         result = {"success": score == 1, "score": score}

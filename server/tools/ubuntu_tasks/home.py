@@ -171,10 +171,37 @@ def next_place(change: Row, action: Action) -> Row:
     return {"kind": "file", "path": new, "says": says, "also": [path, *([] if done == "view.copy" else [str(value)]), Path(new).name, Path(new).stem]}
 
 
+def then(known: Row, now: Row) -> Row:
+    """The description of the computer after this, which is what `outcome` says."""
+    files, trash = dict(known["files"]), [p for p in known.get("trash", ()) if f"trash {p}" not in now]
+    for name, there in now.items():
+        kind, _, path = name.partition(" ")
+        if kind == "trash" and there is not None:
+            trash.append(path)
+        elif kind == "files" and there is None:
+            files.pop(path, None)
+        elif kind == "files" and there != "folder":
+            files[path] = known["files"].get(there.get("as"), {"kind": Path(path).suffix[1:], "inside": [*there.get("zip", ())]})
+    return known | {"files": files, "trash": trash}
+
+
+def touched(known: Row, changes: list[Row]) -> list[set[str]]:
+    """For each of several changes, one after the other, the paths that it is about and those that are something else after it."""
+    out = []
+    for c in changes:
+        action = BY_ID[c["function"]]
+        now = outcome(known, action, c["place"], c["value"])
+        out.append({k.partition(" ")[2] for k in now} | ({*meant(c["place"])} if action.what != "folder" else set()))
+        known = then(known, now)
+    return out
+
+
 def after_all(known: Row, changes: list[Row]) -> Row | None:
     """The goal of several changes, one after the other, or None if one of them needs what an earlier one has changed inside a folder."""
     goal: Row = {}
     for c in changes:
+        if BY_ID[c["function"]].what == "zip file" and c["place"]["path"] not in known["files"]:
+            return None
         now = outcome(known, BY_ID[c["function"]], c["place"], c["value"])
         was = lambda p: goal.get(f"files {p}") or {"as": p}
         for name, there in [*now.items()]:
@@ -191,16 +218,7 @@ def after_all(known: Row, changes: list[Row]) -> Row | None:
                 now[name] = {"zip": {k: was(p)["as"] for k, p in inside.items()}} if "zip" in there else {"in": [was(there["in"][0])["as"], there["in"][1]]}
         # Where something is only on the way, nothing is left in the end.
         goal |= now
-        files, trash = dict(known["files"]), [p for p in known.get("trash", ()) if f"trash {p}" not in now]
-        for name, there in now.items():
-            kind, _, path = name.partition(" ")
-            if kind == "trash" and there is not None:
-                trash.append(path)
-            elif kind == "files" and there is None:
-                files.pop(path, None)
-            elif kind == "files" and there != "folder":
-                files[path] = known["files"].get(there.get("as"), {"kind": Path(path).suffix[1:], "inside": [*there.get("zip", ())]})
-        known = known | {"files": files, "trash": trash}
+        known = then(known, now)
     return goal
 
 

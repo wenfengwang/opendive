@@ -61,8 +61,30 @@ labels = """This person adds new columns to their tables, and a formula fills th
 
 Headings have one to three words, all others one or two. Plain words without numbers, brackets or signs. The headings are new, none of them stands there already."""
 
+codes = """Plan a small spreadsheet file in which this person keeps a list of {things}, at work or at home. A program fills in the rows from your plan.
+
+- file: the name of the file, without an ending, which says what is in the list. tab: the name of its only tab.
+- heading: what stands above the first column, one or two words.
+- entries: what stands in the first column, from top to bottom: {rows} different names of such {things}, as they would really be called. These are the rows, not headings. No numbers.
+- zeros: the heading of a column with a number for each of them that begins with a zero, such as 0417, for example an inventory number, an extension, a box or a room.
+- parts: the heading of a column with {parts}.
+- version: the heading of a column with a version of each of them, of its software, its manual or its drawing, such as 1.10 or 2.0.
+{month}- count: the heading of a column with a small number, for example how many there are.
+- place: the heading of a column that says where each of them is.
+- places: five to seven such places. `short` is one word, and `long` begins with exactly this word and has one more behind it, such as "Cellar" and "Cellar shelf". Both are places where such a thing could be. Every `short` is another word.
+- All headings are one or two plain words without signs and numbers, and no two of them are the same."""
+
+month = "- month: the heading of a column with a month and a year, such as March 2026, for example when it was bought or is due.\n"
+
 [columns]
 number = "  - number ({count}): the lowest and the highest value and the number of decimals. The heading makes clear what is counted; the cells have no unit."
 choice = "  - choice ({count}): three to five short values, such as a status or a type"
 date = "  - date ({count})"
 note = "  - note ({count}): eight to twelve short remarks"
+
+[things]
+some = ["devices", "machines", "tools and instruments", "spare parts", "kits", "boxes with equipment", "appliances", "sensors and meters", "manuals and guides", "drawings and templates", "things that are lent out", "equipment for a hobby", "keys and locks", "cables and adapters", "materials for training"]
+
+[parts]
+inches = "a size in parts of an inch, such as 3/8 or 5/16"
+done = "how many of its steps are done, such as 3/7 for three of seven"

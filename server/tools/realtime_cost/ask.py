@@ -27,6 +27,7 @@ CONDITIONS = {
     "live-trained": Condition(sound=True, live=True, trained=True),
 }
 OSWORLD, OFFICE, UNSEEN = "OSWorld", "LibreOffice", "Programs that no training has shown"
+MADE_APPS = "Applications that a model wrote and no training has shown"
 NOBODY, POPUPS, TURNS = "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
 IN_TURN = "The user asks for one thing after another"
 LEFT_OPEN = "Something is left open, or can't be done"

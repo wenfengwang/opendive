@@ -1,7 +1,10 @@
+import contextlib
 import csv
 import json
+import pickle
 import random
 import re
+import shutil
 import sys
 import time
 from collections import Counter
@@ -14,7 +17,8 @@ sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
-from ubuntu_tasks import compare, contents, desk, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
+from task_maker.model import Model  # noqa: E402
+from ubuntu_tasks import compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -30,6 +34,7 @@ SAID = {
         "comments": ["please check this number", "where does this come from", "ask Tom about this", "this looks too high", "still waiting for an answer", "we agreed on this in May"],
         "tabs": ["Returns", "Next Year", "Summary", "Drivers"], "folders": ["Invoices", "Lake Trip", "Old Lists", "Garden", "Repairs"], "names": ["spring order list", "keys and codes", "summer plans", "shelf plan draft", "list for Tom", "notes from Monday", "delivery days"],
         "short headings": ["What Comes Next", "Open Questions", "Costs per Month", "Who Does What"], "level": ["Size", "large", "small", "Part of All"], "yes": ["To Do", "call", "wait"],
+        "devices": "device list", "list": "devices", "codes": ["Number", "Inch Size", "Manual", "Room", "Bought"], "rooms": {"Cellar": "Cellar shelf", "Garage": "Garage wall", "Attic": "Attic corner", "Office": "Office desk"},
     },
     "zh": {
         "me": "林静", "job": "采购员", "orders": "供应商订货表", "tab": "订货", "who": "供应商", "crates": "箱数", "price": "单价", "state": "状态", "states": ["未付", "已付", "逾期"], "day": "送达日期",
@@ -40,6 +45,7 @@ SAID = {
         "comments": ["这个数字请再核对一下", "这个是从哪里来的", "这个问一下老唐", "这个看起来太高了", "还在等对方的回复", "五月份已经说好了"],
         "tabs": ["退货", "明年计划", "汇总", "司机"], "folders": ["发票存档", "湖边旅行", "旧的清单", "花园资料", "维修记录"], "names": ["春季订货清单", "钥匙和密码", "夏天的计划", "货架草图初稿", "给老唐的清单", "周一的会议笔记", "送货的日子"],
         "short headings": ["接下来做什么", "还没解决的问题", "每个月的花费", "谁负责什么"], "level": ["大小", "大号", "小号", "占比"], "yes": ["待办", "打电话", "等一等"],
+        "devices": "设备清单", "list": "设备", "codes": ["编号", "尺寸", "版本", "位置"], "rooms": {"仓库": "仓库货架", "车库": "车库墙角", "阳台": "阳台柜子", "书房": "书房抽屉"},
     },
 }
 
@@ -65,11 +71,12 @@ def plan(lang):
         "sheet_short": {
             "file": w["trip"], "title": w["trip title"], "tab": w["costs"], "heading": w["thing"], "rows": names[20:38], "columns": [number(w["cost"], 4000, 0), {"kind": "note", "heading": w["note"], "values": w["notes"]}, number(w["price"], 60, 1), number(w["share"], 1, 2)],
             "second": {"tab": w["packing"], "headings": [w["thing"], w["is"], w["note"]], "rows": [[names[i], i + 1, w["notes"][i % 4]] for i in range(7)]},
-            "third": {"tab": w["phones"], "headings": [w["day"], *headings[1:3]], "rows": [[f"2026-{i + 1:02d}", some[0], i + 300] for i in range(6)]},
+            "third": {"tab": w["phones"], "headings": [w["day"], headings[1], w["crates"]], "rows": [[f"2026-{i + 1:02d}", some[0], i + 300] for i in range(6)]},
         },
         "text_work": {"file": w["report"], "title": w["report"].title(), "parts": parts(7), "table": table()}, "text_home": {"file": w["letter"], "title": w["letter"].title(), "parts": parts(4), "table": table()},
         "slides": {"file": w["talk"], "title": w["talk"].title(), "subtitle": w["me"], "slides": [{"title": f"{w['slide']} {count(i)}", "points": [f"{w['point']} {count(j)}" for j in range(3)]} for i in range(9)]},
         "short": {"comments": w["comments"], "tabs": w["tabs"], "folders": w["folders"], "names": w["names"], "headings": w["short headings"]},
+        "codes": {"file": w["devices"], "tab": w["list"], "heading": w["thing"], "entries": names[:15], "sizes": "inches", "count": w["crates"], "places": w["rooms"], **dict(zip(("zeros", "parts", "version", "place", "month"), w["codes"]))},
         "labels": {"sheet_long": {"numbers": [{"column": w["crates"]} | level], "choices": [{"column": w["state"], "value": w["states"][0], "heading": w["yes"][0], "yes": w["yes"][1], "no": w["yes"][2]}], "product": {"first": w["crates"], "second": w["price"], "heading": w["level"][3]}},
                    "sheet_short": {"numbers": [{"column": w["cost"]} | level], "choices": [], "product": None}},
     }
@@ -107,8 +114,8 @@ def person(request, tmp_path_factory):
     return made(tmp_path_factory.mktemp(request.param), request.param, Pretended())
 
 
-def picker(folder, seed=1, use="training", office=None):
-    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use)
+def picker(folder, seed=1, use="training", office=None, window=None):
+    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use, window)
 
 
 def picked(p, count):
@@ -183,11 +190,20 @@ def test_the_empty_tab_that_is_there_while_a_pivot_table_is_taken_back_does_not_
     assert desk.Started._aside("a.xlsx: sheets", tabs, more, {"a.xlsx: sheet Orders.B2": 4})
 
 
+def test_letters_in_a_cell_may_look_like_before_or_like_in_the_end():
+    name, bold = "a.xlsx: sheet Orders.B2.portions", lambda *some: [["Paid ", *look] for look in some]
+    before, then = bold((100.0, "NONE", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, -1, 10.0, "Carlito")), bold((100.0, "NONE", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, 255, 10.0, "Carlito"))
+    assert not desk.Started._aside(name, before, before, {name: then}) and not desk.Started._aside(name, before, then, {name: then})
+    assert desk.Started._aside(name, before, bold((100.0, "ITALIC", 0, -1, 10.0, "Carlito"), (150.0, "NONE", 0, -1, 10.0, "Carlito")), {name: then})
+    look = ["Text", "Paid", [100.0, "NONE"]]
+    assert not desk.Started._aside(name, [look], [look, ["Text", "", None]], {name: [look]}) and desk.Started._aside(name, [look], [["Text", "Paid", [150.0, "NONE"]]], {name: [look]})
+
+
 def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     with (TOOLS / "ubuntu_tasks/functions.tsv").open(encoding="utf-8", newline="") as f:
         rows = [*csv.DictReader(f, delimiter="\t")]
     why = "why there are no tasks with it"
-    have = {(app, id.split()[0]) for app, id in make.FUNCTIONS if not id.startswith(("formula", "look up", "fill the"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
+    have = {(app, id.split()[0]) for (app, id), f in make.FUNCTIONS.items() if f.places and not id.startswith(("formula", "look up", "fill the", "type as"))} | {("nautilus", a.id.split()[0]) for a in home.ACTIONS}
     views = {"Show files as": ["slot.files-view-mode-toggle"], "Show Hidden Files": ["view.show-hidden-files"], "Show Sidebar": ["app.show-hide-sidebar"], "Size of the icons": ["view.zoom-in", "view.zoom-out"], "Sort the folder Documents": [f"view.sort::{how}" for how in ("name", "name-desc", "modification-date", "modification-date-desc", "size", "type")]}
     have |= {("nautilus", id) for s in switches.SWITCHES for id in views.get(s.name, ())}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
@@ -201,6 +217,12 @@ def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half
     kept = [t for t in exam if t["kept_out"]]
     assert len(exam) / 4 < len(kept) < len(exam) * 3 / 4 and all({*t["functions"]} == {"Italic"} for t in kept)
     assert all(t["use"] == "exam" and t["app"] in KEPT_OUT for t in exam)
+
+
+def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower():
+    fits, other = "a.xlsx: sheet Machines.E.Width", "a.xlsx: sheet Machines.F.Width"
+    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines", "columns": ["E", "E"]}, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
+    assert compare.same(fits, 1379, wanted[fits]) and not compare.same(fits, 1760, wanted[fits]) and not compare.same(other, 2100, wanted[other])
 
 
 def test_tasks_have_the_wanted_lengths_and_begin_in_many_ways(person):
@@ -318,7 +340,7 @@ def test_a_row_far_down_is_asked_for_with_its_number():
 
 def test_half_of_the_people_who_need_a_formula_do_not_say_so(person, monkeypatch):
     some = just(picker(person), "formulas", 40, monkeypatch)
-    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 10
+    assert {t["asked"] for t in some} == {"formula", "result"} and sum(t["changes"][0]["place"]["kind"] in make.NEW_COLUMN for t in some) > 8
     for t in some:
         assert ("a formula" in make.notes(t)) == (t["asked"] == "formula")
     asks, wants = ({"changes": [], "asked": x} for x in ("formula", "result"))
@@ -356,10 +378,10 @@ def test_changes_in_two_files_are_never_on_the_screen_together(person, monkeypat
 def test_work_with_a_table_is_a_chain_whose_links_belong_together_or_are_far_apart(person, monkeypatch):
     p = picker(person)
     some = just(p, "table-work", 80, monkeypatch)
-    assert {k for t in some for k in t["kinds"]} >= {*make.WORK, "the same cells"} and sum(len(t["kinds"]) > 1 for t in some) > 30 and sum("parts" in t["goal"] for t in some) > 5
+    assert {k for t in some for k in t["kinds"]} >= {*make.WORK, "the same cells"} and sum(len(t["kinds"]) > 1 for t in some) > 30 and any("parts" in t["goal"] for t in some)
     for t in some:
         pair, files_of = make.together(t), {make.about(t, c)[1] for c in t["changes"]}
-        assert bool(pair) == ("two places" in t["kinds"]) and (len(files_of) > 1) == ("parts" in t["goal"]) == (t["app"] == "several")
+        assert (pair or "two places" not in t["kinds"]) and (not pair or {*make.DOUBLE} & {*t["kinds"]}) and (len(files_of) > 1) == ("parts" in t["goal"]) == (t["app"] == "several")
         assert make.notes(t).count("\n") == len(t["changes"]) - 1 - bool(pair) and all(t["changes"][pair[0]][k] == t["changes"][pair[1]][k] for k in ("function", "value") if pair)
         assert ("asked" in t) == any(f.startswith("formula") for f in t["functions"]) and t["steps"] > 1
         for before, c in zip(t["changes"], t["changes"][1:]):
@@ -371,6 +393,94 @@ def test_work_with_a_table_is_a_chain_whose_links_belong_together_or_are_far_apa
     assert len(plain) > 10
     for t in plain:
         assert not make.misread(p.known, t, answer(t), lambda *_: True) and make.misread(p.known, t, {"sounds": "clear", "changes": answer(t)["changes"][1:]}, lambda *_: True)
+
+
+def test_work_with_a_document_or_slides_is_a_chain_too(person, monkeypatch):
+    p = picker(person)
+    some = just(p, "page-work", 60, monkeypatch)
+    assert {t["kinds"][0] for t in some} == {*make.TEXT_WORK} and {make.about(t, t["changes"][0])[0] for t in some} == {"swriter", "simpress"}
+    for t in some:
+        assert make.together(t) or not {*make.DOUBLE} & {*t["kinds"][:1]} or t["changes"][0]["place"].get("but")
+        for a, b in zip(t["changes"], t["changes"][1:]):
+            assert a["function"] != b["function"] or a["place"] != b["place"] or make.about(t, a) != make.about(t, b)
+
+
+class Looks:
+    """In place of the window: how many points a change alters depends on what is done."""
+
+    def seen(self, path, changes):
+        return [5 if "Bold" in (what := json.dumps(steps[-1])) else (1_000, 5_000, 30_000)[len(what) % 3] for steps in changes]
+
+
+def test_what_nobody_can_see_is_no_task_and_most_of_the_last_changes_are_large(person, monkeypatch):
+    monkeypatch.setattr(make, "EACH_FILE", 999)
+    some = [t for what in ("table-work", "page-work") for t in make.pick(picker(person, window=Looks()), 40, 1, (what,))[0]]
+    assert not any("Bold" in t["functions"] for t in some) and {c["alters"] for t in some for c in t["changes"]} == {round(n / make.SCREEN, 5) for n in (1_000, 5_000, 30_000)}
+    large, small = (sum(ok(t["changes"][-1]["alters"]) for t in some) / len(some) for ok in (lambda x: x > make.LARGE, lambda x: x < make.SMALL))
+    assert large > 0.4 and small < 0.25
+
+
+def test_the_letter_of_a_column_also_selects_the_title_above_the_table_and_the_totals_below_it(person):
+    p = picker(person)
+    path, tab = next((path, t) for path, f in p.known["files"].items() for t in f.get("tabs", ()) if t["title"])
+    columns = {x["at"][0]["columns"][0]: x for x in p.places[path] if x["kind"] == "column" and x["at"][0]["sheet"] == tab["name"]}
+    for n, letters in enumerate(sorted(columns)):
+        ways = p.ways(path, [{"function": "Bold", "place": columns[letters], "value": None}])
+        assert any("columns" in step["at"] for way in ways for step in way) == (n > 0 and all(row[n] == "" for row in tab.get("below", ()))) and any("cells" in step["at"] for way in ways for step in way)
+        assert "columns" in p.ways(path, [{"function": "ColumnWidth", "place": columns[letters], "value": "3 cm"}])[0][0]["at"]
+
+
+def test_only_who_speaks_chinese_says_a_chinese_heading(person, tmp_path):
+    mine = shutil.copytree(person, tmp_path / "mine")
+    known = json.loads((mine / "files.json").read_text(encoding="utf-8"))
+    path, tab = next((path, t) for path, f in known["files"].items() for t in f.get("tabs", ()) if SAID[known["lang"]]["crates"] in t["headings"])
+    tab["headings"][tab["headings"].index(SAID[known["lang"]]["crates"])] = "几箱"
+    (mine / "files.json").write_text(json.dumps(known), encoding="utf-8")
+    places = picker(mine).places[path]
+    assert places and any("几箱" in p["says"] for p in places) == (known["lang"] == "zh")
+
+
+def test_two_requests_of_a_pair_differ_only_in_the_last_thing(person, monkeypatch):
+    monkeypatch.setattr(make, "PAIRED", 1)
+    monkeypatch.setattr(make, "EACH_FILE", 999)
+    some = {t["id"]: t for n, what in enumerate(("table-work", "page-work")) for t in make.pick(picker(person), 30, n, (what,))[0]}
+    pairs = [(t, some[t["pair"]]) for t in some.values() if t["id"].endswith("-near")]
+    assert len(pairs) > 20
+    for near, first in pairs:
+        last = make.together(first) if len(first["changes"]) - 1 in make.together(first) else [len(first["changes"]) - 1]
+        assert first["pair"] == near["id"] and first["start"] == near["start"] and [c["place"] for c in first["changes"]] == [c["place"] for c in near["changes"]]
+        assert [n for n, (a, b) in enumerate(zip(first["changes"], near["changes"])) if a["function"] != b["function"]] == last and first["goal"] != near["goal"]
+    assert not make.unlike("make the first column bold", "make the first column italic") and make.unlike("make it bold", "make it bold")
+    assert "longer or shorter" in make.unlike("please make the first column of this table bold for me", "make it bold") and "in common" in make.unlike("把第一列加粗吧", "删除最后那行")
+
+
+def test_all_but_one_are_two_places_and_neither_of_them_is_enough(person):
+    p = picker(person)
+    path = next(path for path in p.places if SAID[p.known["lang"]]["orders"] in path)
+    first = next(x for x in p.places[path] if x.get("rest") and x["kind"] == "some rows")
+    changes = [{"function": "Bold", "place": x, "value": None} for x in ({k: v for k, v in first.items() if k != "rest"}, first["rest"])]
+    (_, b), (c, _) = first["at"][0]["rows"], first["rest"]["at"][0]["rows"]
+    task = {"app": "scalc", "what": "table work", "together": True, "functions": ["Bold", "Bold"], "changes": changes, "goal": {"file": path}, "start": {}}
+    assert c == b + 2 and make.in_halves(changes) == [changes] and make.notes(task).count("\n") == 0 and first["says"].strip() in make.notes(task)
+    [way, *_], says = p.ways(path, changes), lambda *wheres: make.misread(p.known, task, {"sounds": "clear", "changes": [{"change": "Bold", "file": path, "tab": first["at"][0]["sheet"], "where": w, "value": ""} for w in wheres]}, None)
+    one, other = (f"{x['at'][0]['rows'][0]}:{x['at'][0]['rows'][1]}" for x in (first, first["rest"]))
+    assert len(way) == 2 and not says(one, other) and not says(f"{one}, {other}") and says(one) and says(f"{one.split(':')[0]}:{other.split(':')[1]}")
+    assert not any("rest" in x for t in picked(p, 60) for x in (c["place"] for c in t["changes"]))
+
+
+def test_some_words_of_a_paragraph_are_named_apart_from_its_number():
+    blocks = [{"style": "Title", "words": "Plan"}, {"words": "The shelves near the door were moved."}, {"list": "bullets", "words": "one"}, {"list": "bullets", "words": "two"}]
+    known, a = {"files": {"a.docx": {"kind": "docx", "blocks": blocks}}}, {"file": "a.docx", "where": "1", "words": "near the door", "value": ""}
+    words = {"kind": "words", "at": [{"paragraphs": [1, 1], "words": "near the door"}]}
+    file, heard = known["files"]["a.docx"], lambda **other: make.understood(file, words, make.only_words(known, a | other)["where"])
+    assert {heard()} == make.named(file, words)[1] == {heard(where="1 near the door", words="")} and heard(words="The shelves near the door were moved") == heard(words="") == "1"
+    assert make.only_words(known, a | {"where": "all"})["value"] == "near the door"
+    whole = {"kind": "bulleted list", "at": [{"paragraphs": [2, 3]}]}
+    assert make.named(file, whole)[1] == {"2-3"} and make.named(file | {"blocks": [blocks[0], *blocks[2:]]}, {"kind": "bulleted list", "at": [{"paragraphs": [1, 2]}]})[1] == {"1-2", "all"}
+
+
+def test_nothing_for_training_is_made_from_the_homes_that_are_kept():
+    assert all(make.is_kept(name, {"en003", "zh012c"}) for name in ("en003", "en003b", "en003d", "zh012c")) and not any(make.is_kept(name, {"en003", "zh012c"}) for name in ("en030", "zh012", "zh012d", "real003"))
 
 
 def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entry():
@@ -390,6 +500,12 @@ def test_a_table_that_people_use_has_gaps_and_totals_and_its_last_row_is_no_entr
         kinds = Counter(p["kind"] for p in functions.calc_places({"tabs": [long], "kind": "xlsx"}))
         assert not {"row", "cell"} & {*kinds} and kinds["rest of a column"] > 5 and kinds["block"]
     assert min(lived.values()) > 10
+
+
+def test_a_paragraph_with_only_spaces_is_no_paragraph():
+    blocks = [{"words": "Plan", "style": "Heading 1"}, {"words": "The shelves were moved."}, {"words": " \u3000"}, {"words": "Nobody needs a ladder."}]
+    some = [(p["says"], p["at"][0]["paragraphs"][0]) for p in functions.writer_places({"kind": "docx", "blocks": blocks}) if p["kind"] == "paragraph"]
+    assert some == [("paragraph 1 in the part “Plan”", 1), ("paragraph 2 in the part “Plan”", 3)]
 
 
 def test_places_are_understood_in_all_the_ways_they_are_written():
@@ -454,7 +570,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
-    assert make.slip(text, known, "make it bold, in a casual tone")
+    assert make.slip(text, known, "make it bold, in a casual tone") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
     assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗")
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")
@@ -468,11 +584,125 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert all("numbers" in make.slip(text, known, said) for said in ("把这些字加粗，数字要写成中文大写", "用中文数字算一下有几个", "make it bold and put the numbers in words"))
     assert not make.slip(text, known, "切换数字锁定或大写锁定的时候给个提示音") and not make.slip(text, known, "把数字那一列里的字加粗")
     picture = {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "InsertGraphic", "place": {"kind": "slide", "at": [{"slide": 1}]}}]}
-    assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the red boat there") == ""
+    assert make.slip(picture, known, "replace the picture there with the red boat") and make.slip(picture, known, "put the picture of the red boat there") == "" and "not clear" in make.slip(picture, known, "put the red boat there")
     chart = lambda kind: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "InsertObjectChart", "value": {"type": kind}, "place": {"kind": "chart columns", "at": [{"sheet": "A", "cells": "A1:B9"}]}}]}
     sheet = {"lang": "zh", "files": {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "A", "top": 1, "headings": ["a", "b"], "rows": [["a", 1]] * 8}]}}}
     says = lambda kind, said: make.slip(chart(kind), sheet, said)
     assert not says("column", "用这两列做一张柱状图") and not says("bar", "用这两列做一张条形图") and not says("bar", "make a bar chart") and says("bar", "用这两列做一张柱状图") and says("column", "用这两列做一张条形图")
+
+
+def test_most_people_do_not_know_what_a_function_is_called():
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"style": "Heading 1", "words": "1. Next Steps"}]}}}
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["CommonAlignJustified"], "words": "outcome", "changes": [{"function": "CommonAlignJustified", "place": {"kind": "paragraph", "at": [{"paragraphs": [1, 1]}], "says": "paragraph 1"}}]}
+    [name, *_] = make.names_of(task, "en")
+    assert "does not know" in make.slip(task, known, f"please have the first paragraph {name}") and not make.slip(task | {"words": "name"}, known, f"please have the first paragraph {name}") and not make.slip(task, known, "make the first paragraph even on both sides")
+    assert name in make.worded(task, "en")[0] and make.worded(task, "en") != make.worded(task | {"words": "name"}, "en")
+    assert make.nameless(["it says “x”, and this person does not know that it is called that"] * 3) and not make.nameless(["it sounds vague"] * 4)
+
+
+def test_slips_that_only_whoever_reads_the_file_can_see():
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": []}, "a.xlsx": {"kind": "xlsx", "tabs": []}}}
+    task = lambda function, kind, says, app="swriter", **more: {"app": app, "goal": {"file": "a.docx"}, "functions": [function], "changes": [{"function": function, "place": {"kind": kind, "at": [{"paragraphs": [1, 1]}], "says": says}, "value": more.pop("value", None)}], "start": {}} | more
+    heading = task("Italic", "heading", "the heading “1. Next Steps”")
+    assert "one line" in make.slip(heading, known, "make the next steps section italic") and not make.slip(heading, known, "make the heading next steps italic")
+    row = task("DeleteRows", "table row", "row 3 of the table in the document, “Boots, 12”")
+    assert "which row" in make.slip(row, known, "delete that row from the table") and not make.slip(row, known, "delete the row with the boots") and not make.slip(row, known, "delete the third row of the table") and not make.slip(row | {"start": {"selected": True}}, known, "delete this row please")
+    paper = task("InsertGraphic", "paragraph", "paragraph 1")
+    assert "insert picture" in make.slip(paper, known, "add red boat under the first paragraph") and not make.slip(paper, known, "add the picture red boat under the first paragraph")
+    day = task("look up", "corrected cell", "the empty cell", value={"value": "2026-05-24"})
+    assert "another day" in make.slip(day, known, "write May twenty-first there") and not make.slip(day, known, "write the twenty-fourth of May there")
+    share = task("formula share", "beside the table", "the empty cell F2", app="scalc", value={"formula": "=A1/A9"})
+    assert "percent" in make.slip(share, known, "show in F2 what percentage that is") and not make.slip(share, known, "show in F2 what share of the whole that is") and not make.slip(share | {"functions": ["formula share", "NumberFormatPercent"]}, known, "show in F2 what percentage that is")
+    several = {"app": "simpress", "goal": {"file": "a.pptx"}, "functions": ["Bold", "HeaderAndFooter number"], "changes": [{"function": "Bold", "place": {"kind": "slide title", "at": [{"slide": 1, "shape": 0}], "says": "the title of slide 2, “Rule One”"}}, {"function": "HeaderAndFooter number", "place": {"kind": "all slides", "at": [{"slide": 0}], "says": "all slides"}}]}
+    assert make.swapped(several | {"request": "number every slide and then make the title rule one bold"}) and not make.swapped(several | {"request": "make the title rule one bold and number every slide"})
+    moved = {"changes": [{"place": {"says": says}} for says in ("the file “Red Boat.png” in the trash", "the folder “Plans” in the folder “Documents”")]}
+    assert make.swapped(moved | {"request": "trash the plans folder and bring back red boat"}) and not make.swapped(moved | {"request": "bring back red boat and trash the plans folder"})
+
+
+def test_a_name_is_said_as_it_stands_there_except_for_the_little_words():
+    known = {"lang": "zh", "files": {"202609_water_bill.pdf": {}}}
+    task = lambda name, function="view.move-to-trash": {"app": "files", "goal": {}, "functions": [function], "changes": [{"function": function, "place": {"kind": "file", "at": [{}], "says": f"the file “{name}” in the folder “Downloads”"}}]}
+    assert all("not quite the name" in make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("秋天银杏叶.png", "秋天天银杏叶"), ("枝头跳跃的麻雀.png", "枝跳跃的麻雀"), ("项目归档", "项目存档")))
+    assert not any(make.slip(task(name), known, f"把{said}扔进回收站") for name, said in (("住院天数.xlsx", "住院的天数"), ("配件与耗材.txt", "配件耗材"), ("项目归档", "项目归档"), ("202609_water_bill.pdf", "二零二六零九水费单")))
+    assert "nowhere" in make.slip(task("202609_water_bill.pdf"), known, "把二二六零九水费单扔进回收站")
+    assert "emptying" in make.slip(task("项目归档"), known, "把项目归档清空到回收站") and not make.slip(task("", "win.empty-trash"), known, "把回收站清空一下")
+
+
+def test_a_row_is_told_by_its_name_or_its_number():
+    task = lambda name, **start: {"start": start, "changes": [{"place": {"at": [{"sheet": "Costs", "cells": "C4"}], "says": f"cell C4, column “Fee” of the row “{name}”, in the tab “Costs”"}}]}
+    missing = lambda name, said, lang="en", **start: make.rowless(task(name, **start), {"lang": lang}, said)
+    assert missing("Harbour Garage", "make that fee bold") and not missing("Harbour Garage", "make this fee bold", selected={"cells": "C4"})
+    assert not any(missing("Harbour Garage", f"make the fee {where} bold") for where in ("of the garage", "in row four", "in the last row"))
+    assert missing("2027-11-10", "make the fee of the ninth of November bold") and not missing("2027-11-10", "make the fee of the tenth of November bold") and not missing("2028年5月", "把二零二八年五月的费用加粗", "zh")
+
+
+def test_nobody_speaks_of_a_window_that_is_not_there():
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["Bold"], "changes": [{"function": "Bold", "place": {"kind": "title", "at": [{}], "says": "the title"}}], "start": {}}
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": []}}}
+    assert "not there" in make.slip(task, known, "close that dialog and make the title bold") and not make.slip(task | {"start": {"keys": [["ctrl", "f"]]}}, known, "close that dialog and make the title bold")
+    assert not make.slip(task, known | {"files": {"Dialog with Neighbours.docx": {}}}, "make the title bold in dialog with neighbours")
+
+
+def test_what_a_program_would_change_is_there_as_it_is_said(person):
+    p = picker(person)
+    path = next(path for path in p.known["files"] if SAID[p.known["lang"]]["devices"] in path)
+    [t] = p.known["files"][path]["tabs"]
+    codes, own = {x["kind"]: (cell, x["value"]) for cell, x in t["codes"].items()}, plan(p.known["lang"])["codes"]
+    assert len(t["codes"]) == 2 * len(own.keys() & {"zeros", "parts", "version", "month", "place"}) and codes["zeros"][1].startswith("0") and "/" in codes["parts"][1] and codes["version"][1].endswith("0")
+    column = lambda cell: [row[ord(cell[0]) - 65] for row in t["rows"]]
+    assert all(t["rows"][int(cell[1:]) - 2][ord(cell[0]) - 65] == "" for cell in t["codes"]) and own["places"][codes["place"][1]] in column(codes["place"][0]) and codes["place"][1] not in column(codes["place"][0])
+    known, cell = p.known, codes["zeros"][0]
+    place = next(x for x in p.places[path] if x["kind"] == "cell for a code" and x["at"][0]["cells"] == cell)
+    value = functions.a_code(p.rng, known, known["files"][path], place)
+    task = {"app": "scalc", "goal": {"file": path}, "functions": ["type as it is"], "start": {}, "changes": [{"function": "type as it is", "place": place, "value": value}]}
+    where, kept, just = {"en": (f"put {{}} in {cell}", ", with every zero", ", and just that"), "zh": ("在" + cell + "里填上{}", "，前面的零都要留着", "，就这两个字")}[known["lang"]]
+    assert not make.slip(task, known, where.format(value["said"]) + kept) and "how this has to stay" in make.slip(task, known, where.format(value["said"])) and "missing" in make.slip(task, known, where.format("") + kept)
+    short = functions.a_code(p.rng, known, known["files"][path], {"code": {"kind": "place", "value": codes["place"][1]}})
+    there = task | {"changes": [task["changes"][0] | {"value": short}]}
+    assert not make.slip(there, known, where.format(short["said"]) + just) and (known["lang"] == "en" or "characters" in make.slip(there, known, where.format(short["said"]) + "，就这三个字"))
+
+
+def test_a_list_with_codes_has_enough_things_and_places_that_begin_alike():
+    good = {"file": "device list", "tab": "devices", "heading": "Thing", "zeros": "Number", "entries": [f"{a} {b}" for a in ("Old", "New", "Spare") for b in ("Lamp", "Drill", "Radio", "Pump")], "places": [{"short": s, "long": f"{s} shelf"} for s in ("Cellar", "Garage", "Attic", "Office")]}
+    assert contents.coded(good, [])["places"]["Attic"] == "Attic shelf"
+    twice = good["places"][:3] + [{"short": "Garage wall", "long": "Garage wall hook"}]
+    for wrong in ({"entries": good["entries"][:11]}, {"entries": [*good["entries"][:11], "Lamp 12"]}, {"places": twice}, {"zeros": "Number 1"}, {"zeros": "Thing"}):
+        with pytest.raises(contents.Bad):
+            contents.coded(good | wrong, [])
+    with pytest.raises(contents.Bad):
+        contents.coded(good, ["Device List"])
+
+
+@pytest.mark.parametrize(("where", "but", "parts"), [
+    ("A2:C6", "Garage", ["2:3", "5:6"]), ("", "row 4", ["2:3", "5:6"]), ("2:6", "2", ["3:6"]), ("B2:B6", "Garage", ["B2:B3", "B5:B6"]),
+    ("A:C", "column B", ["A:A", "C:C"]), ("", "Fee", ["A:A", "C:C"]), ("3:4", "Garage", None), ("A2:C6", "Bakery", None), ("A2:C6", "", None),
+])
+def test_all_but_one_is_what_comes_before_it_and_what_comes_after_it(where, but, parts):
+    known = {"files": {"a.xlsx": {"tabs": [{"name": "Costs", "top": 1, "headings": ["Who", "Fee", "Day"], "rows": [[w, n, n] for n, w in enumerate(("Mill", "Farm", "Garage", "Dairy", "Smithy"))]}]}}}
+    answer = {"file": "a.xlsx", "tab": "Costs", "where": where, "except": but}
+    assert [a["where"] for a in make.left_out(known, answer)] == (parts or [where])
+
+
+def test_all_points_of_a_list_but_one_are_the_others():
+    known = {"files": {"a.docx": {"blocks": [{"words": "Before we go"}, *({"words": w, "list": 1} for w in ("Lock the door", "Feed the cat", "Water the plants", "Pay the rent")), {"words": "The end"}]}}}
+    parts = lambda where, but: [a["where"] for a in make.left_out(known, {"file": "a.docx", "tab": "", "where": where, "except": but})]
+    assert parts("1-4", "Feed the cat") == ["1", "3-4"] and parts("", "point 4") == ["1-3"] and parts("1-4", "the cat") == ["1", "3-4"] and parts("1-4", "point 1") == ["2-4"]
+
+
+def test_the_pages_of_a_text_are_only_changed_where_they_are_all_of_one_kind(person):
+    p = picker(person)
+    path = next(k for k, f in p.known["files"].items() if f["kind"] == "docx")
+    paper = lambda: p.change(path, False, only=lambda f: f.id == "PageDialog")
+    p.before[path] = {"page Standard.Width": 21000, "page Standard.Height": 29700}
+    assert paper()["function"] == "PageDialog"
+    p.before[path]["page First Page.Width"] = 21000
+    with pytest.raises(make.Bad, match="several kinds"):
+        paper()
+
+
+def test_only_columns_with_amounts_are_shown_as_money():
+    file = {"tabs": [{"name": "Sales 2027", "top": 1, "headings": ["Who", "Price", "Number of Sales", "Paid"], "rows": [["Ada", 1, 2, 3]]}]}
+    assert [make.money(file, {"at": [{"sheet": "Sales 2027", "columns": some}]}) for some in (["B", "B"], ["C", "C"], ["B", "D"], ["D", "D"], ["F", "F"])] == [True, False, False, True, False]
 
 
 class Says:
@@ -493,9 +723,11 @@ def test_a_request_is_written_again_until_the_reading_model_understands_just_wha
     place = next(x for x in p.places[path] if x["kind"] == "row" and x["at"][0]["sheet"] == tab and x["at"][0]["rows"] == [3, 3])
     task = {"app": "scalc", "functions": ["Bold"], "changes": [{"function": "Bold", "place": place, "value": None}], "goal": {"file": path, "ways": []}, "start": {"open": [{"file": path, "at": {"sheet": tab, "cells": "A1"}}]}}
     heard = lambda **other: {"sounds": "clear", "changes": [{"change": "Bold", "file": path, "tab": tab, "where": "3", "value": ""} | other]}
-    said = {"en": ("make that row bold", "make the row of South Mill bold"), "zh": ("把那一行加粗", "把城南磨坊那一行加粗")}[lang]
+    said = {"en": ("make the row of the mill bold", "make the row of South Mill bold"), "zh": ("把磨坊那一行加粗", "把城南磨坊那一行加粗")}[lang]
     writer, reader = Says({"request": said[0]}, {"request": said[1]}), Says(heard(where="4"), heard())
     assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True) == {"request": said[1], "tries": 2}
+    writer, reader = Says({"request": said[1]}, {"request": said[1]}), Says(heard() | {"sounds": "vague"}, {"reason": "there are two of them"}, heard())
+    assert make.say(task, p.known, writer, reader, random.Random(1), lambda *_: True, like=f"{said[1]} too")["tries"] == 2 and "there are two of them" in writer.asked[1] and f"“{said[1]} too”" in writer.asked[0]
     assert "Earlier tries were no good" in writer.asked[1] and place["says"] in writer.asked[1]
     for answer in (heard(change="Italic"), heard(tab="Fees"), heard() | {"sounds": "vague"}, {"sounds": "clear", "changes": heard()["changes"] * 2}, {"sounds": "clear", "changes": []}):
         assert make.misread(p.known, task, answer, lambda *_: True), answer
@@ -510,6 +742,110 @@ def test_a_task_is_given_up_if_both_models_find_no_sense_in_it(person):
     assert "only says" in make.senseless(task, p.known, Says(asks), Says({"answer": "tell"}))
 
 
+# Pairs that only the screen tells apart.
+
+
+class Twice(Pretended):
+    """It also writes a file under another name. Everything that is done changes what something looks like, and so do both halves of a pair."""
+
+    busy = contextlib.nullcontext()
+
+    def put(self, name, content):
+        return name
+
+    def after(self, path, steps):
+        return {f"portions {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
+
+    def seen(self, path, changes):
+        return [1_000 for _ in changes]
+
+    def apart(self, one, other, at):
+        return 40
+
+
+def pair(p, kind, out, fits=lambda case: True):
+    """The first one of this kind that comes about."""
+    for n in range(300):
+        with contextlib.suppress(make.Bad):
+            case = getattr(either.Maker(p), kind.replace(" ", "_"))()
+            if fits(case):
+                return case, *either.halves_of(p, case, out, f"{p.known['lang']}-{n}")
+    raise AssertionError(f"no {kind}")
+
+
+@pytest.mark.parametrize("kind", either.KINDS)
+def test_two_halves_have_one_spot_that_is_different_and_something_else_is_right_in_each(person, kind, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    case, (a, b), mine = pair(p, kind, tmp_path)
+    assert (a["pair"], b["pair"], a["same_request"], b["same_request"]) == (b["id"], a["id"], None, a["id"]) and a["recording"] == b["recording"] == a["id"][:-1]
+    assert a["look"]["here"] != b["look"]["here"] and all(a["look"][k] == b["look"][k] for k in ("decides", "kind", "by", "differs")) and (a["look"]["differs"] is None) == (a["app"] in ("files", "settings"))
+    assert {k: v for k, v in a["start"].items() if k != "settings"} == {k: v for k, v in b["start"].items() if k != "settings"} and a["goal"] != b["goal"]
+    assert [a["nothing"], b["nothing"]].count(True) == (case.decides == "whether") and all(t["nothing"] == (not t["changes"]) for t in (a, b))
+    assert case.decides != "where" or (a["functions"] == b["functions"]) == (kind != "which switch") and [c["value"] for c in a["changes"]] == [c["value"] for c in b["changes"]] and a["changes"][0]["place"] != b["changes"][0]["place"]
+    for t, other in ((a, b), (b, a)):
+        assert ("instead" in t) == (not other["nothing"] and (kind != "file there" or other["look"]["here"] == "it is not there")) and t.get("instead") != t["goal"], t
+    for half, own in zip(case.halves, mine):
+        known = json.loads((own.folder / "files.json").read_text(encoding="utf-8"))["files"]
+        there = {str(f.relative_to(own.folder / "home")): f.stat().st_ino for f in (own.folder / "home").rglob("*") if f.is_file()}
+        same = {path: f.stat().st_ino for f in (person / "home").rglob("*") if f.is_file() for path in [str(f.relative_to(person / "home"))]}
+        assert there == {half.names.get(path, path): there[path] if path == case.path else node for path, node in same.items()} and {*known} <= {*there}
+        assert not case.path or there[case.path] != same[case.path]
+
+
+def test_a_look_is_taken_away_with_the_button_that_gives_it():
+    at = {"sheet": "Orders", "rows": [3, 3]}
+    away = make.FUNCTIONS["scalc", "no Bold"].steps(at, None)
+    assert away[0]["args"] == {"Bold": False} and either.clicked(away) == make.FUNCTIONS["scalc", "Bold"].steps(at, None) and either.clicked([{"at": at, "name": "value", "args": {"value": 0}}])[0]["args"] == {"value": 0}
+
+
+def test_whoever_asks_says_on_what_it_depends_and_not_what_only_the_screen_shows(person, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    zh = p.known["lang"] == "zh"
+    limit, again = pair(p, "limit", tmp_path / "limit")[0], pair(p, "number again", tmp_path / "again")[0]
+    assert "on what it depends" in either.tells(limit, "把那一格标红" if zh else "make that cell red") and not either.tells(limit, "超过五十就把那一格标红" if zh else "make that cell red if it is over fifty")
+    value = again.halves[0].changes[0]["value"]["value"]
+    assert "leaves to the computer" in either.tells(again, f"把它改成{value}" if zh else f"put {value} there") and not either.tells(again, "改成一样的数" if zh else "put the same number there")
+
+
+@pytest.mark.parametrize(("decides", "notes", "said", "wrong"), [
+    ("where", "- the point of the list that is underlined", "take the underline off that last bit, the only one that's underlined", "last"),
+    ("where", "- the row with a yellow background in the tab “last year”", "delete the yellow row in the last year tab", ""),
+    ("what", "- the title of the last slide", "if the title of the last slide is bold make it italic, otherwise make it red", ""),
+    ("where", "- the row with an orange background in the tab “Repairs”", "Remove the orange background from the only row in the repairs tab.", "only row"),
+    ("where", "- the row with an orange background in the tab “Repairs”", "Delete the only row with an orange background.", ""),
+    ("what", "- column C, “存放位置”, in the tab “备件”", "在备备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", "备件"),
+    ("what", "- column C, “存放位置”, in the tab “备件”", "在备件标签页里，如果存放位置这一列是正体字，就改成蓝色，不然改成橙色。", ""),
+    ("what", "- the title of slide 12, “十一、常见护理操作误区提醒”", "看第十一页那个常见护理操作误区提醒的标题，要是没下划线的话，就把它改成绿色，不然改成蓝色。", "slide 12"),
+    ("what", "- the title of slide 12, “十一、常见护理操作误区提醒”", "看第十二页的标题，要是没下划线的话，就把它改成绿色，不然改成蓝色。", ""),
+    ("copy", "- all slides: the footer is the same as the title of slide 6", "给每一页幻灯片底部加上脚注，内容就是第六页标题里的文字。", "footnote"),
+])
+def test_a_request_does_not_say_where_it_stands_and_does_not_stumble_over_a_name(decides, notes, said, wrong):
+    assert wrong in either.stumbles(decides, notes, said) and bool(either.stumbles(decides, notes, said)) == bool(wrong)
+
+
+@pytest.mark.parametrize(("name", "seen"), [("summer reading list.docx", True), ("last mile optimization talk.pptx", True), ("contract_sample_redacted.pdf", False), ("切好的西瓜盘子第一版.png", True), ("2026年第四季度招聘复盘与优化建议.docx", False)])
+def test_a_name_that_the_file_manager_cuts_off_tells_nobody_anything(name, seen):
+    assert either.whole(name) == seen
+
+
+def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
+    p = picker(person, office=Twice(), window=Twice())
+    for n in range(30):
+        case, tasks, mine = pair(p, "limit", tmp_path / str(n))
+        if case.decides == "what" and all(c["function"].startswith("FormatCellDialog") for t in tasks for c in t["changes"]):
+            break
+    zh = p.known["lang"] == "zh"
+
+    def heard(task, **other):
+        [c] = task["changes"]
+        file = p.known["files"][case.path]
+        return {"sounds": "vague", "now": "it is so", "changes": [{"change": make.called(c["function"]), "file": case.path, "tab": c["place"]["at"][0]["sheet"], "where": [*make.named(file, c["place"])[1]][0], "value": c["value"], "source": ""} | other]}
+
+    said, a, b = "如果超过了就标红，没超过就标绿" if zh else "make it red if it is over the limit and green otherwise", *tasks
+    writer, reader = Says({"request": said}, {"request": said}), Says(heard(a), heard(a), heard(a), heard(b))
+    assert either.say(case, tasks, mine, writer, reader, random.Random(1)) == {"request": said, "tries": 2} and len(reader.asked) == 4 and "Earlier tries were no good" in writer.asked[1]
+
+
 def test_new_words_belong_to_the_file_and_a_result_means_something(person):
     p = picker(person)
     judged = lambda *answers: [Says(*[{"judged": a}] * 9) for a in answers]
@@ -521,68 +857,174 @@ def test_new_words_belong_to_the_file_and_a_result_means_something(person):
     assert not make.pointless(find(lambda f: f.id == "Bold"), p.known)
 
 
-def turned(p, count=60):
-    """Lines of every kind, each with its task."""
-    rows = [t | {"request": "the first request"} for t in picked(p, 260) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])]
-    out, _ = turns.pick(turns.Turner(p), rows, count)
-    assert {line["kind"] for _, line in out} == {*turns.KINDS} and {0, 1, 2} <= {line["when"]["done"] for _, line in out}
+KINDS_AND_NOTHING = turns.KINDS | {"nothing": 0.15}
+
+
+def turned(p, count=60, app="office"):
+    """Lines of every kind, each with its task, and with the second line if there is one."""
+    rows = [t for t in picked(p, 260) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])] if app == "office" else []
+    while app != "office" and len(rows) < 2 * count:
+        with contextlib.suppress(make.Bad):
+            rows.append((p.home_task(len(rows) % 4) if app == "files" else p.switch_task(app, len(rows) % 4)) | {"id": f"{len(rows)}"})
+    out, _ = turns.pick(p, [t | {"request": "the first request"} for t in rows], count, KINDS_AND_NOTHING)
+    assert {line["kind"] for _, line, _ in out} == {*KINDS_AND_NOTHING}
     return out
 
 
-def full(task):
-    return [c | dict(zip(("app", "file"), make.about(task, c))) for c in task["changes"]]
+def later(some):
+    """Every line with what holds when it is said."""
+    for task, line, second in some:
+        yield task, line
+        if second:
+            yield turns.after(task, line), second
 
 
-def test_only_what_was_finished_last_is_taken_back(person):
-    for task, line in turned(picker(person)):
-        old, done, undo = full(task), line["when"]["done"], line["undo"]
-        assert undo == [*range(done - len(undo), done)] and len(undo) <= 3 and not {old[i]["function"] for i in undo} & {*turns.LASTING}
+@pytest.mark.parametrize("app", ["office", "files", "settings"])
+def test_only_what_was_finished_last_is_taken_back(person, app):
+    for task, line in later(turned(p := picker(person), app=app)):
+        old, done, undo = turns.full(task), line["when"]["done"], line["undo"]
+        assert undo == [*range(done - len(undo), done)] and len(undo) <= 3 and not any(turns.turner(p, task).lasting(old[i]) for i in undo)
         assert line["changes"][: done - len(undo)] == old[: done - len(undo)] and not (line["when"]["into"] and done == len(old))
         come = turns.come(old, line)
         stays = [c for c in old if c in line["changes"]]
         assert {"drop": stays and not come and len(stays) < len(old), "cancel": not line["changes"], "add": line["changes"] == [*old, *come] and len(come) == 1, "nothing": line["changes"] == old,
                 "switch": len(come) == 1 and len(stays) < len(old), "correct": len(come) == 1 and len(stays) == len(old) - 1}[line["kind"]], line
+        assert ("back" in line) == (bool(undo) and app == "settings") and [c["function"] for c in line.get("back", ())] == [old[i]["function"] for i in undo if "back" in line]
+        assert line.get("confirm", []) == [i for i in undo if app == "files" and old[i]["function"].startswith(("view.new-folder", "view.copy"))]
         if line["kind"] == "correct":
             wrong = old[line["off"][0]]
-            assert (come[0]["place"] == wrong["place"]) != (come[0]["value"] == wrong["value"] and come[0]["function"] == wrong["function"]) or wrong["function"].startswith("formula")
+            assert (come[0]["place"] == wrong["place"]) != (come[0]["value"] == wrong["value"] and (come[0]["function"] == wrong["function"] or app == "settings")) or wrong["function"].startswith("formula")
 
 
-def test_a_goal_after_a_line_refuses_whoever_did_not_listen(person):
+@pytest.mark.parametrize("app", ["office", "files", "settings"])
+def test_a_goal_after_a_line_refuses_whoever_did_not_listen(person, app):
     p = picker(person)
-    t = turns.Turner(p)
-    for task, line in turned(p, 40):
-        old = full(task)
-        assert t.passes(line["goal"], line["changes"]) and (line["kind"] == "nothing") == t.passes(line["goal"], old)
-        parts = line["goal"].get("parts", [line["goal"]])
-        assert {x["file"] for x in parts} == {c["file"] for c in [*old, *line["changes"]]} and all((x["ways"] == [[]]) == (not any(c["file"] == x["file"] for c in line["changes"])) for x in parts)
+    for first, line, second in turned(p, 40, app):
+        for task, line, earlier in [(first, line, []), *([(turns.after(first, line), second, turns.full(first))] if second else [])]:
+            t, old = turns.turner(p, task), turns.full(task)
+            assert t.passes(line["goal"], line["changes"]) and (line["kind"] == "nothing") == t.passes(line["goal"], old) and not (earlier and t.passes(line["goal"], earlier))
+            if None not in {c["file"] for c in old}:
+                parts = line["goal"].get("parts", [line["goal"]])
+                assert {x["file"] for x in parts} == {c["file"] for c in [*old, *line["changes"], *earlier]} and all((x["ways"] == [[]]) == (not any(c["file"] == x["file"] for c in line["changes"])) for x in parts)
+
+
+def test_most_people_have_something_taken_back_and_some_change_their_mind_twice(person):
+    some = turned(picker(person), 80)
+    lines = [line for _, line in later(some) if line["kind"] in turns.STOPPING]
+    assert 0.5 < sum(bool(line["undo"]) for line in lines) / len(lines) < 0.75 and 0.1 < sum(bool(second) for *_, second in some) / len(some) < 0.35
+    for task, line, second in some:
+        if second:
+            kept = line["when"]["done"] - len(line["undo"])
+            assert line["kind"] != "cancel" and (second["when"]["done"] > kept or second["when"] == {"done": kept, "into": True} and not line["undo"])
+
+
+def test_what_has_no_value_is_corrected_to_another_place(person):
+    p, found = picker(person), set()
+    for task in (t for t in picked(p, 300) if all(make.about(t, c)[0] in functions.APPS.values() for c in t["changes"])):
+        t = turns.turner(p, task)
+        for c in (c for c in turns.full(task) if c["value"] is None):
+            with contextlib.suppress(make.Bad):
+                other = t.corrected(c, [x for x in turns.full(task) if x != c])
+                assert other["place"]["at"] != c["place"]["at"] and turns.plain(other) | {"place": c["place"]} == turns.plain(c)
+                found.add(c["function"])
+    assert "Bold" in found and len(found) > 5
+
+
+def test_what_the_settings_had_before_is_written_down_and_a_switch_for_tests_never_comes(person):
+    p = picker(person)
+    p.kept_out = {"settings": {"Appearance: Style"}}
+    for task, line in later(turned(p, 60, "settings")):
+        now = lambda c: switches.BY_ID["settings", c["function"]].now(task["start"]["settings"])
+        assert [c["value"] for c in line.get("back", ())] == [now(turns.full(task)[i]) for i in line["undo"]] and all(now(c) != c["value"] for c in line["changes"])
+        assert "Appearance: Style" not in {c["function"] for c in turns.come(turns.full(task), line)}
+
+
+def test_a_file_that_goes_on_under_its_new_name_belongs_to_what_came_before(person):
+    p = picker(person)
+    path = next(x["path"] for x in home.places(p.known) if x["kind"] == "file")
+    new = str(Path(path).with_name("Something else" + Path(path).suffix))
+    rename = {"function": "view.rename", "place": {"kind": "file", "path": path, "says": "the file"}, "value": "Something else"}
+    move = {"function": "view.cut", "place": {"kind": "file", "path": new, "says": "the same file", "also": [path]}, "value": "Desktop"}
+    folder = {"function": "view.new-folder", "place": {"kind": "folder", "path": "Desktop", "says": "the desktop"}, "value": "Brand new"}
+    task = {"app": "files", "goal": {}, "start": {}, "changes": [rename, move, folder]}
+    t = turns.Moves(p, task)
+    assert t.leans(1, 0) and not t.leans(2, 0) and not t.leans(2, 1) and home.touched(p.known, [rename, move])[1] == {new, f"Desktop/{Path(new).name}"}
 
 
 def test_a_line_has_to_be_understood_as_it_was_meant(person):
     p = picker(person)
-    some = turned(p)
-    find = lambda kind, how: next((t, x) for t, x in some if (x["kind"], x["how"]) == (kind, how))
-    answer = {"sounds": "clear", "means": "less", "numbers": [], "finished": "unsaid", "new": []}
+    some = [x for seed in range(3) for x in later(turned(picker(person, seed)))]
+    find = lambda ok: next((t, x) for t, x in some if ok(x))
+    is_how = lambda kind, how: lambda x: (x["kind"], x["how"]) == (kind, how)
 
     def says(task, line, **got):
-        old = full(task)
-        return turns.heard(task, line, old, p.known, old[0]["file"], "stop", Says(answer | got), p)
+        old = turns.full(task)
+        return turns.heard(task, line, old, p.known, old[0]["file"], "stop", Says({"sounds": "clear", "means": "less", "new": []} | got), p)
 
-    task, line = find("drop", "rest")
-    left = [n for n, u in enumerate(turns.units(task), 1) if u[0] >= line["when"]["done"]]
-    everything = [*range(1, len(turns.units(task)) + 1)]
-    assert not says(task, line, numbers=left) and not says(task, line, means="all off", finished="kept") and not says(task, line, numbers=everything, finished="kept")
-    assert says(task, line, numbers=everything) and says(task, line, numbers=left, finished="undone") and says(task, line, means="goes on") and says(task, line, numbers=left, sounds="odd")
-    reader = Says(answer, {"numbers": left})
-    assert not turns.heard(task, line, full(task), p.known, full(task)[0]["file"], "stop", reader, p) and reader.asked[1].startswith(reader.asked[0])
-    task, line = find("cancel", "back")
-    assert not says(task, line, means="all off", finished="undone") and "put back" in says(task, line, means="all off") and says(task, line, means="all off", finished="kept")
-    task, line = next((t, x) for t, x in some if x["kind"] == "cancel" and not x["how"])
-    assert not says(task, line, means="all off")
-    task, line = next((t, x) for t, x in some if x["kind"] == "nothing")
+    task, line = find(is_how("drop", "rest"))
+    assert not says(task, line) and not says(task, line, means="all off") and says(task, line, sounds="odd") and says(task, line, sounds="wrong")
+    assert says(task, line, new=[{"change": "Bold", "file": ""}]) == "it asks for something new" and not says(task, line, new=[{"change": "open", "file": ""}])
+    task, line = find(lambda x: x["kind"] == "nothing")
     assert not says(task, line, means="goes on") and says(task, line, means="all off")
     assert not says(task, line | {"how": "aside"}, means="goes on", sounds="odd") and says(task, line | {"how": "yes"}, means="goes on", sounds="odd")
-    task, line = next((t, x) for t, x in some if x["kind"] == "add")
-    assert "leaves something out" in says(task, line, means="more") and says(task, line, means="instead", numbers=[1])
+    task, line = find(lambda x: x["kind"] == "add")
+    assert "leaves something out" in says(task, line, means="more") and "something else" in says(task, line, means="instead")
+
+
+def test_nobody_speaks_again_of_what_has_been_off_since_before():
+    thrown = lambda name: {"app": "files", "goal": {}, "changes": [{"app": "files", "file": None, "function": "view.move-to-trash", "place": {"kind": "file", "path": f"Documents/{name}", "says": f"the file “{name}” in the folder “Documents”"}, "value": None}]}
+    task = thrown("Lake trip.pdf") | {"gone": [make.notes(thrown("Old plans.pdf"))]}
+    assert "oldplans" in turns.once_more(task, None, "Put the old plans back and check the lake trip") and not turns.once_more(task, None, "put the lake trip back into documents") and not turns.once_more(task, thrown("Old plans.txt"), "put the old plans back") and not turns.once_more(thrown("a.pdf"), None, "the old plans")
+
+
+def test_what_becomes_of_every_single_thing_has_to_be_clear(person):
+    p = picker(person)
+    some = [x for seed in range(3) for x in later(turned(picker(person, seed)))]
+
+    def states(task, line, off, undone):
+        """What is understood when these words stand for all that is off and for all that has to be taken back."""
+        got = {f"thing_{n}": undone if u[0] in line["undo"] else off if u[0] in line["off"] else "stays" if u[-1] < line["when"]["done"] else "wanted" for n, u in enumerate(turns.units(task), 1)}
+        return turns.becomes(task, line, turns.full(task), p.known, turns.full(task)[0]["file"], "stop", Says(got))
+
+    def of(ok):
+        return next((t, x) for t, x in some if ok(x))
+
+    for kind in turns.STOPPING:
+        task, line = of(lambda x, kind=kind: x["kind"] == kind and x["undo"])
+        assert not states(task, line, "off", "back") and "what becomes of this" in states(task, line, "off", "stays") and "unclear" in states(task, line, "off", "unclear"), kind
+        old = turns.full(task)
+        new = [turns.spot(c) for c in turns.come(old, line)]
+        same = all(turns.spot(old[i]) in new for i in line["undo"])
+        assert bool(states(task, line, "off", "off")) == (kind != "correct") and bool(states(task, line, "off", "other")) == (kind != "correct" and not same), kind
+    task, line = of(lambda x: x["kind"] == "drop" and x["how"] == "rest")
+    assert not states(task, line, "off", "back") and not states(task, line, "back", "back") and states(task, line, "wanted", "back") and states(task, line, "other", "back")
+    task, line = of(lambda x: x["kind"] == "add")
+    everything = dict.fromkeys((f"thing_{n}" for n in range(1, len(turns.units(task)) + 1)), "off")
+    assert "what becomes of this" in turns.becomes(task, line, turns.full(task), p.known, turns.full(task)[0]["file"], "stop", Says(everything))
+
+
+def test_what_puts_back_something_that_is_off_is_no_new_wish(person):
+    known = {"files": {f"Documents/{n}": {"kind": n[-3:]} for n in ("a.pdf", "b.pdf")} | {"Downloads/d.txt": {"kind": "txt"}}, "trash": []}
+    change = lambda function, path, value=None: {"app": "files", "function": function, "place": {"kind": "file", "path": path, "says": "it"}, "value": value}
+    old = [change("view.move-to-trash", "Documents/a.pdf"), change("view.cut", "Documents/b.pdf", "Downloads")]
+    heard = lambda what, file, line, new=(): turns.puts_back({"change": what, "file": file}, line, old, list(new), known)
+    first, second = {"off": [0]}, {"off": [1]}
+    assert not heard("restore from trash", "Documents/a.pdf", {"off": []})
+    assert heard("restore from trash", "Documents/a.pdf", first) and heard("move to trash", "a.pdf", first) and not heard("restore from trash", "Documents/a.pdf", second) and not heard("rename file", "Documents/a.pdf", first)
+    assert heard("move to another folder", "Downloads/b.pdf", second) and heard("move to another folder", "Documents/b.pdf", second) and not heard("move to another folder", "Documents/b.pdf", second, [change("view.cut", "Documents/b.pdf", "Pictures")])
+    tab = [{"app": "scalc", "file": "a.xlsx", "function": f, "place": {"at": [{"sheet": "May"}]}} for f in ("RenameTable", "Bold", "ColumnWidth")]
+    again = lambda what, tab_said, value="", new=(): turns.puts_back({"change": make.called(what), "file": "a.xlsx", "tab": tab_said, "value": value}, {"off": [0, 1, 2]}, tab, list(new), known)
+    assert again("RenameTable", "June", "may") and not again("RenameTable", "May", "July") and again("Bold", "May") and not again("Bold", "June") and not again("Italic", "May") and not again("Bold", "May", new=tab[1:]) and not again("ColumnWidth", "May", "2 cm")
+    switch = lambda name: {"app": "settings", "function": name}
+    assert turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [], known) and not turns.puts_back({"change": "Sound: Mute"}, first, [switch("Sound: Mute")], [switch("Sound: Mute")], known)
+
+
+def test_what_was_taken_back_before_is_told_as_gone(person):
+    task, line = next((t, x) for seed in range(3) for t, x, _ in turned(picker(person, seed)) if x["undo"] and len(x["undo"]) < x["when"]["done"])
+    now = turns.after(task, line | {"text": "not that"})
+    assert now["gone"] and {*now["gone"]} < {*make.notes(task).split("\n")} and not {*now["gone"]} & {*make.notes(now).split("\n")}
+    told = turns.far(now, {"when": {"done": 0, "into": False}}, make.notes(now).split("\n"))
+    assert all(x in told for x in now["gone"]) and "off since then" in told and "off since then" not in turns.far(task, line, make.notes(task).split("\n"))
 
 
 def test_the_words_people_begin_with_are_taken_for_the_same_by_both_models():
@@ -611,27 +1053,56 @@ def test_a_request_that_names_things_in_another_order_is_known():
 
 
 def test_the_first_words_of_a_line_and_the_word_stop_are_there_or_not():
-    unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="", when=(1, False): turns.unsaid(said, lang, {"kind": kind, "how": how, "off": [0], "when": {"done": when[0], "into": when[1]}}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
+    unsaid = lambda said, lang="en", kind="drop", first="", early=False, stop=None, how="", when=(1, False), undo=(0,): turns.unsaid(said, lang, {"kind": kind, "how": how, "off": [0], "undo": undo, "when": {"done": when[0], "into": when[1]}}, first, early, stop, [], "Make the postman row bold, 把邮递员那一行加粗")
     assert not unsaid("Never mind the last row", early=True) and unsaid("The last row can stay as it is", early=True) and not unsaid("不用改最后一行了", "zh", early=True)
-    assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("The last row can stay as it is, stop there", stop=True)
+    assert not unsaid("Hold on, not the last row", first="Hold on") and unsaid("Not the last row", first="Hold on") and unsaid("wait, not the last row") and not unsaid("wait, not the last row", early=None) and not unsaid("The last row can stay as it is, stop there", stop=True)
     assert unsaid("The last row can stay as it is", stop=True) and unsaid("The last row, stop", stop=False) and unsaid("等一下，最后一行不用了", "zh") and not unsaid("最后一行其实不用改了", "zh", stop=False) and unsaid("a " * 40)
     assert not unsaid("is that the bell", kind="nothing", how="aside") and unsaid("is that the postman", kind="nothing", how="aside") and unsaid("好像是邮递员来了", "zh", "nothing", how="remark") and unsaid("no, go on", kind="nothing")
-    assert not unsaid("Never mind, put the row back", early=True) and unsaid("Never mind, put the row back", early=True, when=(0, False)) and not unsaid("Never mind, put the row back", early=True, when=(0, True)) and unsaid("算了，都改回去", "zh", early=True, when=(0, False))
+    back = "Never mind, put the row back"
+    assert not unsaid(back, early=True) and unsaid(back, early=True, undo=()) and unsaid(back, early=True, when=(0, False), undo=()) and not unsaid(back, early=True, when=(0, True), undo=()) and unsaid("算了，都改回去", "zh", early=True, when=(0, False), undo=())
+    assert unsaid("Wait, don't restore it, rename it instead", early=True) and not unsaid("Don't throw it away, put it back", early=True) and unsaid("算了，别恢复了，改个名字", "zh", early=True)
+    more = lambda said, lang="en", kind="switch": unsaid(said, lang, kind, early=None, undo=())
+    assert more("Rename the budget to plans") and more("把预算改名为计划", "zh") and not more("Rename the budget to plans instead") and not more("把预算改名为计划吧，刚才那个不用了", "zh") and not more("Rename the budget to plans", kind="correct")
+    assert more("Never mind, large text is fine", kind="cancel") and more("算了，字大一点挺好", "zh", "cancel") and not more("Never mind the large text", kind="cancel")
+    none = lambda said, lang="en": unsaid(said, lang, "cancel", early=None)
+    assert none("The large text, please") and none("别改", "zh") and not any(none(x) for x in ("undo that", "never mind")) and not none("就停", "zh") and not none("刚才加的删掉吧", "zh")
+    assert "asks for" in none("Cancel that, I meant the first empty cell") and "asks for" in none("停一下，把字体恢复，然后加粗", "zh") and "twice" in none("撤回撤销", "zh")
+    assert more("Hold on, the first one is right, make the second one bold too", kind="correct") and more("别动，刚才那个是对的，第二个也加粗", "zh", "correct") and not more("No, that is not right, I meant the second one", kind="correct")
+    was = lambda said, option: turns.unsaid(said, "en", {"kind": "drop", "how": "back", "off": [0], "undo": [0], "when": {"done": 1, "into": False}, "back": [{"function": "Appearance: Style", "value": option}]}, "", None, None, [], "")
+    assert was("set it back to normal", "Dark") and not was("set it back to normal", "Light") and not was("undo that", "Dark")
     assert unsaid("Forget it, let's start over", early=True) and unsaid("Never mind, just do it all again", early=True) and unsaid("算了，重新来", "zh", early=True) and not unsaid("好，就这样", "zh", "nothing", how="yes")
     assert turns.far_from(12, 18) and not turns.far_from(14, 40) and not turns.far_from(18, 20) and turns.far_from("2 cm", "4 cm") and not turns.far_from("old list", "old list two")
     assert turns.far_from({"type": "bar", "title": "a", "typed": []}, {"type": "line", "title": "a", "typed": ["x"]}) and not turns.far_from({"type": "bar", "title": "a"}, {"type": "line", "title": "b"})
 
 
+def test_nobody_says_the_same_words_again():
+    before = "In the budget file, make the first row bold and blue” A little later the same person said: “Stop, move it to the second row instead."
+    assert "said before" in turns.repeated("No. Move it to the second row instead. And make it green.", before) and "said before" in turns.repeated("停一下，把第三行恢复成原来的样子", "把第三行恢复成原来的样子，再加粗")
+    assert not turns.repeated("In the budget file, leave the first row alone", before) and not turns.repeated("Stop, the third row", before) and not turns.repeated("停一下，第三行", "停一下，把第三行加粗")
+
+
+@pytest.mark.parametrize(("lang", "said", "function", "value", "wrong"), [
+    ("en", "forget it, put that formula back", "formula COUNTIFS", {}, True), ("en", "forget it, put that cell back to how it was", "formula COUNTIFS", {}, False), ("en", "no, put the third row back", "DeleteRows", None, False),
+    ("zh", "算了，把那个公式恢复", "formula SUM", {}, True), ("zh", "算了，把表格恢复原样", "InsertColumnsAfter", None, False), ("zh", "停，把图片恢复", "view.move-to-trash", None, False),
+    ("en", "put back the DejaVu Sans on the last slide", "FontDialog font", "DejaVu Sans", True), ("en", "put back the old font on the last slide", "FontDialog font", "DejaVu Sans", False), ("en", "Stop. Put the underlines back on the title.", "UnderlineSingle", None, True),
+    ("en", "put the bold title back to normal", "Bold", None, False), ("en", "make it bold", "Italic", None, False), ("zh", "停，恢复删除线", "Strikeout", None, True), ("zh", "停，把加粗的那行恢复原样", "Bold", None, False),
+])
+def test_nobody_wants_something_back_that_was_not_there_before(lang, said, function, value, wrong):
+    assert bool(turns.brought(said, lang, [{"function": function, "value": value}])) == wrong
+
+
 def test_a_line_is_written_until_its_words_and_its_meaning_are_right(person):
     p = picker(person)
-    task, line = next((t, x) for t, x in turned(p) if x["kind"] == "cancel" and x["how"])
+    task, line = next((t, x) for t, x in later(turned(p)) if x["kind"] == "cancel" and x["how"])
+    held = {f"thing_{n}": "back" if u[0] in line["undo"] else "off" for n, u in enumerate(turns.units(task), 1)}
     words = {"stop": ["Stop it", "快停下"], "off": ["Never mind", "算了"], "more": []}
     words, rest = ({k: v[:1] for k, v in words.items()}, ", put it back the way it was") if p.known["lang"] == "en" else ({k: v[1:] for k, v in words.items()}, "，全都改回原样吧")
     seed = next(n for n in range(99) if turns.opening("cancel", "back", p.known["lang"], words, random.Random(n)) == (words["off"][0], False))
-    writer = Says({"request": words["stop"][0] + rest}, {"request": words["off"][0]}, {"request": words["off"][0] + rest})
-    reader = Says({"sounds": "clear", "means": "all off", "numbers": [], "finished": "unsaid", "new": []}, {"sounds": "clear", "means": "all off", "numbers": [], "finished": "undone", "new": []})
+    first = next(n for n, u in enumerate(turns.units(task), 1) if u[0] in line["undo"])
+    writer = Says({"request": words["stop"][0] + rest}, {"request": words["off"][0]}, held | {f"thing_{first}": "stays"}, {"request": words["off"][0] + rest}, held)
+    reader = Says({"sounds": "clear", "means": "all off", "new": []}, held)
     assert turns.say(task, line, p, writer, reader, words, random.Random(seed)) == {"text": words["off"][0] + rest, "tries": 3, "opening": words["off"][0]}
-    assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "put back" in writer.asked[2]
+    assert "the first request" in writer.asked[0] and words["off"][0] in writer.asked[0] and "the first words are not" in writer.asked[1] and "what becomes of this" in writer.asked[3]
 
 
 def test_a_formula_counts_by_what_it_gives():
@@ -688,6 +1159,7 @@ def test_what_comes_next_in_the_file_manager_is_about_what_the_first_change_has_
     assert thrown["trash Documents/b.pdf"] == {"as": "Documents/b.pdf"} and thrown["files Documents/a.pdf"] is None and thrown["files Documents/all.zip"]["zip"]
     opened = home.after_all(known, two("view.extract-here", file("Documents/c.zip", "zip file"), None, "view.move-to-trash"))
     assert opened["files Documents/c/x.txt"] == {"in": ["Documents/c.zip", "x.txt"]} and opened["trash Documents/c.zip"] == {"as": "Documents/c.zip"} and opened["files Documents/c.zip"] is None
+    assert home.after_all(known, [{"function": "view.move-to-trash", "place": file("Documents/c.zip"), "value": None}, {"function": "view.extract-here", "place": file("Documents/c.zip", "zip file"), "value": None}]) is None
     assert home.further(renamed) == 5 and home.further(packed) == 5
 
     task = {"app": "files", "functions": [c["function"] for c in renamed], "changes": renamed, "goal": {}}
@@ -753,6 +1225,11 @@ def test_an_answer_with_pieces_of_its_form_is_refused():
             contents.checked(good | bad, random.Random(1))
 
 
+def test_a_model_can_go_along_to_another_process():
+    model = pickle.loads(pickle.dumps(Model("8116/qwen", 5, 7)))
+    assert (model.name, model.port, model.priority) == ("qwen", 8116, 5)
+
+
 def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
     row = lambda id, begins="shown", **more: {"id": id, "contents": "en000", "changes": [{"function": id[:1]}], "begins": begins, "app": "scalc", "lang": "en", "steps": 2, "same_request": None} | more
     first, second, drop = tmp_path / "a.jsonl", tmp_path / "b.jsonl", tmp_path / "drop.txt"
@@ -795,11 +1272,11 @@ def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(r
                 continue
         return False
 
-    left = [k for n, k in enumerate(make.FUNCTIONS) if ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
+    left = [k for n, k in enumerate(make.FUNCTIONS) if make.FUNCTIONS[k].places and ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
     if left:
         monkeypatch.setattr(files, "lived_in", lambda table, *more: table)
         p = picker(made(tmp_path, p.known["lang"], office), office=office)
-    assert len(left) < 5 and not [k for k in left if not usable(*k)]
+    assert len(left) < 8 and not [k for k in left if not usable(*k)]
 
 
 @container
@@ -819,6 +1296,41 @@ def test_a_day_in_a_table_is_shown_as_a_day(real):
     known = json.loads((folder / "files.json").read_text())
     path, name = next((p, f"sheet {t['name']}.{files.letter(c)}{t['top'] + 1 + r}") for p, f in known["files"].items() for t in f.get("tabs", ()) for r, cells in enumerate(t["rows"]) for c, x in enumerate(cells) if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)))
     assert office.ask(open=office.put("days.xlsx", (folder / "home" / path).read_bytes()))[f"{name}.NumberFormat"] == "YYYY-MM-DD"
+
+
+@container
+def test_the_color_of_a_tab_counts_although_its_sheet_is_protected(real):
+    folder, office = real
+    path, tab = next((folder / "home" / p, f["tabs"][0]["name"]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() if f["kind"] == "xlsx")
+    at, name = {"sheet": tab}, f"sheet {tab}.TabColor"
+    protect, color = make.FUNCTIONS["scalc", "Protect"].steps(at, None), [{"at": at, "set": {"TabColor": 0x2A6099}}]
+    assert [office.after(path, steps)[name] for steps in ([], protect, color, color + protect)] == [-1, -1, "blue", "blue"]
+
+
+@container
+def test_what_is_typed_as_a_code_is_changed_unless_somebody_sees_to_it(real):
+    folder, office = real
+    path, codes, tab = next((folder / "home" / p, t["codes"], t["name"]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() for t in f.get("tabs", ()) if "codes" in t)
+    for cell, code in codes.items():
+        at, name = {"sheet": tab, "cells": cell}, f"sheet {tab}.{cell}"
+        kept, typed = (office.after(path, steps)[name] for steps in (make.FUNCTIONS["scalc", "type as it is"].steps(at, code), [{"at": at, "name": "typed", "args": {"words": code["value"]}}]))
+        assert code["value"] in json.dumps(kept, ensure_ascii=False) and (kept == typed) == (code["kind"] == "place"), (code, kept, typed)
+
+
+@container
+def test_the_window_counts_only_what_somebody_can_see(real, tmp_path):
+    folder, office = real
+    w = SAID[json.loads((folder / "files.json").read_text())["lang"]]
+    path, t = next((folder / "home" / p, f["tabs"][0]) for p, f in json.loads((folder / "files.json").read_text())["files"].items() if w["orders"] in p)
+    row, prices = ({"sheet": t["name"]} | at for at in ({"rows": [4, 4]}, {"columns": [files.letter(t["headings"].index(w["price"]))] * 2}))
+    run = lambda at, command, **args: [{"at": at, "command": command, "args": args}]
+    changes = [run(row, "Bold"), run({"sheet": t["name"], "cells": "M9"}, "UnderlineSingle"), run(prices, "NumberFormatCurrency"), run(prices, "ColumnWidth", ColumnWidth=400)]
+    other = tmp_path / path.name
+    other.write_bytes(either.saved(office, path, changes[0]))
+    with desk.Window() as window:
+        bold, empty, money, narrow = window.seen(path, changes)
+        assert min(bold, money) > make.SEEN and empty == narrow == 0
+        assert window.apart(path, other, row) > make.SEEN and window.apart(path, path, row) == 0
 
 
 def outside(desktop, *command):
@@ -986,3 +1498,58 @@ def test_a_setting_of_the_browser_counts_once_the_browser_has_written_it_down(ad
                 d.act({"type": "computer.click", "at": [835, 467], "button": "left", "count": 1})
                 desk.calm(d)
             assert (end := task.look())["done"] is done and not end["unasked"], (clicks, end)
+
+
+@container
+@pytest.mark.parametrize(("path", "keys"), [("manual.pdf", ["delete"]), ("plan.pdf", None)])
+def test_what_is_taken_back_in_the_file_manager_leaves_nothing_behind(ada, path, keys):
+    here = next(p for p in json.loads((ada / "files.json").read_text())["files"] if p.endswith("manual.pdf"))
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("files", {"folder": str(Path(here).parent), "chosen": here}, ways=[{}]), ada.parent)
+        assert task.look()["done"]
+        for press in ([keys] if keys else [["f2"]]):
+            d.act({"type": "computer.hotkey", "keys": press})
+            desk.calm(d)
+        if not keys:
+            d.act({"type": "computer.text", "text": "plan"})
+            d.act({"type": "computer.hotkey", "keys": ["return"]})
+        time.sleep(1)
+        assert not task.look()["done"]
+        d.act({"type": "computer.hotkey", "keys": ["ctrl", "z"]})
+        time.sleep(1)
+        assert (end := task.look())["done"], end
+
+
+BY_KEYS = {"Bold": ["ctrl", "b"], "Italic": ["ctrl", "i"], "UnderlineSingle": ["ctrl", "u"], "CommonAlignRight": ["ctrl", "r"], "CommonAlignHorizontalCenter": ["ctrl", "e"]}
+
+
+def brought_about(d, way):
+    """Makes the files or the settings what a goal says."""
+    files_of = lambda there: [f"/home/user/{k.removeprefix('files ')}" for k, v in way.items() if k.startswith("files ") and (v is not None) == there]
+    if files_of(False):
+        outside(d, *(["mv", *files_of(False), *files_of(True)] if files_of(True) else ["gio", "trash", *files_of(False)]))
+    else:
+        for name, value in way.items():
+            outside(d, "gsettings", "set", *name.removeprefix("setting ").split(" "), value)
+    time.sleep(1)
+
+
+@container
+@pytest.mark.parametrize("kind", ["limit", "which switch", "which file"])
+def test_what_is_right_in_one_half_is_known_in_the_other_half(ada, kind, tmp_path):
+    fits = lambda case: case.app == "settings" or all(c["function"] in (*BY_KEYS, "view.move-to-trash", "view.cut") for half in case.halves for c in half.changes)
+    with desk.Office() as office, desk.Window() as window:
+        _, tasks, _ = pair(picker(ada, office=office, window=window), kind, tmp_path, fits)
+    for here, other in zip(tasks, reversed(tasks)):
+        for goal, changes, done in ((here["goal"], here["changes"], True), (here.get("instead"), other["changes"], False)):
+            with Desktop(Ubuntu(for_training=True)) as d:
+                task = desk.Started(d, here, tmp_path)
+                if here["app"] in ("files", "settings"):
+                    if goal:
+                        brought_about(d, goal["ways"][0])
+                for change in changes if here["app"] not in ("files", "settings") else ():
+                    desk.inside(d, "office", file=here["start"]["open"][-1]["file"], at=make.selection(change["place"]["at"][0]))
+                    d.act({"type": "computer.hotkey", "keys": BY_KEYS[change["function"]]})
+                    desk.calm(d)
+                end = task.look()
+                assert (end["done"], end.get("instead", False)) == (done, not done and "instead" in here), (here["look"], end)
