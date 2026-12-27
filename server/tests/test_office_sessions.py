@@ -329,6 +329,33 @@ def test_it_only_writes_what_has_been_said_or_can_be_seen():
         assert any(isinstance(move.action, Scroll) for move, _ in moves) == scrolls and what(moves).index("open the search") == (0 if not scrolls else len(moves) - 5) and writer.bold() == {n: words}
 
 
+PARTS = ("Costs", "We order green bags in spring.", *[f"Line {n} is only here to fill the page." for n in range(24)], "Dates", *[f"Day {n} begins at nine." for n in range(12)], "We order green bags in autumn.", *[f"Note {n} is only here to fill the page." for n in range(30)])
+
+
+def test_the_heading_is_in_view_before_one_of_several_places_is_taken():
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [39, 39], "words": "green bags"}, request="under dates, make green bags bold", seed=seed, text=PARTS, headings=(0, 26))
+        search = what(moves)[: what(moves).index("close the search")]
+        assert search[:4] == ["open the search", "write what to look for", "look for it", "look for it"] and {*search[4:]} == {"point at what has to move", "scroll up to the heading"}
+        assert all(right for _, right in moves) and writer.bold() == {39: "green bags"} and {"26", "39"} <= writer.place()["shown"].keys()
+
+
+@pytest.mark.parametrize("top, up", [(0, False), (22, False), (32, True)])
+def test_the_heading_above_a_paragraph_has_been_in_view_before_somebody_clicks_there(top, up):
+    for seed in range(12):
+        writer, moves = in_writer({"paragraphs": [39, 39]}, seed=seed, text=PARTS, headings=(0, 26), top=top)
+        assert ("scroll up to the heading" in what(moves)) == up and all(right for _, right in moves) and writer.bold() == {39: PARTS[39]}
+
+
+def test_it_goes_on_from_a_cell_of_a_table_to_a_paragraph():
+    writer = SmallWriter(*PARTS)
+    writer.headings = (0, 26)
+    person = Person(writer, KNOWN, random.Random(1))
+    person.now["chosen"]["from"] = person.now["chosen"]["to"] = ["Table1", "A3"]
+    hurry(writer, person, person.reach({"paragraphs": [39, 39]}, "Bold"))
+    assert person.now["chosen"]["words"] == PARTS[39]
+
+
 def test_a_single_word_is_clicked_on_twice_about_half_of_the_time():
     done = [in_writer({"paragraphs": [2, 2], "words": "gloves"}, request="make gloves bold", seed=seed) for seed in range(30)]
     assert all(writer.bold() == {2: "gloves"} for writer, _ in done) and 8 < sum(what(moves)[0] == "select the word" for _, moves in done) < 22

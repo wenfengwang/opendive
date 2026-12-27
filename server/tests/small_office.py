@@ -252,9 +252,9 @@ class SmallOffice:
 
 
 class SmallWriter(SmallOffice):
-    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar."""
+    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar. `headings` are the numbers of the paragraphs that are headings."""
 
-    page = PAGE
+    page, headings = PAGE, ()
 
     def __init__(self, *paragraphs):
         super().__init__()
@@ -284,7 +284,7 @@ class SmallWriter(SmallOffice):
         boxes = {str(n): [*self.box(n, 0)[:2], self.box(n, 0)[0] + min(IN_LINE, len(text)) * LETTER, self.box(n, max(0, len(text) - 1))[3]] for n, text in enumerate(self.text)}
         out = {"page": self.page, "count": len(self.text), "tables": [], "shown": {n: box for n, box in boxes.items() if box[3] > PAGE[1] and box[1] < PAGE[3]}}
         out["found"] = {name: [n for n, text in enumerate(self.text) if name.casefold() in text.casefold()] for name in find}
-        return out | ({"text": self.text[block], "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
+        return out | ({"text": self.text[block], "heading": max((n for n in self.headings if n <= block), default=None), "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
 
     def click(self, command):
         (x, y), count = command["at"], command.get("count", 1)

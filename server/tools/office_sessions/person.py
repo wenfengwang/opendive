@@ -289,6 +289,7 @@ class Person:
         # What has to be read in another file first.
         self.elsewhere: dict[str, Row] = {}
         self.named: list[str] = []
+        self.passed: int | None = None
         # The headings by which columns are called, by sheet and column, as long as nobody has looked at them.
         self.headings: dict[tuple[str, int], str] = {}
         self.habit = HABIT
@@ -720,6 +721,11 @@ class Person:
             return
         if BY_PARAGRAPH.match(name):
             at = {k: v for k, v in at.items() if k != "cursor"}
+        inside = (self.now["chosen"]["from"] or [None])[0] in range(n, m + 1)
+        if "table" not in at and not inside and not (at.get("cursor") == "end" and n == place["count"] - 1):
+            self.passed = None
+            yield from self.turn_to(n, n, marks=(0,) if self.eyes.place(block=n)["text"] else ())
+            yield from self.see_part(n)
         if at.get("cursor") == "start":
             yield from self.reach_first_line(n)
             return
@@ -806,6 +812,8 @@ class Person:
             if click or missed or not self.heard(words):
                 for mark in (begin, end - 1):
                     yield from self.turn_to(n, n, marks=(mark,))
+                if several:
+                    yield from self.see_part(n, begin, now=True)
             if click:
                 yield from self.click_beside(n, "select a word in the wrong paragraph", count=2)
                 self.target = next(iter(self.some_letters(n, begin + 1, end - 1).values())) if sentence else self.eyes.place(block=n, letters=[(begin + end) // 2])["letters"][0]
@@ -916,6 +924,9 @@ class Person:
             page = place["page"]
             first, last = (place.get("cells", {}).get(name) for name in (begin, end or begin)) if begin else (place["shown"].get(str(n)), place["shown"].get(str(m)))
             within = lambda box: page[1] < box[1] and box[3] < page[3]
+            heading = place.get("heading")
+            if heading is not None and within(place["shown"].get(str(heading), [0, 0, 0, 0])):
+                self.passed = heading
             if first and marks and (some := place.get("letters")) and all(some):
                 first, last = some[0], some[-1]
             if first and last and within([0, first[1], 0, last[3]]):
@@ -937,6 +948,22 @@ class Person:
             ticks = self.rng.randint(2, 3) if first else self.half((page[3] - page[1]) / TICK_PIXELS["swriter"])
             yield from self.scroll(page, (1 if up else -1) * max(1, ticks // (1 + turns)), "scroll to the paragraph")
         raise Stuck("the paragraph does not come up")
+
+    def see_part(self, n: int, letter: int = 0, now: bool = False) -> Moves:
+        """Scrolls up to the heading above a paragraph, as long as this letter stays in view. Without it, nobody can tell which part of the text the paragraph is in.
+
+        It is enough to have passed the heading on the way, unless it has to be seen `now`, as after a jump.
+        """
+        for _ in range(8):
+            place = self.eyes.place(block=n, letters=[letter])
+            page, heading, box = place["page"], place.get("heading"), next(iter(place.get("letters", ())), None)
+            where = place["shown"].get(str(heading))
+            if heading is None or not box or where and page[1] < where[1] or not now and heading == self.passed:
+                return
+            ticks = min(self.rng.randint(2, 4), int((page[3] - box[3]) // TICK_PIXELS["swriter"]))
+            if ticks < 1:
+                return
+            yield from self.scroll(page, ticks, "scroll up to the heading")
 
     def look_for(self, n: int, close: int) -> Moves:
         """Goes far away in a long text by searching for words that somebody has said, if they stand there or a little above it."""
@@ -971,6 +998,9 @@ class Person:
             before = place(self.now)
             yield from self.press("enter", "look for it", lambda s, before=before: place(s) not in (None, before))
             now = place(self.now)
+            # In a table it is the name of the table.
+            if several and now and isinstance(now[0], int):
+                yield from self.see_part(*now, now=True)
             if now and right(now):
                 if several and self.slips("beside"):
                     yield from self.do(Press("enter"), "go on after the right place", lambda s: place(s) not in (None, now), slip="beside")
