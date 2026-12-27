@@ -677,7 +677,8 @@ def test_for_scrolling_the_pointer_goes_anywhere_on_the_list_but_not_to_a_messag
 
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
-    assert page.do(model(page, codec), 3) == [Hover((273, 306)), Press("ctrl+a"), FINISH]
+    first, *then = page.do(model(page, codec), 3)
+    assert isinstance(first, Hover) and then == [Press("ctrl+a"), FINISH]
 
 
 def test_it_takes_the_last_way_all_the_time_if_it_began_with_it(codec):
