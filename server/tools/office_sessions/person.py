@@ -32,6 +32,8 @@ FIRST = ("side", "tool", "popup", "menu", "keys")
 MOST_SCROLLS = 12
 # So many screens away nobody turns the wheel any more if there is a key.
 FAR = 3
+# Everybody knows that these rows of a table are at its beginning.
+FIRST_ROWS = 5
 # So many times somebody goes on to the next place with the same words.
 MOST_FOUND = 5
 # So many rows can be seen at once in any window.
@@ -629,15 +631,20 @@ class Person:
         raise Stuck("the cells do not come up")
 
     def come_near(self, column: int, row: int) -> Moves:
-        """Goes to rows that are many screens away, and sometimes to those that are a few screens away: by their number or by a name, if somebody has said it."""
+        """Goes to rows that are many screens away, and sometimes to those that are a few screens away: by their number or by a name, if somebody has said it.
+
+        Nothing on the screen says that a row is further up, so a name that stands there is searched for, however near it is.
+        """
         place = self.eyes.place()
         left, top, right, bottom = place["seen"]
         away = max(top - row, row - bottom, 0) / (bottom - top)
-        if row < bottom - top or not (away > FAR or away > 1 and self.rng.random() < 0.5):
-            return
         by_number = ROWS_SAID.search(self.request) and any(says(self.request, row + 1, lang) for lang in ("en", "zh"))
         by_name = re.search(rf"(?<![a-z\d]){letter(column)} ?{row + 1}(?!\d)", self.request, re.I)
-        if (by_number or by_name) and not (self.last and self.last is self.raised):
+        if FIRST_ROWS <= row < top and not (by_number or by_name):
+            yield from self.look_for_row(row)
+        elif row < bottom - top or not (away > FAR or away > 1 and self.rng.random() < 0.5):
+            return
+        elif (by_number or by_name) and not (self.last and self.last is self.raised):
             at = {"sheet": self.now["chosen"]["sheet"], "cells": f"{letter(column if left <= column < right else left)}{row + 1}"}
             yield from self.name(at, lambda s: covers(s["chosen"], at))
         else:
