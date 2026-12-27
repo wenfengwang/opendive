@@ -36,7 +36,7 @@ class Typist(Person):
         if there and there["front"]:
             return
         if there or self.rng.random() < BY_BUTTON:
-            yield from self.click(self.eyes.button("terminal"), "go to the terminal" if there else "open the terminal", waits, patience=OPENING)
+            yield from self.click(self.button("terminal"), "go to the terminal" if there else "open the terminal", waits, patience=OPENING)
         else:
             yield from self.press("ctrl+alt+t", "open the terminal", waits, patience=OPENING)
 
