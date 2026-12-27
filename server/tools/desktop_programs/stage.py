@@ -103,7 +103,7 @@ class Stage:
     def stands(self, look: Row) -> bool:
         """Whether a setting stands in the program itself as it should. `look` has the steps that lead to it (`path`), the thing that it is set with (`control`) and how that has to be (`want`): `ticked`, what it `says`, or its `value`."""
         person, path, control, want = Person(self.eyes, random.Random(0)), look["path"], look["control"], look["want"]
-        found = lambda now: next((i for i in front(now)[1] if i["role"] == control["role"] and want.get("says") in (label(i), i.get("text"))), None) or find(now, control)
+        found = lambda now: next((i for i in front(now)[1] if i["role"] == control["role"] and "says" in want and want["says"] in (label(i), i.get("text"))), None) or find(now, control)
         item, opened = found(person.now), 0
         try:
             for one, then in zip(path, [*path[1:], control]) if item is None else ():

@@ -14,8 +14,8 @@ from typing import Any
 from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
 
-from .eyes import Box, Eyes, Row, calm
-from .steps import above, find, front, label, seen, spot
+from .eyes import Box, Eyes, Row, calm, digits
+from .steps import MENU, above, find, front, label, seen, some, spot
 
 SIZE = (1920, 1080)
 # For how many units at most somebody waits for what a click opens, for what the last click changes, and for a program to start.
@@ -33,6 +33,8 @@ BESIDE = 100
 # Things that do nothing when they are clicked.
 PLAIN = {"label", "static", "heading", "table cell", "image", "panel", "document frame", "progress bar", "level bar"}
 BUTTONS = {"push button", "button", "menu item"}
+# What the wheel changes instead of the place on the page, and how close to the edge of what has to move the pointer goes at most.
+TURNED, MARGINS, PLACES = {"spin button", "combo box", "slider", "scroll bar", "page tab"}, 0.08, 40
 # What can be selected already, and the ways in which something has no effect: a click beside the thing, on what is selected already or switched off, once instead of twice, and words that go nowhere.
 CHOSEN = ("tree item", "list item", "page tab", "table cell", "radio button")
 DEAD = ("beside", "chosen", "off", "single", "write")
@@ -103,6 +105,21 @@ class Person:
         shift = lambda a, b: (a + b) / 2 + self.rng.uniform(-near, near) * (b - a)
         return grid(shift(box[0], box[2]), shift(box[1], box[3]))
 
+    def spot(self, item: Row, step: Row) -> Box:
+        """Where to click on a thing."""
+        box = spot(item, step)
+        return digits(self.eyes.desktop.screen().pixels, box) if item["role"] == "spin button" and not {"at", "off"} & {*step} else box
+
+    def over(self, box: Box) -> tuple[int, int]:
+        """Where the pointer goes before the wheel is turned: anywhere on what has to move."""
+        left, top, right, bottom = box
+        turned = [i["box"] for i in front(self.now)[1] if i["role"] in TURNED]
+        for _ in range(PLACES):
+            x, y = left + self.rng.uniform(MARGINS, 1 - MARGINS) * (right - left), top + self.rng.uniform(MARGINS, 1 - MARGINS) * (bottom - top)
+            if not any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in turned):
+                break
+        return grid(x, y)
+
     def again(self, step: Row) -> Row | None:
         """What this step has used before, which may have another name since then."""
         role, box = self.known.get(str(step), ("", []))
@@ -123,7 +140,7 @@ class Person:
                     raise Stuck(f"{step} is not there")
                 box = seen(rows[len(rows) // 2])
                 if not grid(box[0], 0)[0] < self.pointer[0] < grid(box[2], 0)[0] or not grid(0, seen(rows[0])[1])[1] < self.pointer[1] < grid(0, seen(rows[-1])[3])[1]:
-                    yield from self.do(Hover(self.point(box, 0.15)), "point at the list", lambda look: True)
+                    yield from self.do(Hover(self.over(box)), "point at the list", lambda look: True)
                 yield from self.do(Scroll("y", -5), "scroll the list", lambda look, before=shows(self.now): shows(look) != before, 1)
                 continue
             if item is None:
@@ -137,7 +154,7 @@ class Person:
             part = clip if across else [max(clip[0], item["box"][0] - BESIDE), clip[1], min(clip[2], item["box"][2] + BESIDE), clip[3]]
             (left, top), (right, bottom) = grid(*part[:2]), grid(*part[2:])
             if not (left < self.pointer[0] < right and top < self.pointer[1] < bottom):
-                yield from self.do(Hover(self.point(part, 0.15)), "point at what has to move", lambda look: True)
+                yield from self.do(Hover(self.over(part)), "point at what has to move", lambda look: True)
             low, high, far = (clip[0], clip[2], (item["box"][0] + item["box"][2]) / 2) if across else (clip[1], clip[3], (item["box"][1] + item["box"][3]) / 2)
             away = far - (low + high) / 2
             ticks = max(1, min(MOST_TICKS, round(abs(away) / pixels)))
@@ -162,7 +179,7 @@ class Person:
             if top + 6 * LINE * bool(rolled) <= y and y + LINE <= bottom - 12:
                 break
             if not self.pointer or not grid(left, top)[0] < self.pointer[0] < grid(right, top)[0] or not grid(left, top)[1] < self.pointer[1] < grid(left, bottom)[1]:
-                yield from self.do(Hover(self.point([left + 100, top + 60, right - 100, bottom - 60], 0.15)), "point at the text", lambda look: True)
+                yield from self.do(Hover(self.over([left + 100, top + 60, right - 100, bottom - 60])), "point at the text", lambda look: True)
             ticks = max(-MOST_TICKS, min(MOST_TICKS, round((y - (top + bottom) / 2) / ROLL))) or (1 if y > top else -1)
             yield from self.do(Scroll("y", -ticks), f"scroll to line {step['line']}", None, 1)
             self.rolled[step["file"]] = max(0, min((step["lines"] - 1) * LINE, rolled + ticks * ROLL))
@@ -186,7 +203,7 @@ class Person:
             if clip[1] - 2 <= first[1] and last[3] <= clip[3] + 2:
                 return first, last
             if not (grid(*clip[:2])[0] < self.pointer[0] < grid(*clip[2:])[0] and grid(*clip[:2])[1] < self.pointer[1] < grid(*clip[2:])[1]):
-                yield from self.do(Hover(self.point(clip, 0.15)), "point at the text", lambda look: True)
+                yield from self.do(Hover(self.over(clip)), "point at the text", lambda look: True)
             away = first[1] - (clip[1] + clip[3]) / 2
             yield from self.do(Scroll("y", (-1 if away > 0 else 1) * max(1, min(MOST_TICKS, round(abs(away) / TICK_PIXELS)))), "scroll the text", None, 1)
         raise Stuck(f"{step['words'][:40]!r} does not come into view")
@@ -231,10 +248,14 @@ class Person:
         name = step.get("what") or label(item)[:60] or item["role"]
         if not usable(item):
             raise Stuck(f"{name} is switched off")
+        if do == "click" and item["role"] in CHOSEN and item.get("selected") and needs and not {*some(target.get("role"))} & {*BUTTONS, *MENU} and opened(self.now):
+            # The page is open already.
+            return
         if do == "write":
             # Whoever has just written there has the cursor in it already, and a click would change nothing.
             if self.wrote != self.known[str(step)] and (not item.get("focused") or item.get("text") and step.get("over")):
-                yield from self.do(Click(self.point(spot(item, step))), f"put the cursor into {name}", lambda look: True, box=spot(item, step))
+                box = self.spot(item, step)
+                yield from self.do(Click(self.point(box)), f"put the cursor into {name}", lambda look: True, box=box)
             if step.get("over") and (item.get("text") or item["role"] == "spin button"):
                 yield from self.do(Press("ctrl+a"), f"select what {name} says", lambda look: True)
             yield from self.do(TypeText(step["write"]), f"write into {name}", **end)
@@ -248,7 +269,8 @@ class Person:
             yield from self.do(Hover(self.point(spot(item, step))), f"point at {name}", **end)
         else:
             more = {"double": {"count": 2}, "triple": {"count": 3}, "right": {"button": "right"}}.get(do, {})
-            yield from self.do(Click(self.point(self.clear(spot(item, step))), **more), f"{'' if do == 'click' else do + ' '}click on {name}", **end, final=not step.get("undo", True), box=spot(item, step))
+            box = self.clear(self.spot(item, step))
+            yield from self.do(Click(self.point(box), **more), f"{'' if do == 'click' else do + ' '}click on {name}", **end, final=not step.get("undo", True), box=box)
 
     def clear(self, box: Box) -> Box:
         """The bar at the top of the desktop takes the clicks of whatever goes below it."""
