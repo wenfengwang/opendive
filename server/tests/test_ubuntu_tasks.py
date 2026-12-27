@@ -1,14 +1,17 @@
 import contextlib
 import csv
+import importlib
 import json
 import pickle
 import random
 import re
 import shutil
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -18,7 +21,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
-from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, turns  # noqa: E402
+from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -107,6 +110,10 @@ def made(folder, lang, office):
     (folder / f"{name}.json").write_text(json.dumps(plan(lang)), encoding="utf-8")
     files.build(folder / f"{name}.json", world, folder / "homes" / name, office)
     (folder / "homes" / name / "web.json").write_text(json.dumps(BROWSER[lang]), encoding="utf-8")
+    known, texts = terminal.put(json.loads((folder / "homes" / name / "files.json").read_text(encoding="utf-8")), terminal.sound(TEXTS[lang], lang), random.Random(1))
+    (folder / "homes" / name / "files.json").write_text(json.dumps(known), encoding="utf-8")
+    for path, there in texts.items():
+        (folder / "homes" / name / "home" / path).write_text(there, encoding="utf-8")
     return folder / "homes" / name
 
 
@@ -115,8 +122,34 @@ def person(request, tmp_path_factory):
     return made(tmp_path_factory.mktemp(request.param), request.param, Pretended())
 
 
+@pytest.fixture(scope="module", autouse=True)
+def shell():
+    """shell.py as it runs in the container, only with a home folder of this test and without LibreOffice."""
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as folder:
+        for name in ("uno", "com", "com.sun", "com.sun.star", "com.sun.star.beans", "com.sun.star.connection", "gi", "gi.repository"):
+            patch.setitem(sys.modules, name, MagicMock())
+        patch.syspath_prepend(str(TOOLS / "ubuntu_tasks"))
+        here = importlib.import_module("shell")
+        patch.setattr(here.inside, "HOME", Path(folder) / "home")
+        here.inside.HOME.mkdir()
+
+        def after(home, ways):
+            tar = Path(folder) / "home.tar"
+            tar.write_bytes(desk.packed(home))
+            return here.after({"home": tar, "ways": ways})
+
+        patch.setattr(Here, "after", staticmethod(after), raising=False)
+        yield
+    for name in ("shell", "inside"):
+        del sys.modules[name]
+
+
+class Here:
+    """In place of the shell in a container."""
+
+
 def picker(folder, seed=1, use="training", office=None, window=None):
-    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use, window)
+    return make.Picker(folder, office or Pretended(), random.Random(seed), KEPT_OUT, use, window, Here())
 
 
 def picked(p, count):
@@ -208,6 +241,7 @@ def test_every_function_of_daily_use_has_tasks_or_a_reason_why_not():
     views = {"Show files as": ["slot.files-view-mode-toggle"], "Show Hidden Files": ["view.show-hidden-files"], "Show Sidebar": ["app.show-hide-sidebar"], "Size of the icons": ["view.zoom-in", "view.zoom-out"], "Sort the folder Documents": [f"view.sort::{how}" for how in ("name", "name-desc", "modification-date", "modification-date-desc", "size", "type")]}
     have |= {("nautilus", id) for s in switches.SWITCHES for id in views.get(s.name, ())}
     have |= {("browsing", id) for id in browsing.BY_ID if id not in ("Bookmarks: Delete several", "Bookmarks: Delete folder", "Downloads: Delete several")}
+    have |= {("terminal", id.split()[0]) for id in terminal.BY_ID}
     listed = {(r["program"], r["function"]): r[why] for r in rows if r["menu"] != "Insert > Function"}
     assert {k for k, reason in listed.items() if not reason} == have
 
@@ -575,6 +609,167 @@ def test_a_name_on_the_screen_may_have_digits():
     assert "digits" in make.unspoken(known, "the tab Plan 2027", [], "take row 20")
 
 
+def test_a_picture_with_a_line_of_its_own_moves_what_is_below_it():
+    picture = lambda n, **more: {"at": {"paragraphs": [n, n]}, "name": "picture", "args": {"path": "a.png"} | more}
+    bold = lambda *at: {"at": {"paragraphs": [*at]}, "command": "Bold"}
+    after = lambda *steps: [s["at"].get("paragraphs", s["at"]) for s in make.moved([*steps])]
+    assert after(picture(4), bold(7, 7)) == [[4, 4], [7, 7]] and after(picture(4, below=True), bold(7, 7), bold(4, 4), bold(3, 6)) == [[4, 4], [8, 8], [4, 4], [3, 7]]
+    assert after(picture(4, below=True), picture(7, below=True), bold(8, 9), bold(5, 5)) == [[4, 4], [8, 8], [10, 11], [6, 6]]
+    assert after(picture(4, below=True), {"at": {"table": 0, "cells": "A1:B1"}, "command": "MergeCells"})[1] == {"table": 0, "cells": "A1:B1"}
+    whole, slide = {"at": {"paragraphs": "all"}, "command": "Bold"}, {"at": {"slide": 2}, "name": "picture", "args": {"path": "a.png", "below": True}}
+    assert make.moved([picture(4, below=True), whole])[1] == whole and make.moved([slide, slide]) == [slide, slide]
+
+
+def test_a_request_says_as_much_as_is_checked():
+    known = {"lang": "en", "files": {"service records.xlsx": {"tabs": [{"name": "Visits", "top": 0, "headings": ["Name", "Fee"], "rows": [["Mina Falk", 12]]}]}}}
+    row = {"function": "Italic", "place": {"kind": "row", "at": [{"sheet": "Visits", "rows": [2, 2]}], "says": "row 2, “Mina Falk”, in the tab “Visits”", "holds": "Mina Falk | 12"}}
+    task = lambda change, **start: {"app": "scalc", "functions": [change["function"]], "goal": {"file": "service records.xlsx"}, "changes": [change], "start": start}
+    assert "whole row" in make.slip(task(row), known, "in the service records, put mina falk in italics") and not make.slip(task(row), known, "put the row of mina falk in italics")
+    assert not make.slip(task(row, selected=True), known, "put this in italics please") and not make.slip(task(row | {"function": "DeleteRows"}), known, "take mina falk out of the service records")
+    table = {"function": "DefinePrintArea", "place": {"kind": "table", "at": [{"sheet": "Visits", "cells": "A1:B2"}], "says": "the whole table in the tab “Visits”", "holds": "Name, Fee"}}
+    for said in ("select the visits table so i can print just that", "print the whole visits table", "把就诊那张表打印出来"):
+        assert "not clear" in make.slip(task(table), known, said)
+    assert not any(make.slip(task(table), known, said) for said in ("when i print the visits tab, only the table should come out", "set the print area to the visits table", "选中就诊那张表，把它设成打印区域", "打印的时候只要就诊那张表"))
+    packed = {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Pictures/a.png", "says": "what is in the zip file now, but where it was before,"}, "value": None}
+    pack = {"app": "files", "functions": ["view.move-to-trash"], "goal": {}, "changes": [packed], "start": {}}
+    assert "not the zip file" in make.slip(pack, known, "zip the picture and throw the original zip file away") and not make.slip(pack, known, "zip the picture and throw the original away")
+
+
+def test_a_request_says_which_of_the_paragraphs_below_a_heading_is_meant():
+    text = {"blocks": [{"words": "Plan", "style": "Heading 1"}, {"words": "Water the beds early."}, {"words": "Check the pump."}, {"words": "Costs", "style": "Heading 1"}, {"words": "Hoses cost ten dollars."}, {"words": "Soil", "list": "bullets"}]}
+    at = lambda n, part: {"kind": "paragraph", "at": [{"paragraphs": [n, n]}], "says": f"paragraph 1 in the part “{part}”", "holds": text["blocks"][n]["words"]}
+    wrong = lambda n, part, said, function="Bold", this=False: make.of_several(at(n, part), text, function, said, this)
+    assert "which of the paragraphs" in wrong(1, "Plan", "make the paragraph under plan bold") and "which of the paragraphs" in wrong(1, "Plan", "把 plan 下面那段加粗")
+    assert not any(wrong(1, "Plan", said) for said in ("make the first paragraph under plan bold", "把 plan 下面第一段加粗", "under plan, make water the beds early bold", "make the pump paragraph bold"))
+    assert wrong(1, "Plan", "make this paragraph under plan bold") and not wrong(1, "Plan", "make this paragraph under plan bold", this=True) and not wrong(1, "Plan", "make the text under plan normal again", "no Bold")
+    assert not wrong(4, "Costs", "make the paragraph under costs bold") and "sounds like the end" in wrong(4, "Costs", "put the picture right below the costs section", "InsertGraphic")
+    assert not wrong(4, "Costs", "put the picture below the paragraph on costs", "InsertGraphic")
+
+
+GARDEN = {"kind": "docx", "blocks": [
+    {"words": "Garden Notes", "style": "Title"}, {"words": "Pump", "style": "Heading 1"}, {"words": "The pump needs a filter. Clean it in spring."}, {"words": "Order a second filter for the summer."},
+    {"words": "Costs per Month", "style": "Heading 1"}, {"words": "Every filter costs ten dollars."}, {"words": "filtering sand", "list": "bullets"}, {"table": [["Part", "Price"], ["Filter", "10"]]},
+]}
+
+
+def test_a_search_comes_across_words_inside_others_and_in_tables_and_a_reader_only_minds_whole_ones():
+    assert functions.found(GARDEN, "filter") == [2, 3, 5, 6, 7] and functions.standing(GARDEN, "filter") == [2, 3, 5, 7]
+    some = {(p["at"][0]["paragraphs"][0], p["at"][0]["words"]): p for p in functions.few_words(GARDEN, ("filter", "second filter", "pump", "clean", "Every filter costs ten"))}
+    assert some[5, "filter"]["found"] == [3, 5] and some[5, "filter"]["says"] == "the word “filter” in paragraph 1 in the part “Costs per Month”" and some[3, "second filter"]["found"] == [1, 1]
+    assert {*some} == {(2, "filter"), (2, "pump"), (3, "filter"), (3, "second filter"), (5, "filter")} and some[2, "pump"]["found"] == [2, 2]
+    assert [make.elsewhere_too(GARDEN, some[5, "filter"]["at"][0])[n]["paragraphs"] for n in (0, 1, 2)] == [[2, 2], [3, 3], [6, 6]]
+
+
+@pytest.mark.parametrize(("n", "words", "said", "wrong"), [
+    (5, "filter", "Make the word filter red in the costs section.", "which paragraph"), (5, "filter", "Make the word filter red in the text below costs.", ""), (5, "filter", "Make the word filter red.", "in which part"), (5, "filter", "In the pump section, make filter red.", "in which part"),
+    (2, "filter", "Under pump, cross out the word filter.", "which paragraph"), (3, "filter", "In the second paragraph under pump, cross out filter.", ""), (3, "filter", "Cross out filter where it comes up the second time.", ""),
+    (2, "filter", "Cross out the first filter.", ""), (3, "filter", "Cross out the first filter.", "counts these words wrongly"), (2, "filter", "Cross out the first filter under pump.", "counts from the top"),
+    (3, "filter", "Cross out filter, the second time it is mentioned.", ""), (3, "filter", "Cross out the third mention of filter.", "counts these words wrongly"), (3, "filter", "In the pump part, cross out the second mention of filter.", "counts from the top"), (2, "filter", "Cross out filter where it first appears.", ""), (5, "ten dollars", "Make ten dollars bold.", ""),
+])
+def test_a_request_says_in_which_of_several_places_a_few_words_are_meant(n, words, said, wrong):
+    place = {"kind": "words", "at": [{"paragraphs": [n, n], "words": words}], "says": "", "holds": GARDEN["blocks"][n]["words"]}
+    why = make.one_of_them(place, GARDEN, said)
+    assert wrong in why and bool(why) == bool(wrong)
+
+
+def test_the_places_of_the_same_words_are_counted_in_chinese_too():
+    text = {"blocks": [{"words": "值班安排", "style": "Heading 1"}, {"words": "监控室每天有人值班。"}, {"words": "设备检查", "style": "Heading 1"}, {"words": "先看监控室的屏幕。"}, {"words": "再锁好监控室。"}]}
+    why = lambda n, said: make.one_of_them({"at": [{"paragraphs": [n, n], "words": "监控室"}]}, text, said)
+    assert not any((why(1, "把值班安排下面的监控室加粗"), why(3, "把第二次出现的监控室加粗"), why(4, "把最后一个监控室加粗"), why(4, "设备检查下面第二段的监控室加个下划线")))
+    assert "in which part" in why(1, "把监控室加粗") and "which paragraph" in why(4, "把设备检查里的监控室加粗") and "wrongly" in why(4, "把第二处监控室加粗")
+
+
+NUMBERED = {"kind": "docx", "blocks": [
+    {"words": "一、教学回顾", "style": "Heading 1"}, {"words": "这学期一共上了四十节课。"}, {"words": "五、资源共享", "style": "Heading 1"}, {"words": "同事之间常常分享课件。"}, {"words": "课件放在一个文件夹里。"}, {"table": [["名称", "数量"], ["课件", "9"]]},
+]}
+
+
+@pytest.mark.parametrize(("n", "said", "wrong"), [
+    (4, "把第五部分资源共享里第二段的课件加粗", ""), (4, "把第二部分资源共享里第二段的课件加粗", "another part"), (4, "把资源共享里第一段的课件加粗", "another paragraph"), (4, "把五、资源共享下面第二个段落里的课件加粗", ""), (3, "把资源共享那一节第一自然段的课件加粗", ""),
+    (4, "在第五节课讲的资源共享里，把第二段的课件加粗", ""),
+])
+def test_a_request_numbers_paragraphs_and_parts_as_they_are(n, said, wrong):
+    place = {"kind": "words", "at": [{"paragraphs": [n, n], "words": "课件"}], "says": f"the words “课件” in paragraph {n - 2} in the part “五、资源共享”"}
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": place, "value": None}]}
+    why = make.misnumbered(task, {"files": {"a.docx": NUMBERED}}, said)
+    assert wrong in why and bool(why) == bool(wrong)
+
+
+def test_the_parts_of_a_text_without_numbers_are_counted():
+    task = lambda at, says: {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "Bold", "place": {"kind": "words", "at": [at], "says": says}, "value": None}]}
+    why = lambda n, said: make.misnumbered(task({"paragraphs": [n, n], "words": "filter"}, "the word “filter” in paragraph 1 in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, said)
+    assert not any((why(5, "Make filter bold in the first paragraph of the second section."), why(5, "In part two, make filter bold."), why(5, "Move filter in the costs per month section one place up.")))
+    assert "another part" in why(5, "Make filter bold in the first section.") and "another paragraph" in why(5, "Make filter bold in paragraph two under costs per month.")
+    assert not make.misnumbered(task({"table": 0, "cells": "A2"}, "row 2 of the table in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, "In the second section, make the first row of the table bold.")
+
+
+def test_a_double_click_selects_the_whole_word_that_is_meant():
+    text = {"kind": "docx", "blocks": [{"words": "Care", "style": "Heading 1"}, {"words": "The self-care plan names the garden's owner and the owner of the pump, and it is a good plan for all of them."}]}
+    assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "pump", "plan names"))} == {"pump", "plan names"}
+
+
+def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(person):
+    p = picker(person)
+    texts = {path: p.known["files"][path] for path in p.free("swriter")}
+    notes = {"InsertAnnotation": "ask Tom about it", "InsertFootnote": "as agreed in May"}
+    p.marked = {path: {w: notes for b in f["blocks"] if "style" not in b for w in functions.phrases(b.get("words", ""))[::3]} for path, f in texts.items()}
+    tasks = make.pick(p, 40, 5, ("few-words",))[0]
+    assert len(tasks) > 8 and all(t["what"] == "few words" and t["refused"] and t["begins"] not in make.THIS for t in tasks)
+    assert {c["function"] for t in tasks if "pair" not in t for c in t["changes"]} <= {*make.FEW_WORDS}
+    file = lambda t: p.known["files"][t["goal"]["file"]]
+    for place, text in ((c["place"], file(t)) for t in tasks for c in t["changes"]):
+        nth, many = place["found"]
+        assert functions.found(text, place["at"][0]["words"])[nth - 1] == place["at"][0]["paragraphs"][0] and many <= functions.MOST_FOUND
+        assert ("which of them is meant" in make.which_one(text, place)) == (len(functions.standing(text, place["at"][0]["words"])) > 1)
+    two = [t for t in tasks if len(t["changes"]) == 2]
+    assert two and all(t["changes"][0]["place"]["at"][0]["paragraphs"] != t["changes"][1]["place"]["at"][0]["paragraphs"] and t.get("together", False) == (len({*t["functions"]}) == 1) for t in two if "pair" not in t)
+    judged = lambda answer: make.cut_out(tasks[0] | {"changes": tasks[0]["changes"][:1]}, Says({"judged": answer}))
+    assert not judged("whole") and "(cut)" in judged("cut") and "(empty)" in judged("empty") and not make.cut_out(tasks[0] | {"what": ""}, Says())
+    assert {c["value"] for t in tasks for c in t["changes"] if c["function"] in notes} <= {*notes.values()}
+    assert "FontDialog color = " in make.answers(tasks[0], p.known)[0] and "FontDialog color = " not in make.answers(tasks[0] | {"what": ""}, p.known)[0]
+
+
+def test_what_a_model_would_mark_stands_in_the_text_and_its_notes_can_be_said():
+    answers = {"words": [" second filter, ", "ten euros"], "again": ["filter"], "single": []}, {"words": ["second filter"], "again": [], "single": ["pump"]}, {"notes": [{"words": "filter", "comment": "Check the size first.", "footnote": "costs 10 dollars"}, {"words": "pump", "comment": "why", "footnote": "bought in the spring"}]}
+    assert make.marked(GARDEN, Says(*answers), 1) == {"second filter": {}, "filter": {"InsertAnnotation": "Check the size first"}, "pump": {"InsertFootnote": "bought in the spring"}}
+
+
+@pytest.mark.parametrize(("said", "wrong"), [("去汇总那个表，把标题加粗", True), ("打开汇总，把里面的表格删掉", False), ("在汇总表示的部分加粗标题", False), ("open the 汇总 spreadsheet and make the title bold", True), ("去花费那个表，把标题加粗", False)])
+def test_nobody_calls_a_document_a_spreadsheet(said, wrong):
+    known = {"lang": "zh", "files": {"汇总.docx": {"kind": "docx", "blocks": [{"words": "一年", "style": "Title"}]}, "花费.xlsx": {"kind": "xlsx", "tabs": []}}}
+    task = {"app": "swriter", "goal": {"file": "汇总.docx"}, "start": {}, "functions": ["Bold"], "changes": [{"function": "Bold", "place": {"kind": "title", "at": [{"paragraphs": [0, 0]}], "says": "the title of the document"}, "value": None}]}
+    assert ("is no spreadsheet" in make.slip(task, known, said)) == wrong
+
+
+def test_whoever_knows_the_program_uses_its_most_common_word():
+    task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "UnderlineSingle"}]}
+    assert "下划线" in make.worded(task | {"words": "name"}, "zh")[0] and "单线" not in make.worded(task | {"words": "name"}, "zh")[0] and "单线" in make.worded(task | {"words": "outcome"}, "zh")[0]
+    assert not make.worded(task | {"words": "name", "changes": [{"function": "FontDialog color"}]}, "zh")
+
+
+def test_the_other_way_to_delete_begins_with_the_same_screen_and_ends_in_another_way(person, monkeypatch):
+    monkeypatch.setattr(make, "PAIRED", 1)
+    p = picker(person)
+    tasks = {t["id"]: t for t in make.pick(p, 24, 3, ("deleting",))[0]}
+    pairs = [(t, tasks[t["pair"]]) for t in tasks.values() if not t["id"].endswith("-near")]
+    assert len(pairs) > 15
+    for one, other in pairs:
+        assert one["start"] == other["start"] and one["changes"][0]["place"] == other["changes"][0]["place"] and {f.split()[0] for t in (one, other) for f in t["functions"]} == {"view.move-to-trash", "view.delete-permanently-menu-item"}
+        [trash], [good] = sorted((t["goal"]["ways"] for t in (one, other)), key=lambda ways: -len(ways[0]))
+        assert {k: v for k, v in trash.items() if v is None} == good and any(k.startswith("trash ") for k in trash)
+
+
+@pytest.mark.parametrize(("function", "said", "wrong"), [
+    ("view.move-to-trash", "put the boat photo in the trash", ""), ("view.move-to-trash", "delete the boat photo for good", "for good"), ("view.move-to-trash several", "把这三张照片彻底删掉", "for good"), ("view.move-to-trash", "把船的照片删掉", ""),
+    ("view.move-to-trash", "put boat dot jpg in the trash", "ending of a file"), ("view.move-to-trash", "把boat.jpg放进回收站", "ending of a file"),
+    ("view.delete-permanently-menu-item", "delete the boat photo", "not clear"), ("view.delete-permanently-menu-item", "delete the boat photo and don't put it in the trash", ""), ("view.delete-permanently-menu-item folder", "把船的文件夹删掉，不要放进回收站", ""), ("view.delete-permanently-menu-item", "把船的照片删掉", "not clear"),
+])
+def test_a_request_tells_the_trash_from_deleting_for_good(function, said, wrong):
+    task = {"app": "files", "functions": [function], "start": {"folder": "Pictures"}, "goal": {"ways": [{}]}, "changes": [{"function": function, "place": {"kind": "file", "path": "Pictures/boat.jpg", "says": ""}, "value": None}]}
+    why = make.slip(task, {"lang": "zh" if functions.chinese(said) else "en", "files": {}}, said)
+    assert wrong in why and bool(why) == bool(wrong)
+
+
 def test_slips_that_the_reading_model_lets_pass_are_refused():
     slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two", *(f"Part {c}" for c in "ABCDEFGHIJKLMNOPQRSTUV"))]
     known, up = {"lang": "en", "files": {"a.pptx": {"slides": slides}}}, {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
@@ -609,19 +804,8 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     assert not says("column", "用这两列做一张柱状图") and not says("bar", "用这两列做一张条形图") and not says("bar", "make a bar chart") and says("bar", "用这两列做一张柱状图") and says("column", "用这两列做一张条形图")
 
 
-def test_a_request_says_which_of_the_paragraphs_below_a_heading_is_meant():
-    text = {"blocks": [{"words": "Plan", "style": "Heading 1"}, {"words": "Water the beds early."}, {"words": "Check the pump."}, {"words": "Costs", "style": "Heading 1"}, {"words": "Hoses cost ten dollars."}, {"words": "Soil", "list": "bullets"}]}
-    at = lambda n, part: {"kind": "paragraph", "at": [{"paragraphs": [n, n]}], "says": f"paragraph 1 in the part “{part}”", "holds": text["blocks"][n]["words"]}
-    wrong = lambda n, part, said, function="Bold", this=False: make.of_several(at(n, part), text, function, said, this)
-    assert "which of the paragraphs" in wrong(1, "Plan", "make the paragraph under plan bold") and "which of the paragraphs" in wrong(1, "Plan", "把 plan 下面那段加粗")
-    assert not any(wrong(1, "Plan", said) for said in ("make the first paragraph under plan bold", "把 plan 下面第一段加粗", "under plan, make water the beds early bold", "make the pump paragraph bold"))
-    assert wrong(1, "Plan", "make this paragraph under plan bold") and not wrong(1, "Plan", "make this paragraph under plan bold", this=True) and not wrong(1, "Plan", "make the text under plan normal again", "no Bold")
-    assert not wrong(4, "Costs", "make the paragraph under costs bold") and "sounds like the end" in wrong(4, "Costs", "put the picture right below the costs section", "InsertGraphic")
-    assert not wrong(4, "Costs", "put the picture below the paragraph on costs", "InsertGraphic")
-
-
 def test_most_people_do_not_know_what_a_function_is_called():
-    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"style": "Heading 1", "words": "1. Next Steps"}]}}}
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"style": "Heading 1", "words": "1. Next Steps"}, {"words": "Call Tom."}]}}}
     task = {"app": "swriter", "goal": {"file": "a.docx"}, "functions": ["CommonAlignJustified"], "words": "outcome", "changes": [{"function": "CommonAlignJustified", "place": {"kind": "paragraph", "at": [{"paragraphs": [1, 1]}], "says": "paragraph 1"}}]}
     [name, *_] = make.names_of(task, "en")
     assert "does not know" in make.slip(task, known, f"please have the first paragraph {name}") and not make.slip(task | {"words": "name"}, known, f"please have the first paragraph {name}") and not make.slip(task, known, "make the first paragraph even on both sides")
@@ -630,7 +814,7 @@ def test_most_people_do_not_know_what_a_function_is_called():
 
 
 def test_slips_that_only_whoever_reads_the_file_can_see():
-    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": []}, "a.xlsx": {"kind": "xlsx", "tabs": []}}}
+    known = {"lang": "en", "files": {"a.docx": {"kind": "docx", "blocks": [{"words": "Plans", "style": "Title"}, {"words": "1. Next Steps", "style": "Heading 1"}]}, "a.xlsx": {"kind": "xlsx", "tabs": []}}}
     task = lambda function, kind, says, app="swriter", **more: {"app": app, "goal": {"file": "a.docx"}, "functions": [function], "changes": [{"function": function, "place": {"kind": kind, "at": [{"paragraphs": [1, 1]}], "says": says}, "value": more.pop("value", None)}], "start": {}} | more
     heading = task("Italic", "heading", "the heading “1. Next Steps”")
     assert "one line" in make.slip(heading, known, "make the next steps section italic") and not make.slip(heading, known, "make the heading next steps italic")
@@ -710,6 +894,34 @@ def test_all_but_one_is_what_comes_before_it_and_what_comes_after_it(where, but,
     known = {"files": {"a.xlsx": {"tabs": [{"name": "Costs", "top": 1, "headings": ["Who", "Fee", "Day"], "rows": [[w, n, n] for n, w in enumerate(("Mill", "Farm", "Garage", "Dairy", "Smithy"))]}]}}}
     answer = {"file": "a.xlsx", "tab": "Costs", "where": where, "except": but}
     assert [a["where"] for a in make.left_out(known, answer)] == (parts or [where])
+
+
+def test_all_but_one_part_of_a_table_may_take_its_title_and_its_totals_along():
+    rows = [[w, n, n + 1, n + 2] for n, w in enumerate(("Mill", "Farm", "Garage", "Dairy", "Smithy"))]
+    tab = {"name": "Costs", "title": "What it cost", "top": 2, "headings": ["Who", "Fee", "Days", "Miles"], "rows": rows, "below": [["Sum", 10, "", 20]]}
+    for t in (tab, tab | {"below": []}):
+        there = {(1, "A")} | {(r, c) for r, row in enumerate([t["headings"], *rows, *t["below"]], 2) for c, v in zip("ABCD", row) if v != ""}
+        for place in (p for p in functions.calc_places({"kind": "xlsx", "tabs": [t]}) if p.get("but")):
+            covered = set()
+            for at in (at for p in (place, *([place["rest"]] if "rest" in place else [])) for at in p["at"]):
+                a, b = at.get("columns") or (re.findall("[A-Z]", at["cells"]) if "cells" in at else ("A", "D"))
+                x, y = at.get("rows") or (map(int, re.findall(r"\d+", at["cells"])) if "cells" in at else (1, 99))
+                covered |= {(r, c) for r, c in there if a <= c <= b and x <= r <= y}
+            left = there - covered
+            if "all columns" in place["says"]:
+                assert left == {(r, c) for r, c in there if c == place["says"].split("column ")[1][0]}
+            elif "all rows" in place["says"]:
+                assert len({r for r, _ in left}) == 1
+            else:
+                assert len({r for r, c in left if c == place["says"].split("column ")[1][0]} - {1}) == 1
+
+
+def test_whoever_deletes_all_rows_but_one_keeps_the_headings(person):
+    p = picker(person)
+    path, place = next((path, x) for path, places in p.places.items() for x in places if x["kind"] == "some rows" and "rest" in x)
+    far = lambda function: [at for at in place["at"] if p.too_much(path, {"function": function, "place": place}, at)]
+    first = place["at"][0]["rows"][0]
+    assert [min(map(int, re.findall(r"\d+", str(at.get("rows") or at["cells"])))) < first for at in place["at"]] == [at in far("DeleteRows") for at in place["at"]] and far("DeleteRows") and not far("Bold")
 
 
 def test_all_points_of_a_list_but_one_are_the_others():
@@ -870,7 +1082,7 @@ def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
         file = p.known["files"][case.path]
         return {"sounds": "vague", "now": "it is so", "changes": [{"change": make.called(c["function"]), "file": case.path, "tab": c["place"]["at"][0]["sheet"], "where": [*make.named(file, c["place"])[1]][0], "value": c["value"], "source": ""} | other]}
 
-    said, a, b = "如果超过了就标红，没超过就标绿" if zh else "make it red if it is over the limit and green otherwise", *tasks
+    said, a, b = "如果超过了就把那一行标红，没超过就标绿" if zh else "make the row red if it is over the limit and green otherwise", *tasks
     writer, reader = Says({"request": said}, {"request": said}), Says(heard(a), heard(a), heard(a), heard(b))
     assert either.say(case, tasks, mine, writer, reader, random.Random(1)) == {"request": said, "tries": 2} and len(reader.asked) == 4 and "Earlier tries were no good" in writer.asked[1]
 
@@ -1256,6 +1468,20 @@ def test_switches_start_as_something_else_than_what_is_asked_for():
 
 # The pages of the web browser.
 
+TEXTS = {
+    "en": {
+        "list": {"file": "seeds to order", "lines": ["Runner beans", "Early carrots", "Winter kale", "Sweet peas", "Red onions", "Leeks", "Dwarf sunflowers", "Beetroot", "Parsnips", "Chard", "Broad beans", "Lettuce"], "more": ["Spring cabbage", "Radishes"]},
+        "notes": {"file": "allotment", "lines": ["ask Tom about the shed key", "the water is off until March", "bring the long rake back", "new compost comes on Friday", "paint the gate before winter", "swap two beds with the neighbours", "look for the blue bucket"], "more": ["order netting for the peas"]},
+        "log": {"file": "greenhouse", "messages": ["door open", "door closed", "heater started", "heater stopped", "fan failure at the back", "failure of the pump", "tank full"], "problem": "failure"},
+        "script": {"file": "tidy", "lines": ["mkdir -p copies", "cp *.txt copies", "echo done"]}, "names": ["pump trouble", "what is here", "both lists", "short list"],
+    },
+    "zh": {
+        "list": {"file": "要买的种子", "lines": ["豇豆", "早熟胡萝卜", "羽衣甘蓝", "甜豌豆", "红洋葱", "大葱", "矮向日葵", "甜菜", "防风草", "牛皮菜", "蚕豆", "生菜"], "more": ["春甘蓝", "樱桃萝卜"]},
+        "notes": {"file": "菜地备忘", "lines": ["问老唐工具房的钥匙在哪", "三月以前没有水", "把长耙子还回去", "周五送新的堆肥来", "入冬前把门刷一遍", "和邻居换两块地", "找一下蓝色的水桶"], "more": ["给豌豆订一张网"]},
+        "log": {"file": "温室记录", "messages": ["门已打开", "门已关上", "加热器启动", "加热器停止", "后面的风扇故障", "水泵故障", "水箱已满"], "problem": "故障"},
+        "script": {"file": "整理", "lines": ["mkdir -p 副本", "cp *.txt 副本", "echo 好了"]}, "names": ["水泵的问题", "这里有什么", "两份合在一起", "短清单"],
+    },
+}
 WEB = {
     "bookmarks": [
         ["Bookmarks bar", [["Travel", [["Night trains in Europe", "https://railnotes.com/night-trains"], ["Packing list for a weekend", "https://railnotes.com/packing-list"]]], ["Tide times", "https://harbour.org/tides"]]],
@@ -1325,7 +1551,11 @@ def test_a_request_about_the_browser_is_understood_by_the_names_of_things(lang):
     one = [asked("Downloads: Delete from history", "download", "garlic")]
     assert not browsing.slip(one, "take the garlic guide off the download list") and not browsing.slip(one, "把大蒜指南从下载列表里去掉")
     assert browsing.slip(one, "delete the garlic guide") and browsing.slip(one, "把下载列表里大蒜指南那个 pdf 文件删掉") and not browsing.slip(one, "把下载列表里大蒜指南那个文件删掉，文件本身保留") and not browsing.slip(one, "从下载列表里删掉大蒜指南，别删文件")
+    assert not browsing.slip(one, "把书签里的花园文件夹删掉，再从下载列表里去掉大蒜指南"), "a folder is no file"
     assert browsing.slip([], "delete all of gardenpath.com") and browsing.slip([], "清除gardenpath.com的历史记录")
+    recent = [{"function": "History: Delete browsing data", "place": {"kind": "history", "path": "", "says": "the history of the web browser"}, "value": "last 7 days"}]
+    assert browsing.slip(recent, "浏览记录只留最近七天的，其他都删掉") and browsing.slip(recent, "keep the last seven days of my history and clear the rest")
+    assert not browsing.slip(recent, "把最近七天的浏览记录清掉") and not browsing.slip(recent, "clear my history of the last seven days, but leave the downloads alone")
 
 
 def test_what_is_made_up_for_the_browser_has_no_real_sites_and_nothing_twice():
@@ -1334,6 +1564,72 @@ def test_what_is_made_up_for_the_browser_has_no_real_sites_and_nothing_twice():
     assert browsing.sound(bad, "zh") == good
     with pytest.raises(ValueError):
         browsing.sound(good | {"folders": good["folders"][:2]}, "zh")
+
+
+def typed_tasks(folder):
+    return [t for seed in range(2) for t in make.pick(picker(folder, seed), 40, seed, ("terminal",))[0]]
+
+
+def test_what_is_typed_in_the_terminal_leads_to_the_goal_and_other_things_do_not(person):
+    some = typed_tasks(person)
+    assert len({f for t in some for f in t["functions"]}) > 16 and {t["begins"] for t in some} == {"shown", "elsewhere", "far", "nothing", "behind"}
+    assert all(t["refused"] and all(set(x) in ({"type"}, {"keys"}) for x in t["commands"]) for t in some)
+    wanted = lambda v: v["is"] if isinstance(v, dict) and "is" in v else v
+    for t in (t for t in some if "nano" not in t["functions"]):
+        there = Here.after(person / "home", [[f"cd {terminal.typed(t['start'].get('terminal', ''))}", *(x["type"] for x in t["commands"])]])[0]
+        assert any({*there} == {*way} and all(compare.same(k, there[k], wanted(v)) for k, v in way.items()) for way in t["goal"]["ways"]), t
+
+
+def test_a_path_is_typed_from_where_somebody_is():
+    here = "Documents/Lake Trip"
+    assert terminal.typed(f"{here}/map.pdf", here=here) == "map.pdf" and terminal.typed(f"{here}/old map.pdf", here=here) == '"old map.pdf"'
+    assert terminal.typed(here, "*.pdf", here) == "*.pdf" and terminal.typed(here, "*.pdf") == '"Documents/Lake Trip"/*.pdf' and terminal.typed(here, here=here) == "."
+    assert terminal.typed("Downloads/a b.zip", here=here) == '~/"Downloads/a b.zip"' and terminal.typed("Downloads", "*.zip", here) == "~/Downloads/*.zip"
+
+
+def test_a_list_of_names_may_have_any_order_and_a_text_any_capitals():
+    names = {"names": ["b.pdf", "Old Lists"]}
+    assert compare.same("files a.txt", {"text": ["./Old Lists/", "Documents/b.pdf"]}, names) and not compare.same("files a.txt", {"text": ["b.pdf"]}, names) and not compare.same("files a.txt", "folder", names)
+    assert compare.same("files a.txt", {"text": ["runner beans."]}, {"text": ["Runner beans"]}) and not compare.same("files a.txt", {"text": ["Runner beans", "Leeks"]}, {"text": ["Leeks", "Runner beans"]})
+
+
+def asked_for(function, kind, path="Documents/Garden/a.txt", value=(), **place):
+    return {"function": function, "place": {"kind": kind, "path": path, "says": f"“{path}”"} | place, "value": dict(value)}
+
+
+def test_nobody_asks_for_two_things_in_the_terminal_that_get_in_each_others_way():
+    away, names = asked_for("mv several", "files of a sort", "Documents/Garden", {"to": "Desktop"}, paths=["Documents/Garden/a.txt"], end="txt"), asked_for("ls", "folder", "Documents/Garden", {"name": "all"})
+    gone, came = {"files Documents/Garden/a.txt": None, "files Desktop/a.txt": "x"}, {"files Documents/Garden/all.txt": {"text": ["a.txt"]}}
+    assert terminal.clash([away, names], [gone, gone | came]) and terminal.clash([away, asked_for("rm", "file")], [gone, gone])
+    assert not terminal.clash([away, asked_for("mkdir", "folder", "Downloads", {"name": "new"})], [gone, gone | {"files Downloads/new": "folder"}])
+    assert terminal.clash([names, asked_for("mkdir", "folder", "Documents/Garden", {"name": "new"})], [came, came | {"files Documents/Garden/new": "folder"}])
+
+
+def test_a_request_for_the_terminal_is_understood_by_what_it_is_about():
+    empty = {"ending": "", "name": "", "to": "", "line": "", "word": "", "number": 0}
+    copies = asked_for("cp several", "files of a sort", "Documents/Garden", {"to": "Desktop/Old Lists"}, end="pdf")
+    assert not terminal.understood(copies, empty | {"path": "Documents/Garden/*.pdf", "ending": "pdf", "to": "Desktop/Old Lists"}) and terminal.understood(copies, empty | {"path": "Documents/Garden", "to": "Desktop/Old Lists"})
+    some = asked_for("tail", "long text", value={"number": 10, "name": "short list"})
+    assert not terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 10, "name": "Short list.txt"}) and terminal.understood(some, empty | {"path": "Documents/Garden/a.txt", "number": 5, "name": "short list"})
+    line, shown = asked_for("echo", "text", value={"line": "Radishes"}), {"terminal": "Documents"}
+    assert not terminal.slip([line], shown, "put radishes at the end of the list") and terminal.slip([line], shown, "put radishes on the list") and terminal.slip([line], {}, "put radishes at the end of the list")
+    assert not terminal.slip([line], {}, "用终端在清单最后加一行樱桃萝卜") and terminal.slip([line], shown, "grep the list and put radishes at the end")
+    both = [asked_for("mkdir", "folder", "Downloads", {"name": "new"}), line]
+    assert terminal.slip(both, {}, "make a folder called new in downloads. then open the terminal and put radishes at the end of the list") and not terminal.slip(both, {}, "in the terminal, make a folder called new in downloads. then put radishes at the end of the list")
+
+
+def test_something_that_no_command_does_is_not_understood(person):
+    task, known = next(t for t in typed_tasks(person) if len(t["changes"]) == 1), json.loads((person / "files.json").read_text(encoding="utf-8"))
+    heard = {"change": "other", "path": "", "ending": "", "name": "", "to": "", "line": "", "word": "", "number": 0}
+    assert make.misread(known, task, {"sounds": "clear", "changes": [heard]}, None)
+
+
+def test_texts_that_cannot_be_typed_or_looked_for_are_refused():
+    good = TEXTS["en"]
+    assert terminal.sound(good, "en")["names"] == good["names"]
+    for bad in ({"log": good["log"] | {"problem": "door is"}}, {"script": good["script"] | {"lines": ["rm *", "echo done"]}}, {"script": good["script"] | {"lines": ["echo $HOME", "echo done"]}}, {"names": ["tidy", "seeds to order", "allotment"]}, {"list": good["list"] | {"more": ["Leeks"]}}):
+        with pytest.raises(ValueError, match="."):
+            terminal.sound(good | bad, "en")
 
 
 def test_tasks_on_the_pages_of_the_browser_begin_in_many_ways(person, tmp_path):
@@ -1384,11 +1680,7 @@ def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
 
 
 # On real desktops.
-    assert not browsing.slip(one, "把书签里的花园文件夹删掉，再从下载列表里去掉大蒜指南"), "a folder is no file"
 
-    recent = [{"function": "History: Delete browsing data", "place": {"kind": "history", "path": "", "says": "the history of the web browser"}, "value": "last 7 days"}]
-    assert browsing.slip(recent, "浏览记录只留最近七天的，其他都删掉") and browsing.slip(recent, "keep the last seven days of my history and clear the rest")
-    assert not browsing.slip(recent, "把最近七天的浏览记录清掉") and not browsing.slip(recent, "clear my history of the last seven days, but leave the downloads alone")
 
 @pytest.fixture(scope="module", params=["en", "zh"])
 def real(request, tmp_path_factory):
@@ -1725,3 +2017,33 @@ def test_what_is_right_in_one_half_is_known_in_the_other_half(ada, kind, tmp_pat
                     desk.calm(d)
                 end = task.look()
                 assert (end["done"], end.get("instead", False)) == (done, not done and "instead" in here), (here["look"], end)
+
+
+TRIED_IN_THE_TERMINAL = "mv several", "ls", "nano", "rm folder", "chmod", "bash"
+
+
+@pytest.fixture(scope="module")
+def for_the_terminal(ada):
+    with desk.Office() as office, desk.Shell() as shell, pytest.MonkeyPatch.context() as only:
+        only.setattr(terminal, "ACTIONS", [terminal.BY_ID[f] for f in TRIED_IN_THE_TERMINAL])
+        some = make.pick(make.Picker(ada, office, random.Random(1), KEPT_OUT, shell=shell), 60, 1, ("terminal",))[0]
+    return [t for t in some if t["begins"] in ("shown", "elsewhere", "nothing")]
+
+
+@container
+@pytest.mark.parametrize("function", TRIED_IN_THE_TERMINAL)
+def test_what_is_typed_in_the_terminal_is_found_among_the_files(ada, for_the_terminal, function):
+    task = next(t for t in for_the_terminal if function in t["functions"])
+    for all_of_it in (True, False):
+        with Desktop(Ubuntu(for_training=True)) as d:
+            begun = desk.Started(d, task, ada.parent)
+            if "terminal" not in task["start"]:
+                d.act({"type": "computer.hotkey", "keys": ["ctrl", "alt", "t"]})
+                desk.calm(d)
+            only_looks = [c for c in task["commands"] if re.match("(cd|ls|cat) ?[^>]*$", c.get("type", ""))]
+            for one in task["commands"] if all_of_it else only_looks:
+                d.act({"type": "computer.hotkey", "keys": one["keys"]} if "keys" in one else {"type": "computer.text", "text": one["type"]})
+                if "type" in one:
+                    d.act({"type": "computer.hotkey", "keys": ["enter"]})
+                desk.calm(d)
+            assert (end := begun.look())["done"] is all_of_it, (task, end)

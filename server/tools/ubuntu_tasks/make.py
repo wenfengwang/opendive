@@ -74,6 +74,8 @@ SEEN = 12
 # What is done with a few words that have to be found, how often it is a single word, how often it stands in other places too, how often people say which one it is by counting, and how often there are two.
 FEW_WORDS = ("Bold", "UnderlineSingle", "Strikeout", "FontDialog color", "InsertAnnotation", "InsertFootnote")
 ONE_WORD, IN_SEVERAL, COUNTED, TWICE = 0.35, 0.3, 0.35, 0.3
+# How many of them get a comment and a footnote.
+NOTED = 16
 # Which of several places is meant: the first, the second, the third or a later one.
 NTH_OF_THEM = (0.3, 0.3, 0.3, 0.1)
 # How often a request is about what is selected or where the cursor stands, how often it gets a second one that sounds like it but asks for something else, and how often it does without the words of the program.
@@ -2167,15 +2169,17 @@ def pointless(task: Row, known: Row, *models: Model) -> str:
 
 
 def marked(file: Row, model: Model, seed: int) -> Row:
-    """The few words and the single words of a text that a model thinks its owner could want to mark, some of them in more than one place, each with a comment and a footnote if there is a good one."""
+    """The few words and the single words of a text that a model thinks its owner could want to mark, some of them in more than one place, and some with a comment and a footnote if there is a good one."""
     zh = chinese(texts := "\n".join(b["words"] for b in file["blocks"] if "words" in b))
     lang, clean = "zh" if zh else "en", lambda w: w.strip(" .,;:!?，。；：、！？“”\"")
     form = record(words=listed(text(40), 1, 16), again=listed(text(40), 0, 8), **({} if zh else {"single": listed(text(24), 0, 12)}))
-    out: Row = {w: {} for some in ask(model, SAY["marked"]["who"], SAY["marked"][lang].format(text=texts), form, 0.6, seed).values() for x in some if (w := clean(x)) in texts}
-    asked = SAY["marked"]["notes"].format(text=texts, language=LANGUAGES[lang], words="\n".join(f"- {w}" for w in out))
-    for note in ask(model, SAY["marked"]["who"], asked, record(notes=listed(record(words=text(40), comment=text(60), footnote=text(60)), 1, 40)), 0.6, seed, 3000)["notes"] if out else ():
+    listing = [ask(model, SAY["marked"]["who"], SAY["marked"][lang].format(text=texts), form, 0.6, seed + n) for n in range(2)]
+    out: Row = {w: {} for some in listing for group in some.values() for x in group if (w := clean(x)) in texts}
+    noted = random.Random(seed).sample([*out], min(len(out), NOTED))
+    asked = SAY["marked"]["notes"].format(text=texts, language=LANGUAGES[lang], words="\n".join(f"- {w}" for w in noted))
+    for note in ask(model, SAY["marked"]["who"], asked, record(notes=listed(record(words=text(40), comment=text(60), footnote=text(60)), 1, NOTED)), 0.6, seed, 2000)["notes"] if noted else ():
         said = {id: clean(note[kind]) for id, kind in (("InsertAnnotation", "comment"), ("InsertFootnote", "footnote"))}
-        out |= {w: {id: x for id, x in said.items() if re.fullmatch("[\u4e00-\u9fff]{4,16}" if zh else r"[A-Za-z][a-z']*( [A-Za-z][a-z']*){1,8}", x)} for w in out if w == clean(note["words"])}
+        out |= {w: {id: x for id, x in said.items() if re.fullmatch("[\u4e00-\u9fff]{4,16}" if zh else r"[A-Za-z][a-z']*( [A-Za-z][a-z']*){1,8}", x)} for w in noted if w == clean(note["words"])}
     return out
 
 
@@ -2242,7 +2246,7 @@ def tasks(folder: Path, office: Office, window: Window, shell: Shell, writer: Mo
     """Tasks for one person with their requests, and the reasons why others have none."""
     picker = Picker(folder, office, random.Random(f"{folder.name} {seed}"), kept_out, use, window, shell)
     if "few-words" in what:
-        picker.marked = {path: marked(picker.known["files"][path], writer, 10 * seed) | marked(picker.known["files"][path], writer, 10 * seed + 1) for path in picker.free("swriter")}
+        picker.marked = {path: marked(picker.known["files"][path], writer, 10 * seed) for path in picker.free("swriter")}
     picked, given_up = pick(picker, count, seed, what)
 
     def one(task: Row, like: str = "") -> Row | str:

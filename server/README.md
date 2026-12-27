@@ -137,13 +137,16 @@ With `absent` a request is about something that isn't there. A program takes one
 
 ### Training tasks for real programs
 
-`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the settings of the computer and those of the web browser. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
+`tools/ubuntu_tasks/` does the same for the real programs on the [Ubuntu desktop](tools/desktops/README.md): LibreOffice Calc, Writer and Impress, the file manager, the terminal, the settings of the computer, and the web browser with its settings, bookmarks, history and downloads. Every person has a home folder with files that LibreOffice itself has made. Programs choose what has to change and how the screen looks at the start, an open-weight model writes the request, and a second one has to understand it.
 
 ```sh
 # What is in the files of every person that task_maker has made up.
 python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 # The files, in home folders.
 python -m ubuntu_tasks homes plans worlds homes
+# What the web browser of everybody remembers, and plain text files to work on in the terminal. Without them there are no such tasks.
+python -m ubuntu_tasks web homes --writer WRITER.sock
+python -m ubuntu_tasks texts homes --writer WRITER.sock
 # The tasks. No training task needs a command on the list that is kept for exams.
 python -m ubuntu_tasks tasks homes made.jsonl --each 20 --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # The same for work with tables only: formulas, long columns, two places at once, empty cells, and numbers from another file.
@@ -164,6 +167,9 @@ python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
 - The result has to be visible. LibreOffice shows the file in a window before and after every change, and `alters` in a change is the share of the screen that looks different. A task is dropped if nothing does, or if a number no longer fits its column.
 - A task starts with the place selected, in sight, out of sight, on another tab, behind another file or behind a dialog. In others the file is not open yet or no window is open at all. The request names a file only if it is not on the screen.
 - No task may repeat one that we only test with. [`osworld near`](tools/osworld/README.md#keep-training-tasks-away-from-the-tests) names those that come too close to OSWorld, and `keep --without` leaves them out.
+- `--what few-words` is for a few words, or one, that have to be found in a text first. In some of these tasks the same words stand in up to five places, and the request says which place is meant. `found` is which one of them a search comes to, and how many there are.
+- `--what deleting` makes pairs for the same file and the same screen: one request wants it in the trash, and the other one wants it gone for good.
+- A task in the terminal has its `commands`. They use only what is on the list of daily use, list a folder before they type a name from it, and look at the result of every change. Only the files in the end count, so other commands may lead there too.
 - A home folder can also hold files from elsewhere. In its `contents.json` such a file has its `source`, `version` and `license`, which are repeated in every task about it, and the `names` of people in it, which no request says.
 
 ```python
