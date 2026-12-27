@@ -552,7 +552,7 @@ def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, requ
         assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
 
 
-@pytest.mark.parametrize("reach", ["reach_first_line", "reach_end"])
+@pytest.mark.parametrize("reach", ["reach_first_line", "reach_beginning"])
 def test_if_no_letter_can_be_seen_it_says_so(monkeypatch, reach):
     monkeypatch.setattr(person_module, "visible", lambda box, page: False)
     person = Person(office := SmallWriter(*TEXT), KNOWN, random.Random(1))
@@ -612,33 +612,18 @@ def test_the_cursor_gets_in_front_of_a_paragraph_by_a_key():
         assert writer.ends == [[3, 0], [3, 0]] and isinstance(person.last, Press)
 
 
-@pytest.mark.parametrize("n, keys", [(2, ["ctrl+down", "left"]), (len(TEXT) - 1, ["ctrl+end"])])
-def test_the_cursor_gets_behind_a_paragraph_without_a_click_on_its_last_line(n, keys):
+@pytest.mark.parametrize("n, keys", [(1, [["home", "shift+end", "end"]]), (2, [["ctrl+up", "ctrl+shift+down", "end"]]), (len(TEXT) - 1, [["ctrl+end"], ["home", "shift+end", "end"]])])
+@pytest.mark.parametrize("planned", [[], ["beside"]])
+def test_a_paragraph_is_selected_before_the_cursor_goes_to_its_end(n, keys, planned):
     lines = set()
     for seed in range(20):
         writer = SmallWriter(*TEXT)
         person, moves = Person(writer, KNOWN, random.Random(seed)), []
+        person.planned = [*planned]
         hurry(writer, person, person.reach({"paragraphs": [n, n], "cursor": "end"}, "InsertPagebreak"), seen=lambda move, look, right: moves.append(move))
-        assert writer.ends == [[n, len(TEXT[n])]] * 2 and [m.action.keys for m in moves if isinstance(m.action, Press)] == keys
+        assert writer.ends == [[n, len(TEXT[n])]] * 2 and (planned or [m.action.keys for m in moves if isinstance(m.action, Press)] in keys)
         lines |= {m.action.point[1] for m in moves if isinstance(m.action, Click)}
     assert len(lines) > 2 or n != 2
-
-
-def test_a_new_line_below_the_wrong_paragraph_is_seen_and_taken_back():
-    for seed in range(12):
-        writer = SmallWriter(*TEXT)
-        person, moves = Person(writer, KNOWN, random.Random(seed), slips=["beside"]), []
-        person.final = True
-
-        def below():
-            yield from person.line_below_another(2)
-            yield from person.reach({"paragraphs": [2, 2], "cursor": "end"}, "picture")
-            yield from person.start_line(3)
-
-        hurry(writer, person, below(), seen=lambda move, look, right: moves.append(move))
-        wrong = [move.what for move in moves if move.slip]
-        assert writer.text == (*TEXT[:3], "", *TEXT[3:]) and wrong[0] == "click anywhere into the paragraph" and wrong[-1] == "start a new line"
-        assert moves[len(wrong)].what == "take it back" and moves[-1].what == "start a new line"
 
 
 @pytest.mark.parametrize("n, words, slips", [
@@ -928,6 +913,29 @@ def test_in_an_empty_line_it_goes_on_when_the_cursor_can_be_seen_and_nobody_lear
     wrote, hand = perform(Writing(), codec, write, 9)
     first, second = [n for n, action in enumerate(wrote) if action][:2]
     assert second == first + 4 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(first + 1, second)) and not hand.missed
+
+
+class Thin(SmallWriter):
+    """All that can be seen of the text is its cursor, a thin line."""
+
+    def screen(self):
+        pixels = np.full((1080, 1920, 3), 255, np.uint8)
+        left, top, _, bottom = self.box(*self.ends[1])
+        pixels[top:bottom, left] = 0
+        return SimpleNamespace(pixels=pixels)
+
+
+def test_when_only_the_cursor_has_moved_it_goes_on_at_once(codec, monkeypatch):
+    monkeypatch.setattr(pace, "WAITS", {3: 1})
+    monkeypatch.setattr(pace, "LATE_LATER", 0)
+
+    def down(person):
+        for n in (1, 2, 3):
+            yield from person.press("ctrl+down", "go to the next paragraph", lambda s, n=n: s["chosen"]["from"] == [n, 0])
+
+    wrote, _ = perform(Thin(*TEXT), codec, down, 9)
+    first, second, third = [n for n, action in enumerate(wrote) if isinstance(action, Press)]
+    assert (second, third) == (first + 1, first + 2)
 
 
 def test_after_tries_in_vain_there_are_quiet_seconds_that_nobody_learns(codec):

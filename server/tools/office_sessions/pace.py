@@ -77,6 +77,12 @@ def same(before: Row, after: Row) -> bool:
     return all(before[k] == after[k] for k in ("title", "chosen", "undo")) and all(len(before[k]) == len(after[k]) for k in ("menus", "windows"))
 
 
+def only_the_cursor(before: Row, after: Row) -> bool:
+    """Whether nothing has happened in a text but that its cursor stands somewhere else. In the picture that is a thin line."""
+    alone = [s["chosen"].get("from") and s["chosen"]["from"] == s["chosen"].get("to") for s in (before, after)]
+    return bool(all(alone)) and before["chosen"]["from"] != after["chosen"]["from"] and same(before | {"chosen": after["chosen"]}, after)
+
+
 def on_grid(box: Sequence[float]) -> list[int]:
     """A box of pixels on the grid of the model. Each whole point in it is inside of the thing."""
     (left, top, right, bottom), (width, height) = box, SIZE
@@ -218,8 +224,8 @@ class Pace:
                 self.waited += 1
                 return None
             changed = changes(self.shown, self.screen) & ~self.blinks_at
-            typed = isinstance(self.move.action, TypeText) and changed.any()
-            if self.waits and not (changed.mean() > LITTLE or right and (typed or np.count_nonzero(changed) > CARET_PIXELS)):
+            little = changed.any() and (isinstance(self.move.action, TypeText) or only_the_cursor(self.person.now, look))
+            if self.waits and not (changed.mean() > LITTLE or right and (little or np.count_nonzero(changed) > CARET_PIXELS)):
                 self.waits -= 1
                 return None
             if self.move.caret and self.unlit < LONGEST and (box := self.move.caret()) and not lit(self.screen, box):
