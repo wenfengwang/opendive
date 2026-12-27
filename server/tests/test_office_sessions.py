@@ -986,10 +986,6 @@ def talked(codec, monkeypatch, row, seed, units=40):
     return office, wrote, hand, user
 
 
-def value(at, words):
-    return {"at": {"sheet": "One", "cells": at}, "name": "value", "args": {"value": words}}
-
-
 def test_another_value_is_written_over_the_first_one_without_taking_that_back(codec, monkeypatch):
     for seed in range(4):
         line = {"kind": "correct", "text": "wait make that twelve", "when": {"done": 1, "into": False}, "undo": [], "over": [0], "changes": task(value("B2", "twelve"), SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve"), SECOND]]}}
@@ -1000,6 +996,22 @@ def test_another_value_is_written_over_the_first_one_without_taking_that_back(co
         drop = {"kind": "cancel", "text": "no leave that cell as it was", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"file": "Table.xlsx", "ways": [[]]}}
         office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"),)) | {"lines": [line, drop]}, seed, 60)
         assert office.words["One", 1, 1] == "B2" and office.given.count("Undo") == 2 and not hand.problem and not hand.missed
+
+
+def called(name):
+    return {"at": {"sheet": "One"}, "name": "rename sheet", "args": {"to": name}}
+
+
+def test_a_tab_gets_another_name_once_more_and_is_found_under_it(codec, monkeypatch):
+    for seed in range(4):
+        for when, over in (({"done": 1, "into": False}, [0]), ({"done": 0, "into": True}, [])):
+            line = {"kind": "correct", "text": "wait call it stock", "when": when, "undo": [], "over": over, "changes": task(called("Stock"), SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[called("Stock"), SECOND]]}}
+            office, _, hand, _ = talked(codec, monkeypatch, both(line, (called("Goods"), SECOND)), seed)
+            assert office.tabs == ("Stock", "Two") and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # A tab that has got its old name back is looked for under that one.
+        other = {"kind": "switch", "text": "no leave the name and make D 4 bold", "when": {"done": 1, "into": False}, "undo": [0], "changes": task(SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(other, (called("Goods"),)), seed)
+        assert office.tabs == ("One", "Two") and marked(office, "Bold") == {"D4"} and office.given.count("Undo") == 1 and not hand.problem and not hand.missed
 
 
 GOLD, TEAL = (step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color) for color in (0xFFBF00, 0x158466))

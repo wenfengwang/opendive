@@ -13,12 +13,12 @@ WIDE, HIGH, COLUMNS, ROWS = 100, 20, 12, 30
 GRID = [100, 200, 100 + COLUMNS * WIDE, 200 + ROWS * HIGH]
 LAST = (1023, 1048575)
 SWITCHES = ("Bold", "Italic", "Strikeout", "WrapText")
-WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height"}
+WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height", "RenameTable": "Rename Sheet"}
 MENUS = {
     "Edit": ["Undo", "SearchDialog"], "View": ["Zoom", "FreezePanes", "FreezePanesRow"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
-    "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
+    "Sheet": ["DeleteRows", "FillDown", "RenameTable"], "Data": ["DataSort"], "Window": [],
 }
-LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
+LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down", "RenameTable": "~Rename Sheet..."}
 BARS = {"standardbar": ("Standard", ["Undo"]), "formatobjectbar": ("Formatting", ["Bold", "Italic", "WrapText", "BackgroundColor"])}
 PALETTE = ("Yellow", "Gold", "Orange", "Brick", "Red", "Magenta", "Purple", "Indigo", "Blue", "Teal", "Green", "Lime")
 POPUP = ["Bold", "FormatCellDialog"]
@@ -53,12 +53,12 @@ class SmallOffice:
         self.desktop, self.gray, self.side = self, gray, side
         self.words = {("One", c, r): f"{letter(c)}{r + 1}" for c in range(used[0] + 1) for r in range(used[1] + 1)}
         self.looks, self.undo, self.given = {}, [], []
-        self.sheet, self.chosen, self.top, self.left = "One", [(0, 0, 0, 0)], 0, 0
+        self.tabs, self.sheet, self.chosen, self.top, self.left = ("One", "Two"), "One", [(0, 0, 0, 0)], 0, 0
         self.menus, self.window, self.deck, self.typed, self.field, self.sought, self.more, self.sticky = [], None, "Properties", "", None, None, False, False
-        self.pointer, self.commands, self.height, self.colors = (0, 0), [], "0.45 cm", []
+        self.pointer, self.commands, self.height, self.name, self.colors = (0, 0), [], "0.45 cm", "One", []
 
     def screen(self):
-        seen = [self.sheet, self.chosen, self.top, self.left, self.menus, self.window, self.deck, self.typed, self.height, sorted(self.looks.items()), self.words]
+        seen = [self.sheet, self.chosen, self.top, self.left, self.menus, self.window, self.deck, self.typed, self.height, self.name, self.tabs, sorted(self.looks.items()), self.words]
         pixels = np.zeros((270, 480, 3), np.uint8)
         pixels[75:175, 75:225] = [*crc32(str(seen).encode()).to_bytes(4, "big")[:3]]
         return SimpleNamespace(pixels=pixels)
@@ -72,7 +72,7 @@ class SmallOffice:
         tools += [{"bar": "Find", "index": 0, "name": "Find Values", "role": "text", "on": True, "box": [80, 1000, 300, 1020], "text": self.sought}] if self.sought is not None else []
         side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
         items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
-        items += [{"role": "text", "name": "Height", "box": [700, 500, 900, 524], "on": True, "text": self.height}] if self.window == "Row Height" else []
+        items += [{"role": "text", "name": name, "box": [700, 500, 900, 524], "on": True, "text": text} for window, name, text in (("Row Height", "Height", self.height), ("Rename Sheet", "Name", self.name)) if window == self.window]
         windows = [{"role": "dialog", "title": self.window, "box": [600, 300, 1200, 760], "modal": True, "items": items}] if self.window else []
         return {
             "windows": windows + ([{"role": "window", "title": "", "box": [250, 160, 540, 360], "modal": False, "items": self.colors}] if self.colors else []), "menus": menus, "bar": bar, "tools": tools, "side": side, "edge": 1880,
@@ -89,7 +89,7 @@ class SmallOffice:
     def place(self, run=None, cells=(), find=(), heading=None, **_):
         own = [(c, r) for sheet, c, r in self.words if sheet == self.sheet]
         box = lambda c, r: [GRID[0] + (c - self.left) * WIDE, GRID[1] + (r - self.top) * HIGH, GRID[0] + (c - self.left + 1) * WIDE, GRID[1] + (r - self.top + 1) * HIGH] if self.left <= c < self.left + COLUMNS and self.top <= r < self.top + ROWS else None
-        out = {"seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "fixed": [0, 0], "grid": GRID, "heads": [184, 200], "numbers": [70, 100], "tabs": {name: [100 + 80 * n, 1000, 170 + 80 * n, 1020] for n, name in enumerate(("One", "Two"))}}
+        out = {"seen": [self.left, self.top, self.left + COLUMNS, self.top + ROWS], "fixed": [0, 0], "grid": GRID, "heads": [184, 200], "numbers": [70, 100], "tabs": {name: [100 + 80 * n, 1000, 170 + 80 * n, 1020] for n, name in enumerate(self.tabs)}}
         out |= {"used": [max(c for c, _ in own), max(r for _, r in own)] if own else [0, 0], "cells": {name: box(*corners({"cells": name})[:2]) for name in cells}, "found": {name: self.holding(name) for name in find}, "heading": next((r for (sheet, c, r), text in self.words.items() if (sheet, c, text) == (self.sheet, *heading)), None) if heading else None}
         return out | ({"run": all((run[0], r) in own for r in range(run[1], run[2] + 1)) and (run[0], run[2] + 1) not in own, "filled": sum((run[0], r) in own for r in range(run[1], run[2] + 1)), "beyond": next(n for n in range(1000) if (run[0], run[2] + 1 + n) not in own)} if run else {})
 
@@ -115,15 +115,15 @@ class SmallOffice:
         return [(self.sheet, c, r) for a, b, d, e in self.chosen for c in range(a, min(d, 20) + 1) for r in range(b, min(e, 999) + 1)]
 
     def change(self, title):
-        self.undo.append((title, copy.deepcopy((self.words, self.looks, self.sheet))))
+        self.undo.append((title, copy.deepcopy((self.words, self.looks, self.sheet, self.tabs))))
 
     def run(self, command):
         self.given.append(command)
         if command == "Undo":
             if self.undo:
-                self.words, self.looks, self.sheet = self.undo.pop()[1]
+                self.words, self.looks, self.sheet, self.tabs = self.undo.pop()[1]
         elif command in WINDOWS:
-            self.window = WINDOWS[command]
+            self.window, self.name = WINDOWS[command], self.sheet
         elif command == "FillDown":
             self.change("Fill")
             for a, b, c, d in self.chosen:
@@ -154,6 +154,11 @@ class SmallOffice:
             if button == "OK" and self.window == "Row Height":
                 self.change("Row Height")
                 self.looks |= {(*cell, "RowHeight"): self.height for cell in self.cells()}
+            if button == "OK" and self.window == "Rename Sheet":
+                self.change("Rename Sheet")
+                called = {self.sheet: self.name}
+                self.words, self.looks = ({(called.get(sheet, sheet), *rest): held for (sheet, *rest), held in some.items()} for some in (self.words, self.looks))
+                self.tabs, self.sheet = tuple(called.get(sheet, sheet) for sheet in self.tabs), self.name
             self.window = None if button else self.window
             return
         for depth in reversed(range(len(self.menus))):
@@ -217,7 +222,9 @@ class SmallOffice:
         self.top, self.left = max(0, self.top + round(command["dy"] / 50) * 3), max(0, self.left + round(command["dx"] / 50) * 3)
 
     def write(self, command):
-        if self.window:
+        if self.window == "Rename Sheet":
+            self.name = command["text"]
+        elif self.window:
             self.height = command["text"]
         elif self.field is not None:
             self.field = command["text"]

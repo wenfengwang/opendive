@@ -326,6 +326,7 @@ class Person:
         self.since = 0
         # What is written over an earlier value is taken back together with it.
         self.before: dict[tuple[str, str], int] = {}
+        self.renamed: dict[tuple[str, str], str] = {}
         self.by_hand: list[tuple[str, Row]] = []
         # Whether a dialog is still open in which another value is to be set now.
         self.still = False
@@ -2542,14 +2543,25 @@ class Person:
             yield from self.front(file)
             self.begun, self.final = (file, step, self.before.pop((file, at), self.now["undo"][-1])), len(self.todo) == 1
             self.coming = next((after for other, after in self.todo[1:2] if other == file), None)
-            yield from self.step(step)
+            yield from self.step(self.called_now(file, step))
+            self.rename(file, step)
             self.past.append(self.begun)
             self.begun, self.since = None, 0
             self.todo.pop(0)
         if len({file for file, *_ in self.past}) == 1 and self.now["title"].startswith((file := self.past[-1][0]).rpartition("/")[2]):
             # The file manager still stands in front of it if the next file is no longer wanted.
             yield from self.front(file)
-            yield from self.check_on(self.past[-1][1])
+            yield from self.check_on(self.called_now(*self.past[-1][:2]))
+
+    def called_now(self, file: str, step: Row) -> Row:
+        """The step with the name that its tab has by now. A task calls every tab what it was called at the beginning."""
+        at = step["at"]
+        return step | {"at": at | {"sheet": self.renamed.get((file, at["sheet"]), at["sheet"])}} if "sheet" in at else step
+
+    def rename(self, file: str, step: Row) -> None:
+        if step.get("name") == "rename sheet":
+            self.renamed[file, step["at"]["sheet"]] = step["args"]["to"]
+            self.renamed.pop((file, step["args"]["to"]), None)
 
     def turn(self, line: Row, over: bool) -> Moves | None:
         """After somebody has said that they want something else, or more. Gives back what to do instead of what was going on, or nothing if that simply goes on."""
@@ -2573,9 +2585,14 @@ class Person:
                 self.before[file, str(step["at"])] = before
             elif (file, step) in gone:
                 off.setdefault(file, before)
+        for file, step in gone:
+            if step.get("name") == "rename sheet":
+                self.renamed.pop((file, step["at"]["sheet"]), None)
         again = bool(self.begun and self.todo and self.begun[1] != self.todo[0][1] and alike(self.begun[:2], self.todo[0]))
         if again:
             self.before[self.begun[0], str(self.begun[1]["at"])] = self.begun[2]
+            if self.now["undo"][-1] > self.begun[2]:
+                self.rename(*self.begun[:2])
         elif self.begun and self.now["title"].startswith(self.begun[0].rpartition("/")[2]) and (more := self.now["undo"][-1] - self.begun[2]) > 0:
             file, step, before = self.begun
             if (file, step) in wanted and file not in off and more == 1 and IN_PARTS.match(step.get("command", "")):
@@ -2596,7 +2613,7 @@ class Person:
             yield from self.take_back(off[file])
             for other, step in gone:
                 if other == file:
-                    yield from self.check_on(step)
+                    yield from self.check_on(self.called_now(file, step))
         yield from self.work()
 
     def check_on(self, step: Row) -> Moves:
