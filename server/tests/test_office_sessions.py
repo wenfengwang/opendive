@@ -951,17 +951,18 @@ def test_a_number_from_another_file_is_read_there_first_when_somebody_may_say_mo
     assert went[:4] == ["Table.xlsx", "News.docx", 3, "Table.xlsx"] and office.words["One", 1, 1] == "7" and marked(office, "Bold") == {"D4"}
 
 
-@pytest.mark.parametrize("asks, went, sheet", [([], ["News.docx", 3, "Table.xlsx"], "One"), (["Table.xlsx"], ["Table.xlsx", "News.docx", 3, "Table.xlsx"], "One"), (["Table.xlsx", "Two"], ["Table.xlsx", "News.docx", 3, "Table.xlsx"], "Two")])
-def test_a_file_that_somebody_asks_for_first_is_opened_before_a_number_is_looked_up_elsewhere(monkeypatch, asks, went, sheet):
-    office, seen = SmallOffice(), []
-    monkeypatch.setattr(Person, "front", lambda person, file: iter(seen.append(file) or ()))
-    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(seen.append(value["line"]) or tabs.append(person.now["chosen"]["sheet"]) or ()))
+def test_what_somebody_asks_for_first_comes_before_a_number_from_another_file(codec, monkeypatch):
+    monkeypatch.setattr(pace, "LATE_AT_FIRST", 1)
+    monkeypatch.setattr(Person, "to_window", lambda person, file: person.press("f5", "go to the news") if file == "News.docx" else iter(()))
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(()))
     monkeypatch.setattr(Person, "readable", lambda person, wanted: True)
-    row, tabs = task({"at": {"sheet": "Two", "cells": "B2"}, "name": "value", "args": {"value": "7"}}, first=[{"words": 3, "asks": asks, "steps": 0}]), []
+    office = SmallOffice()
+    office.window, office.words = "Row Height", office.words | {("Two", column, row): "x" for column in range(5) for row in range(9)}
+    row = task({"at": {"sheet": "Two", "cells": "B2"}, "name": "value", "args": {"value": "7"}}, first=[{"words": 3, "asks": ["close"], "steps": 0}, {"words": 7, "asks": ["close", "Table.xlsx", "Two"], "steps": 0}])
     row["changes"][0] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}}
-    person = Person(office, KNOWN, random.Random(1))
-    hurry(office, person, person.task(row))
-    assert seen == went and tabs == [sheet] and office.words["Two", 1, 1] == "7"
+    wrote, hand = perform(office, codec, None, 40, quiet_since=20.5, row=row)
+    did = {n: hand.notes[n]["what"] for n, action in enumerate(wrote) if action and action != Status("finish")}
+    assert [*did.values()][:3] == ["close the dialog", "go to the tab", "go to the news"] and [*did][:2] == [3, 7] and [*did][2] >= 20 and office.words["Two", 1, 1] == "7"
 
 
 def test_a_number_that_another_file_needs_is_selected_where_it_stands():

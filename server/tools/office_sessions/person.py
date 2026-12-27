@@ -2434,14 +2434,14 @@ class Person:
         every = [step for part in parts for step in part["ways"][0]]
         sought, hard = every[row["looks_at"]] if row.get("looks") else None, every[row["dead_at"]] if row.get("dead") else None
         early = {name for part in row.get("first", ()) for name in part["asks"]}
+        if "close" in early:
+            yield from self.clear()
         for part in parts:
             todo = [*part["ways"][0]]
             while todo:
                 known = todo
                 if first := wanted.get(str(todo[0]["at"])):
-                    if self.now["manager"] and self.now["manager"]["front"] and self.listed(part["file"].rpartition("/")[2]) and not self.listed(first["value"]["path"].rpartition("/")[2]):
-                        yield from self.open(part["file"])
-                    if part["file"] in early:
+                    if part["file"] in early or self.now["manager"] and self.now["manager"]["front"] and self.listed(part["file"].rpartition("/")[2]) and not self.listed(first["value"]["path"].rpartition("/")[2]):
                         yield from self.front(part["file"])
                         if (sheet := todo[0]["at"].get("sheet")) in early:
                             yield from self.to_tab(sheet)
