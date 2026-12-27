@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POPUPS, STOPS, TURNS, UNSEEN, seed_for
+from .ask import CONDITIONS, IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POOL, POPUPS, STOPS, TURNS, UNSEEN, seed_for
 
 FIRST_BATCH = Path(__file__).with_name("first_batch.tsv")
 LINKS = "{links}"
@@ -69,6 +69,11 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
         rows = made(args.made)
         return {name: (made_task(rows[name]), LIMITS if "requests" in rows[name] else Limits(most_actions(rows[name]["steps"], *(12, 60) if rows[name].get("lines") else (6, 60) if rows[name].get("way") else ())))
                 for name in args.task or rows}
+    if args.pool:
+        from task_pool.exam import exam, steps, wait
+
+        rows = pooled(args.pool)
+        return {name: (exam(rows[name]), Limits(most_actions(steps(rows[name]), 12, 60), 10 + wait(rows[name]))) for name in args.task or rows}
     if args.popups:
         from .popups import popups
 
@@ -88,6 +93,13 @@ def made(path: Path) -> dict[str, dict[str, Any]]:
     """The tasks for the exam in a list from task_maker. The folder with the contents of the applications is beside the list."""
     rows = map(json.loads, path.read_text(encoding="utf-8").splitlines())
     return {row["id"]: row | {"worlds": path.parent / row.get("worlds", "worlds")} for row in rows if row["use"] == "exam"}
+
+
+@cache
+def pooled(part: str) -> dict[str, dict[str, Any]]:
+    from task_pool.exam import load
+
+    return {row["id"]: row for row in load(part)}
 
 
 def made_task(row: dict[str, Any]) -> Any:
@@ -148,6 +160,12 @@ def lines(args: argparse.Namespace) -> None:
     if args.nearby:
         for request in requests():
             print(json.dumps(request, ensure_ascii=False))
+        return
+    if args.pool:
+        rows = pooled(args.pool)
+        for name in args.task or rows:
+            for n, line in enumerate(rows[name]["lines"]):
+                print(json.dumps({"id": f"{name}.{n}", "lang": rows[name]["lang"], "split": "test", "seed": seed_for(name), "text": line["text"]}, ensure_ascii=False))
         return
     import desktops
     from desktops.episode import lines as said_in
@@ -214,9 +232,9 @@ def tasks(args: argparse.Namespace) -> None:
     alone = args.nobody or args.popups
     if args.wait and not CONDITIONS[args.condition[0]].trained:
         raise SystemExit("--wait is only for a trained model")
-    others = args.osworld or args.office or args.unseen or args.apps or args.made or args.stops
+    others = args.osworld or args.office or args.unseen or args.apps or args.made or args.pool or args.stops
     if (others or args.noise or alone) and not CONDITIONS[args.condition[0]].trained:
-        raise SystemExit("--osworld, --office, --unseen, --apps, --made, --stops, --noise, --nobody and --popups are only for a trained model")
+        raise SystemExit("--osworld, --office, --unseen, --apps, --made, --pool, --stops, --noise, --nobody and --popups are only for a trained model")
     if others and (args.noise or alone):
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
@@ -237,8 +255,8 @@ def tasks(args: argparse.Namespace) -> None:
             with claimed(folder) as mine:
                 if not mine:
                     continue
-                listed = made(args.made)[name] if args.made else {}
-                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made or args.stops else said_in(task)
+                listed = made(args.made)[name] if args.made else pooled(args.pool)[name] if args.pool else {}
+                said = {task.utterance: task.row.get("clip", name)} if args.office or args.unseen or args.apps else {line: f"{name}.{n}" for n, line in enumerate(said_in(task))} if args.made or args.pool or args.stops else said_in(task)
                 clips = dict.fromkeys(said_in(task), SILENT) if alone else spoken(args.clips, said) if c.sound else {}
                 several = listed.get("requests")
                 clips, ends = (begun(listed, clips), {"ends": partial(Answering if "open" in listed else Asking, several)}) if several else (clips, {})
@@ -260,7 +278,7 @@ def tasks(args: argparse.Namespace) -> None:
                 except Exception:
                     (folder / "crash.txt").write_text(traceback.format_exc(), encoding="utf-8")
                     row = {"success": False, "stop": "crash", "actions": 0, "answers": 0}
-                if args.made or args.office or args.unseen or args.apps or args.stops:
+                if args.made or args.pool or args.office or args.unseen or args.apps or args.stops:
                     row["language"] = task.lang
                 if args.office:
                     row |= {"app": task.row["app"], "length": task.row["measured"]}
@@ -274,7 +292,7 @@ def tasks(args: argparse.Namespace) -> None:
                     row |= after_the_change(listed, folder, row["stop"] == "crash")
                 if several:
                     row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
-                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else STOPS if args.stops else POPUPS if args.popups else NOBODY if args.nobody else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
+                suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else STOPS if args.stops else POPUPS if args.popups else NOBODY if args.nobody else POOL if args.pool else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
                 row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -293,12 +311,18 @@ def after_the_stop(row: dict[str, Any], folder: Path, run: dict[str, Any]) -> di
 
 
 def after_the_change(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
-    """The verdict on a run in which the user has changed their mind."""
+    """The verdict on a run in which the user has changed their mind, or on one of our own requests."""
     from sd_server import eventlog
     from task_maker.exam import judge
+    from task_pool import exam
+    from task_pool.pool import in_real_programs
 
-    verdict = {} if crashed else judge(row, row["worlds"], eventlog.load(folder / f"{folder.name}.jsonl"))
-    return {"success": verdict.get("passed", False), "change": row["lines"][0]["kind"], "verdict": verdict}
+    log = None if crashed else eventlog.load(folder / f"{folder.name}.jsonl")
+    if "worlds" in row:
+        verdict, about = {} if crashed else judge(row, row["worlds"], log), {"change": row["lines"][0]["kind"]}
+    else:
+        verdict, about = {} if crashed else exam.judge(row, log), {"change": row["kind"], "family": exam.family(row), "in real programs": any(map(in_real_programs, exam.named(row)))}
+    return {"success": verdict.get("passed", False), **about, "verdict": verdict}
 
 
 def one_by_one(row: dict[str, Any], folder: Path, crashed: bool) -> dict[str, Any]:
@@ -335,7 +359,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "unseen", "apps", "made", "stops") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "apps", "made", "pool", "stops") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -402,7 +426,9 @@ def main() -> None:
 
     lists = argparse.ArgumentParser(add_help=False)
     lists.add_argument("--made", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/task_maker instead of ours")
-    desktops = argparse.ArgumentParser(add_help=False, parents=[lists])
+    own = argparse.ArgumentParser(add_help=False)
+    own.add_argument("--pool", choices=("familiar", "practice", "test"), help="this group of our own requests, with all that the user says in between (docs/design/task-pool.md)")
+    desktops = argparse.ArgumentParser(add_help=False, parents=[lists, own])
     desktops.add_argument("--pointer", action="store_true", help="show the mouse pointer in the screens")
     desktops.add_argument("--noise", type=Path, metavar="FOLDER", help="background noise from the first to the last second, from the recordings that `noise` has put there")
     desktops.add_argument("--below", type=float, default=15, metavar="DB", help="how much quieter than the user's voice the noise is")
@@ -416,7 +442,7 @@ def main() -> None:
     desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead, in applications that a model wrote and no training has shown")
     desktops.add_argument("--stops", type=Path, metavar="LIST", help="the tasks in this list instead, in which the user says to stop in the middle (stopping.py)")
 
-    p = parts.add_parser("lines", help="print the requests for python -m voices.speak, each with another person")
+    p = parts.add_parser("lines", parents=[own], help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")
     p.add_argument("--nearby", action="store_true", help="what people nearby say in Mandarin instead, for noise --nearby")
     p.set_defaults(run=lines)

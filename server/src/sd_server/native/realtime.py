@@ -6,7 +6,7 @@ It runs on SGLang-Omni 0.3.0. realtime_stages.py has the parts that work inside 
 import asyncio
 import atexit
 import re
-from collections.abc import Callable, Coroutine, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from queue import SimpleQueue
@@ -173,7 +173,6 @@ class Engine:
 
     def __init__(self, service: Service):
         self.service, self.codec = service, service.codec
-        self.picked: list[int] = []
         self._session: _Session | None = None
 
     def start(self, prompt: str = PROMPT, sampling: Sampling | None = None) -> None:
@@ -186,10 +185,11 @@ class Engine:
             self._session = None
 
     def step(self, sound: np.ndarray, screen: Image.Image | None = None, result: Result | None = None,
-             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False) -> Step:
+             send: Callable[[Action], bool] = lambda action: True, only_listen: bool = False, given: Sequence[int] = ()) -> Step:
         """send gets an action as soon as it is complete, while the model goes on. With only_listen the model can't do anything.
 
         If it says that the action didn't leave, the action stays in the history and the next unit has the result "skipped".
+        The model writes the tokens `given` first, whatever it would choose, and then goes on by itself. With the ids of an earlier Step, it has the same history as then.
         """
         session = self._session
         if session is None:
@@ -201,6 +201,7 @@ class Engine:
             "images": [{"size": screen.size, "pixels": screen.convert("RGB").tobytes()}] if screen else [],
             "result": result and asdict(result),
             "only_listen": only_listen,
+            "given": [*given],
         })
         while True:
             event = session.events.get()
@@ -216,8 +217,8 @@ class Engine:
             action = action_from_json(told["action"])
             if not send(action) and not isinstance(action, Status):
                 session.unsent = Result("skipped", "not_sent")
-        self.picked = told["picked"]
-        return Step(self.codec.read_reply(self.codec.split(told["ids"])), self.codec.text(self.picked), told["problem"], tuple(told["odds"]))
+        picked = told["picked"]
+        return Step(self.codec.read_reply(self.codec.split(told["ids"])), self.codec.text(picked), told["problem"], tuple(told["odds"]), tuple(picked))
 
 
 def load(weights: str | Path, checkpoint: Path | None = None) -> Engine:

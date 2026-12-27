@@ -30,6 +30,7 @@ OSWORLD, OFFICE, UNSEEN = "OSWorld", "LibreOffice", "Programs that no training h
 MADE_APPS = "Applications that a model wrote and no training has shown"
 NOBODY, POPUPS, TURNS = "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
 IN_TURN = "The user asks for one thing after another"
+POOL = "Our own requests, with all that the user says in between"
 LEFT_OPEN = "Something is left open, or can't be done"
 STOPS = "The user says to stop"
 

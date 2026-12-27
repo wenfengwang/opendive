@@ -184,7 +184,11 @@ def office(ask):
     if "sheet" in at:
         sheet = doc.Sheets.getByName(at["sheet"])
         view.setActiveSheet(sheet)
-        view.select(sheet.getCellRangeByName(at.get("cells", "A1")))
+        cells = sheet.getCellRangeByName(at.get("cells", "A1"))
+        view.select(cells)
+        if cells.Rows.Count == cells.Columns.Count == 1:
+            # A click only moves the cursor. As long as a single cell is marked, a search moves the cursor and leaves the mark behind.
+            view.select(doc.createInstance("com.sun.star.sheet.SheetCellRanges"))
         view.setFirstVisibleRow(at.get("row", 0))
         view.setFirstVisibleColumn(at.get("column", 0))
     elif "slide" in at:

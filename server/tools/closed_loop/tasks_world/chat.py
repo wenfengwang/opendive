@@ -1,7 +1,7 @@
 """Chat tasks."""
 
 from ..tasks import Action, Click, Key, Obs, Say, Type, norm
-from .core import A, Goal, L, S, V, answer, data, fill, in_app, mentions, reveal, said, scroll, spec
+from .core import A, Goal, L, S, V, answer, data, fill, in_app, mentions, present, reveal, said, scroll, spec
 
 
 def CH(o: Obs) -> dict:
@@ -30,7 +30,7 @@ def shown(o: Obs, cid: str, mid: str) -> list[Action] | None:
     c = CH(o)
     if c["active"] != cid:
         return to_conv(o, cid)
-    if f"chat.msg_{mid}" in o.rects:
+    if present(o, f"chat.more_{mid}"):
         return None
     return reveal(o, "chat.msgs", c["list"], mid, lambda m: f"chat.msg_{m}")
 

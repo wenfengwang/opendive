@@ -33,13 +33,14 @@ from process_scoring.pool import CLEAR, END, FREE, SMALL, apart
 from process_scoring.tasks import TASKS as TALKING
 from realtime_cost import early
 from realtime_cost.__main__ import after_the_change, chosen, claimed, known_tasks, main, reference, show
-from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
+from realtime_cost.ask import CONDITIONS, DONE, IMAGE, NOBODY, OPEN_THOUGHT, OSWORLD, POOL, POPUPS, RULES, SOUND, TURNS, messages, read, split_thought, written_actions
 from realtime_cost.episodes import NOBODY_LIMITS, OSWORLD_LIMITS, Ending, Limits, Watched, in_real_time, judged, off_by, one_at_a_time, trained
 from realtime_cost.in_turn import LIMITS
 from realtime_cost.live import Live, Writer
 from realtime_cost.model import Model, ModelFailed, work
 from realtime_cost.noise import background, fetch, kind, listed, loop, scenes, track
-from realtime_cost.score import AGAIN, CUT_SHORT, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
+from realtime_cost.score import AGAIN, CUT_SHORT, IN_TRAINING, LOCKED, NO_EFFECT, NOTHING, PRACTISED, TOO_EARLY, WRONG_LATER, WRONG_START, gap, in_a_row, interval, load, practised, report, wrong_turn
+from task_pool import exam
 from task_pool.pool import goals, resolve
 
 FIRST, SECOND = '{"CLICK":[54,426]}', '{"CLICK":[855,247]}'
@@ -245,11 +246,11 @@ def test_no_output_can_break_the_history():
 
 
 def test_the_first_batch_fits_every_condition():
-    first = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, popups=False, nobody=False, task=None))
+    first = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=False, nobody=False, task=None))
     assert len(first) == 305
     assert not any(task.cues() or task.window_ms or {"answer", "timed", "live"} & {*task.tags} for task, _ in first.values())
     assert {name for name, actions in reference().items() if actions == 1} >= {"mail_star_en", "ceiling1-freight-single-zh"}
-    more = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
+    more = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=False, nobody=False, task=["table_bulk_delete_en"]))
     assert [limits.actions for _, limits in (first["mail_star_en"], first["mail_reply_en"], first["x_order_mail_en"], more["table_bulk_delete_en"])] == [6, 3 * reference()["mail_reply_en"], 24, 12]
 
 
@@ -588,6 +589,33 @@ def test_a_list_of_tasks_is_beside_its_contents_and_allows_three_times_the_actio
         name: ((name, tmp_path / "worlds-1"), Limits(most)) for name, most in (("d", 12), ("e", 15), ("f", 60))} | {"g": (("g", tmp_path / "worlds"), LIMITS)}
 
 
+def test_our_own_requests_come_with_all_that_the_user_says(monkeypatch, tmp_path, capsys):
+    options, rows = dict.fromkeys(("osworld", "office", "unseen", "apps", "stops", "made")), {row["id"]: row for row in exam.load("practice")}
+    found = chosen(SimpleNamespace(**options, pool="practice", task=None))
+    assert found.keys() == rows.keys() and all(len(task.cues()) == len(rows[name]["lines"]) - 1 for name, (task, _) in found.items())
+    task, limits = chosen(SimpleNamespace(**options, pool="practice", task=["stop-mail_mark_unread-en"]))["stop-mail_mark_unread-en"]
+    assert (task.lang, task.utterance, limits) == ("en", rows[task.id]["lines"][0]["text"], Limits(max(12, 3 * exam.steps(rows[task.id]))))
+    assert chosen(SimpleNamespace(**options, pool="familiar", task=["plain-mail_wait_priya-en"]))["plain-mail_wait_priya-en"][1] == Limits(12, seconds_without_action=22)
+
+    monkeypatch.setattr("task_pool.exam.judge", lambda row, log: {"moment": "planned", "right": True, "damage": [], "went_on": [], "passed": len(log.all("state")) == 1})
+    for name, states in ((task.id, [(0, None)]), ("plain-sheet_bold-zh", [(0, None), (1, None)])):
+        finished(tmp_path, name, "live-trained", states)
+        verdict = after_the_change(rows[name], tmp_path / f"{name}-live-trained", crashed=False)
+        (tmp_path / f"{name}-live-trained" / "result.json").write_text(json.dumps({"task": name, "condition": "live-trained", "stop": "finish", "suite": POOL, "language": name[-2:], **verdict}))
+    assert (verdict["family"], verdict["in real programs"]) == ("sheet-format", True) and after_the_change(rows[task.id], tmp_path, crashed=True) == {"change": "stop", "family": "mail-mark", "in real programs": False, "success": False, "verdict": {}}
+    show([tmp_path])
+    found = figures(capsys.readouterr().out)
+    assert [found[row] for row in ("Tasks", "Says it in one go", "Says stop", *IN_TRAINING.values(), "The user speaks again")] == [["2"], ["0 of 1"], ["1 of 1"], ["0 of 1"], ["1 of 1"], ["as soon as the planned part was done 2"]]
+
+
+def test_one_person_says_all_the_lines_of_a_request_of_our_own(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "lines", "--pool", "practice", "--task", "stop-mail_mark_unread-en", "--task", "plain-cal_rsvp-zh"])
+    main()
+    said = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(each["id"], each["lang"], each["split"]) for each in said] == [("stop-mail_mark_unread-en.0", "en", "test"), ("stop-mail_mark_unread-en.1", "en", "test"), ("plain-cal_rsvp-zh.0", "zh", "test")]
+    assert said[0]["seed"] == said[1]["seed"] != said[2]["seed"] and said[1]["text"] == "Stop, forget about lunch."
+
+
 def test_the_goal_in_the_list_says_what_was_not_asked_for(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr("desktop_sessions.made.made_task", lambda row, worlds, any_route: CHECKED["mail_star_en"] if any_route and worlds == tmp_path / "worlds" else None)
     rows = [{"id": name, "use": "exam", "steps": steps, "goal": {"set": {"setting.dark": True}}} for name, steps in (("en008-21-001", 1), ("zh012-21-002", 5))]
@@ -646,7 +674,7 @@ def test_one_command_starts_everything_again_after_a_failure_and_prints_the_tabl
     assert figures(capsys.readouterr().out)["Done"][0].startswith("1 = 100%")
 
 
-@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--wait"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"]])
+@pytest.mark.parametrize("options", [[], ["--pointer"], ["--noise", "recordings", "--below", "5.0"], ["--noise", "recordings", "--below", "15.0", "--same-language"], ["--nobody"], ["--popups"], ["--wait"], ["--office", "tasks.jsonl"], ["--made", "tasks.jsonl"], ["--pool", "test"]])
 def test_the_desktops_get_what_the_run_was_asked_for(options, tmp_path, monkeypatch):
     commands = []
 
@@ -699,20 +727,20 @@ def test_every_scene_gets_as_many_tasks_as_the_others():
 
 
 def test_nobody_speaks_to_the_same_number_of_tasks_in_every_scene_and_language():
-    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, popups=False, nobody=True, task=None))
+    where, runs = scenes(reference()), chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=False, nobody=True, task=None))
     assert Counter((where[kind(name)], name[-2:]) for name in runs) == dict.fromkeys([(scene, lang) for scene in ("cafe", "typing", "talk") for lang in ("en", "zh")], 4)
     assert len({kind(name) for name in runs}) == 24 and not any(name.startswith("ceiling1-") for name in runs)
     assert {limits for _, limits in runs.values()} == {NOBODY_LIMITS}
 
 
 def test_new_things_come_up_in_both_languages_of_six_applications_and_nothing_else_does():
-    minutes = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, popups=True, nobody=False, task=None))
+    minutes = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=True, nobody=False, task=None))
     queries = [dict(parse_qsl(task.app.query, keep_blank_values=True)) for task, _ in minutes.values()]
     assert len(minutes) == 12 and [*minutes] == [task.id for task, _ in minutes.values()] == [f"popup_{query['popup']}_{query['lang']}" for query in queries]
     assert Counter((query["lang"], query["app"]) for query in queries) == dict.fromkeys([(lang, app) for lang in ("en", "zh") for app in ("mail", "calendar", "chat", "shop", "docs", "drive")], 1)
     assert all((query["newmail"], query["chatin"], query["docpop"], query["cookie"]) == ("", "", "off", "0") and min(float(query["popat"]), float(query["updnote"])) > 60 for query in queries)
     assert {limits for _, limits in minutes.values()} == {NOBODY_LIMITS}
-    assert [*chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, popups=True, nobody=False, task=["popup_call_en"]))] == ["popup_call_en"]
+    assert [*chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=None, made=None, pool=None, popups=True, nobody=False, task=["popup_call_en"]))] == ["popup_call_en"]
 
 
 def test_a_button_of_something_that_came_up_can_do_damage(tmp_path):

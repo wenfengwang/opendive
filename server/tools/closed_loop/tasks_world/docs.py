@@ -54,7 +54,8 @@ def selected_block(o: Obs, i: int) -> list[Action] | None:
     if sel and s["focus"] and sel["block"] == i and sel["collapsed"]:
         return [Key(("shift+end",))] if sel["start"] == 0 else [Key(("home",))]
     if sel and s["focus"] and sel["block"] == i:
-        return [Key(("home",))]
+        # A long paragraph goes on in the next line.
+        return [Key(("shift+down",))] if sel["start"] == 0 and sel["endBlock"] == i else [Key(("home",))]
     return to_block(o, i)
 
 
@@ -111,6 +112,7 @@ def styled(lg: L, text: str, kind: str) -> Goal:
 
 def appended(lg: L, text: str) -> Goal:
     *before, last = lines(data("docs", lg.lang)["blocks"])
+    old = last["text"]
 
     def ok(o: Obs) -> bool:
         now = lines(DC(o)["blocks"])
@@ -122,7 +124,9 @@ def appended(lg: L, text: str) -> Goal:
         last = len(s["blocks"]) - 1
         sel = s["sel"]
         if s["focus"] and sel and sel["collapsed"] and sel["block"] == last and sel["start"] == len(s["blocks"][last]["text"]):
-            return [Type(text if not s["blocks"][last]["text"].strip() else " " + text), Key(("enter",))]
+            there = s["blocks"][last]["text"].replace("\xa0", " ")
+            begun = there.removeprefix(old).lstrip()
+            return [Type(text[len(begun):] if begun and text.startswith(begun) else " " + text if there.strip() else text), Key(("enter",))]
         if s["focus"]:
             return [Key(("ctrl+end",))]
         return to_block(o, last)

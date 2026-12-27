@@ -96,6 +96,19 @@ def test_what_is_taken_out_also_leaves_the_memory(engine, wants, kept, problem):
     assert engine.codec.text(engine.stream.ids).removeprefix(prefix).endswith("<|audio|>" + kept + "</unit>")
 
 
+def test_the_model_writes_what_is_given_and_then_goes_on_by_itself(engine):
+    sent, given = [], '<think>Look.</think><tool_call>{"CLICK":[1,'
+    done = step(engine, "x" * len(engine.codec._ids(given)) + "2]}</tool_call><|speak|>Sure.<|chunk_eos|>", given=engine.codec._ids(given), send=lambda action: sent.append(action) or True)
+    assert done.reply == Reply("Look.", Click((1, 2)), "Sure.") and sent == [Click((1, 2))]
+
+
+def test_with_the_same_tokens_a_session_has_the_same_history_again(engine):
+    wants = ["<think></think><|speak|>Hi.<|chunk_eos|>", '<tool_call>{"CLICK":[1,2]}</tool_call><|chunk_eos|>', "<tool_call>{]</tool_call>", "<|speak|>Hi.<tool_call>", "a"]
+    first, history = [step(engine, text) for text in wants], engine.history.ids
+    engine.start("Help the user.")
+    assert [step(engine, "<|listen|>", given=done.ids) for done in first] == first and engine.history.ids == history
+
+
 def test_a_long_thought_goes_on_in_the_next_unit(engine):
     engine.codec.settings = Settings(max_output=8)
     assert step(engine, "<think>1234567").reply == Reply("12345")

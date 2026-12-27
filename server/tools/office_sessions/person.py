@@ -368,7 +368,8 @@ class Person:
         left, top = grid(*over[:2])
         right, bottom = grid(*over[2:])
         if not (left < self.pointer[0] < right and top < self.pointer[1] < bottom):
-            yield from self.do(Hover(grid((over[0] + over[2]) / 2, (over[1] + over[3]) / 2)), "point at what has to move")
+            somewhere = lambda a, b: (a + b) / 2 + self.rng.uniform(-0.4, 0.4) * (b - a)
+            yield from self.do(Hover(grid(somewhere(over[0], over[2]), somewhere(over[1], over[3]))), "point at what has to move")
         yield from self.do(Scroll(axis, ticks), what, until)
 
     def half(self, ticks: float) -> int:
@@ -490,7 +491,7 @@ class Person:
         if covers(self.now["chosen"], at):
             self.point_at(at)
             return
-        if name in TYPED and self.addressed(at) and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
+        if name in TYPED and corners(at)[:2] == corners(at)[2:] and self.addressed(at) and "beside" not in self.planned and not (self.last and self.last is self.raised) and (yield from self.name(at, lambda s: covers(s["chosen"], at))):
             self.point_at(at)
             return
         yield from self.read_heading(at["sheet"], corners(at)[0])
@@ -521,8 +522,10 @@ class Person:
 
     def read_heading(self, sheet: str, column: int) -> Moves:
         """Turns to the heading of a column that is called by its name, if it is not on the screen. Nobody can tell from what stands far below it which column that is."""
-        if not (name := self.headings.pop((sheet, column), "")):
-            return
+        if name := self.headings.pop((sheet, column), ""):
+            yield from self.turn_to_heading(column, name)
+
+    def turn_to_heading(self, column: int, name: str) -> Moves:
         place = self.eyes.place(heading=[column, name])
         row = place["heading"]
         if row is not None and not self.shown(place, column, row):
@@ -565,7 +568,7 @@ class Person:
             yield from self.click(self.cell(a, b), "click on the first cell", lambda s: covers(s["chosen"], {"sheet": at["sheet"], "cells": f"{letter(a)}{b + 1}"}))
             return (yield from self.press("ctrl+shift+down" if a == c and place.get("run") else "ctrl+shift+end", "select down to the last cell", done)) or True
         # What is written into a field right after the window has come up ends in the sheet.
-        if not named or self.last and self.last is self.raised or not whole and not self.said(at):
+        if not named or self.last and self.last is self.raised or not self.addressed(at):
             return False
         yield from self.name(at, done)
         return True
@@ -580,14 +583,10 @@ class Person:
         (left, top, right, bottom), (columns, rows) = place["seen"], place["fixed"]
         return (column < columns or left <= column < right) and (row < rows or top <= row < bottom)
 
-    def said(self, at: Row) -> bool:
-        """Whether somebody has said the name of these cells. Otherwise nobody can know it before they are in view."""
-        return {*re.findall(r"\d+", at["cells"])} <= {*re.findall(r"\d+", self.request)}
-
     def addressed(self, at: Row) -> bool:
-        """Whether somebody has called a cell by its letter and its number."""
+        """Whether somebody has called these cells by their letters and numbers."""
         a, b, c, d = corners(at)
-        return (a, b) == (c, d) and bool(re.search(rf"(?<![a-z\d]){letter(a)} ?{b + 1}(?!\d)", self.request, re.I))
+        return all(re.search(rf"(?<![a-z\d]){letter(column)} ?{row + 1}(?!\d)", self.request, re.I) for column, row in ((a, b), (c, d)))
 
     def point_at(self, at: Row) -> None:
         """Remembers where the cells are that are selected, for the menu of the right button."""
@@ -710,7 +709,7 @@ class Person:
                 # Dragging from inside of what is selected would move it.
                 yield from self.click(begin, "click on the first cell", slip=slip)
             yield from self.drag(begin, end, "drag across the cells", done, slip)
-        elif attempt or self.said(at):
+        elif attempt > 1 or self.addressed(at):
             yield from self.name(at, done)
             self.target = self.cell(a, b)
         else:
@@ -1446,7 +1445,9 @@ class Person:
                 yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1)
 
         for attempt in range(3):
-            if not attempt and held(self.now) and self.slips("field"):
+            if not attempt and held(self.now) == "":
+                yield from enter()
+            elif not attempt and held(self.now) and self.slips("field"):
                 yield from enter()
                 yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
                 yield from self.press("ctrl+a", "select what stands in the field")
@@ -1807,6 +1808,8 @@ class Person:
             # Writer draws a picture above the paragraph that it belongs to, so it gets a line of its own.
             after = at["paragraphs"][1] + 1
             at = {"paragraphs": [after - 1, after - 1], "cursor": "last line"}
+        elif name in ("FreezePanesRow", "FreezePanesColumn"):
+            at = {"sheet": at["sheet"]}
         elif name == "FreezePanes" and corners(at)[0] == 0 < corners(at)[1]:
             # The upper edge of a whole row shows which rows will stay in place, a single cell does not.
             at = {"sheet": at["sheet"], "rows": [corners(at)[1] + 1] * 2}
@@ -2027,6 +2030,7 @@ class Person:
             known = True
         for a, b in new:
             yield from self.bring((a, max(b - 1, 0), a, b), free)
+            self.headings.pop((sheet, a), None)
             here = {"sheet": sheet, "cells": f"{letter(a)}{b + 1}"}
             if free and not covers(self.now["chosen"], here) and not (yield from self.click(self.cell(a, b), "click on the first cell of the column", lambda s, here=here: covers(s["chosen"], here))):
                 raise Stuck("the first cell of the column is not selected")
@@ -2275,16 +2279,17 @@ class Person:
         def there(s: Row) -> bool:
             """Its window does not always get the keyboard. Then another one still counts as the one in front."""
             nonlocal shown, loaded
-            shown = min(shown, s["t"] if s["title"].startswith(title) else math.inf)
+            own = s["title"].startswith(title)
+            shown = min(shown, s["t"] if own or any(w["role"] == "frame" and w["title"].startswith(title) for w in s["windows"]) else math.inf)
             loaded = min(loaded, s["t"] if title in s["open"] else math.inf)
-            return shown < math.inf and s["front"] or s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
+            return own and s["front"] or not s["front"] and s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
 
         if not (self.now["manager"] and self.now["manager"]["front"]):
             yield from self.clear()
             if folder == "Documents" and self.now["app"] and self.rng.random() < 0.5:
                 yield from self.dialog(OPEN[self.now["app"]])
                 yield from self.in_list(title, there, OPENING)
-                yield from self.awake()
+                yield from self.awake(title)
                 return
             yield from self.click(button_of("files"), "open the file manager", lambda s: s["manager"] and s["manager"]["front"], patience=OPENING)
         if not self.listed(title):
@@ -2300,16 +2305,21 @@ class Person:
         left, top, right, bottom = entry["box"]
         spot = [left, top, right, bottom] if entry["role"] == "canvas" else [left, top, min(right, left + 7 * len(title)), bottom]
         yield from self.click(spot, "open the file", there, near=0.15, patience=OPENING, drawn=True, count=2)
-        yield from self.awake()
+        yield from self.awake(title)
         # Its window can also come up behind the file manager.
         if title in self.now["open"] and self.now["manager"] and self.now["manager"]["front"]:
             yield from self.front(file)
 
-    def awake(self) -> Moves:
-        """A window that has just opened does not always get the keyboard. Then somebody clicks on its title."""
-        if not self.now["front"] and self.now["bar"]:
-            left, top, _, _ = self.now["bar"][0]["box"]
-            yield from self.click([left + 200, top - 26, left + 700, top - 10], "click on the window", lambda s: s["front"])
+    def awake(self, title: str) -> Moves:
+        """A window that has just opened does not always get the keyboard. Then somebody clicks on its title.
+
+        LibreOffice can still say where it came up although it fills the screen by now. With its size it would stick out there.
+        """
+        if not self.now["front"] and self.now["title"]:
+            # As long as no window has the keyboard, the one that had it last counts as the one in front.
+            left, top, right, bottom = next((w["box"] for w in self.now["windows"] if w["role"] == "frame" and w["title"].startswith(title)), self.now["frame"])
+            left, top = left - max(0, right - SIZE[0]), top - max(0, bottom - SIZE[1])
+            yield from self.click([left + 200, top + 12, left + 700, top + 28], "click on the window", lambda s: s["front"])
             self.raised = self.last
 
     def look_up(self, value: Row, says: str) -> Moves:
@@ -2339,6 +2349,7 @@ class Person:
             raise Stuck(f"the number is not there: {at}")
         if self.now["chosen"]["sheet"] != at["sheet"]:
             yield from self.reach_cells({"sheet": at["sheet"]}, "")
+        yield from self.turn_to_heading(corners(at)[0], heading)
         yield from self.come_near(*corners(at)[:2])
         yield from self.bring(corners(at), True)
         there = lambda s: covers(s["chosen"], at)
