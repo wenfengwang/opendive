@@ -30,7 +30,7 @@ from PIL import Image
 from .eyes import Eyes, Row
 from .judge import ANY, Usual, by_itself, judge, plain
 from .person import Person, Stuck, hurry
-from .stage import Stage
+from .stage import DOCK, Stage
 
 TIMES = 2
 # How many times a desktop is set up for the next task before there is a new one, how many seconds lie between two starts, and how often a task is begun if its desktop breaks down.
@@ -43,7 +43,6 @@ SEVERAL = 3
 # The user's own files. Nothing in them may change unless the task says so.
 OWN = re.compile(r"(file |folder )?(Desktop|Documents|Downloads|Music|Pictures|Projects|Public|Templates|Videos)\b")
 NOTHING, AROUND, PAGE = "nothing", "around", "page"
-DOCK = "setting org/gnome/shell favorite-apps"
 # What something is set with on a page of settings, what may also be the tab of another page, and what the buttons that close it are called.
 CONTROLS, TABS = {"combo box", "spin button", "slider", "text", "entry"}, {"check box", "radio button", "toggle button"}
 CLOSE = {"ok", "okay", "close", "apply", "done", "save"}

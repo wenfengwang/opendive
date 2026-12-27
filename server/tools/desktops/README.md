@@ -72,11 +72,33 @@ The recipe checks every package against a signature or a hash. It also installs 
 
 Record training data on `Ubuntu(for_training=True)`. It does not have the last four. Even their icons are missing, so most of the others are higher up in the dock. Sessions in these four, and in a hundred other programs, are recorded on [images of their own](../desktop_programs/README.md).
 
+In recordings every icon has to be able to have any place in the dock. Otherwise a model learns the place and not what the icon looks like. So call `shuffle` before a recording begins, and ask `icons` before each click on the dock:
+
+```python
+import random
+
+from desktops import dock
+
+with Desktop(Ubuntu(for_training=True)) as desktop:
+    order = dock.shuffle(desktop, random.Random(1), keep=["org.gnome.Nautilus.desktop"])
+    left, top, right, bottom = dock.icons(desktop)["org.gnome.Nautilus.desktop"].box
+```
+
+- A program goes by the name of its desktop file. `programs(desktop)` has all of them, each with what it is called.
+- `shuffle` takes about a second. It puts 6 to 13 programs into the dock: those in `keep`, and others by chance. `among` limits the others. `room` is how many programs will be open without a place of their own, if that is more than one.
+- `icons` takes about 0.2 seconds and says where everything in the dock is at the moment. A program that is open without a place of its own comes after the others, with `own` false.
+- `put(desktop, order)` sets a certain order.
+- All of this changes the setting `favorite-apps` of `org.gnome.shell`. Whoever compares the settings afterwards must not count that.
+- A desktop for testing keeps the dock that it comes with.
+
+What else to know about this desktop:
+
 - `google-chrome` starts Chromium, which keeps its profile in `~/.config/google-chrome`. `code` starts VSCodium, with its settings in `~/.config/Code`.
 - Programs also describe what they show through the accessibility service. Like `observe()`, that is for checkers only.
 - `observe().state` holds only the titles of the open windows. What was done is in the files, and [`osworld`](../osworld/README.md) shows one way to check them.
 - There is no systemd in the container, and nobody can become the administrator. What needs a system service, such as the menu for the network, does nothing. The volume can be changed, but the sound goes nowhere.
 - GIMP sizes itself by the whole machine: one thread for each processor, and half of all memory for pictures. Some filters then take more memory than a desktop may use, and GIMP is killed. So the image sets it to 4 threads and 1 GB.
+- The archive manager opens no window in the first seconds after the start, whether from the dock or in another way.
 - One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
 ## Commands
