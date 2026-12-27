@@ -15,7 +15,7 @@ LAST = (1023, 1048575)
 SWITCHES = ("Bold", "Italic", "Strikeout", "WrapText")
 WINDOWS = {"FormatCellDialog": "Format Cells", "DataSort": "Sort", "SearchDialog": "Find & Replace", "RowHeight": "Row Height"}
 MENUS = {
-    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
+    "Edit": ["Undo", "SearchDialog"], "View": ["Zoom", "FreezePanes"], "Insert": ["InsertTable"], "Format": [("Text", ["Bold", "Italic", "Strikeout"]), "WrapText", "FormatCellDialog", ("Rows", ["RowHeight"])],
     "Sheet": ["DeleteRows", "FillDown"], "Data": ["DataSort"], "Window": [],
 }
 LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog": "Find and Rep~lace...", "WrapText": "Wrap Text", "RowHeight": "~Height...", "InsertTable": "~Table...", "DeleteRows": "Delete Rows", "FillDown": "Fill ~Down"}
@@ -39,7 +39,7 @@ def items(some):
 
 def catalog():
     elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}, "popupmenu/text": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
-    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "InsertTable", "DeleteRows", "FillDown"}
+    commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "FreezePanes", "InsertTable", "DeleteRows", "FillDown"}
     both = {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}
     more = {"textobjectbar": elements["toolbar/formatobjectbar"]} | {bar: {"name": bar, "items": []} for bar in ("tableobjectbar", "numobjectbar")}
     return {"scalc": both, "swriter": both | {"elements": elements | {f"toolbar/{bar}": some for bar, some in more.items()}}}
