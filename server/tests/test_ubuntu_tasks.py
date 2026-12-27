@@ -22,7 +22,7 @@ from closed_loop.apps import Ubuntu  # noqa: E402
 from desktops.desktop import CutOff, Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
 from task_pool import pool  # noqa: E402
-from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
+from ubuntu_tasks import browsing, colors, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -312,6 +312,8 @@ def test_nobody_reads_out_the_unit_behind_a_heading():
     assert "“Coal use”" in make.cut_short(task, english, "add up the coal use TWh column")
     assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one", "what's the average height in meters"))
     assert "“Height”" in make.cut_short(task, english, "average the height meters column") and "“销量”" in make.cut_short(task, known, "销量吨那一列加起来")
+    liters = {"lang": "zh", "files": {"价格.xlsx": elsewhere(["样品", "体积（L）"], [[f"样品{n}", 5 + n] for n in range(12)])[0]}}
+    assert not make.cut_short(task, liters, "按体积升序排一下") and "“体积”" in make.cut_short(task, liters, "体积升那一列取平均")
 
 
 def test_a_unit_without_brackets_is_no_part_of_a_name_either():
@@ -1002,6 +1004,32 @@ def test_a_request_tells_the_trash_from_deleting_for_good(function, said, wrong)
     assert wrong in why and bool(why) == bool(wrong)
 
 
+def test_every_shade_that_looks_like_what_was_asked_for_is_right():
+    assert len(colors.PALETTE) == 120 and all(colors.names(color)[0] == name for name, color in colors.COLORS.items())
+    assert {(a, b) for a in colors.COLORS for b in colors.COLORS if a != b and colors.counts(a, b)} == {("indigo", "purple"), ("dark red", "red"), ("dark green", "green")}
+    gray = lambda color: (299 * (color >> 16) + 587 * (color >> 8 & 255) + 114 * (color & 255)) // 1000
+    assert all(255 - gray(color) > 16 for color in colors.COLORS.values()) and all(gray(colors.COLORS[name]) > 16 for name in colors.INKS)
+    right = lambda asked: {name for name, color in colors.PALETTE.items() if compare.same("sheet A.B2.CellBackColor", colors.tone(color), colors.tone(colors.COLORS[asked]))}
+    assert right("light blue") == {f"Light Blue {n}" for n in (1, 2, 3, 4)} and right("dark blue") == {"Dark Blue 2"} and right("blue") == {"Blue", "Dark Blue 1"}
+    assert "Dark Orange 3" in right("brown") and "Dark Orange 3" not in right("orange") and right("teal") == {"Teal"}
+    letters = lambda color: [["Text", "Paid", [100.0, "NONE", 0, 0, 0, colors.tone(color), -1]]]
+    asked, other = letters(colors.COLORS["dark green"]), letters(colors.PALETTE["Dark Green 3"])
+    assert asked != other and compare.same("text.0.portions", other, asked) and not compare.same("text.0.portions", letters(colors.COLORS["green"]), asked)
+    assert compare.reached({"text.0.portions": (None, other)}, {"text.0.portions": (None, asked)}) and not compare.reached({"text.0.portions": (None, other), "text.1": ("a", "b")}, {"text.0.portions": (None, asked)})
+    assert not desk.Started._aside("a.docx: text.0.portions", letters(0), other, {"a.docx: text.0.portions": asked}) and desk.Started._aside("a.docx: text.0.portions", letters(0), letters(0xFFFF00), {"a.docx: text.0.portions": asked})
+
+
+def test_a_request_names_the_color_that_is_meant():
+    known = {"lang": "en", "files": {"a.xlsx": {"kind": "xlsx", "tabs": [{"name": "A", "title": "", "top": 1, "headings": ["Item", "Price", "Stock"], "rows": [["Lamp", 20, 3], ["Chair", 35, 1]]}]}}}
+    task = lambda color: {"app": "scalc", "goal": {"file": "a.xlsx"}, "changes": [{"function": "FormatCellDialog background", "value": color, "place": {"kind": "header", "at": [{"sheet": "A", "cells": "A1:C1"}]}}]}
+    fits = lambda color, said: not make.slip(task(color), known, said)
+    assert all(fits("lime", said) for said in ("make the background of the headings lime green", "把表头的背景改成青柠色", "把表头的底色改成黄绿色")) and not fits("lime", "把表头的背景改成浅绿色")
+    assert fits("light green", "把表头的背景改成浅绿色") and fits("dark green", "把表头的背景改成墨绿色") and not fits("green", "把表头的背景改成墨绿色")
+    assert fits("brick", "give the headings a brick red background") and not fits("red", "give the headings a brick red background") and not fits("gold", "把金额那几列的表头背景标出来")
+    assert fits("pink", "把表头的背景改成粉色") and fits("dark blue", "make the heading cells navy blue") and not fits("blue", "make the heading cells navy blue")
+    assert {make.colors.said(said) == {name} for said, name in (("藏青色", "dark blue"), ("洋红", "magenta"), ("靛蓝色", "indigo"), ("light grey", "light gray"), ("深棕色", "brown"), ("橘黄色", "orange"), ("金黄色", "gold"))} == {True}
+
+
 def test_slips_that_the_reading_model_lets_pass_are_refused():
     slides = [{"title": t} for t in ("Welcome", "Rule One", "Rule Two", *(f"Part {c}" for c in "ABCDEFGHIJKLMNOPQRSTUV"))]
     known, up = {"lang": "en", "files": {"a.pptx": {"slides": slides}}}, {"app": "simpress", "goal": {"file": "a.pptx"}, "changes": [{"function": "MoveSlideUp", "place": {"kind": "slide", "at": [{"slide": 2}]}}]}
@@ -1326,6 +1354,8 @@ def test_a_request_has_to_be_right_in_both_halves(person, tmp_path):
         file = p.known["files"][case.path]
         return {"sounds": "vague", "now": "it is so", "changes": [{"change": make.called(c["function"]), "file": case.path, "tab": c["place"]["at"][0]["sheet"], "where": [*make.named(file, c["place"])[1]][0], "value": c["value"], "source": ""} | other]}
 
+    for task, color in zip(tasks, ("red", "green")):
+        task["changes"][0]["value"] = color
     said, a, b = "如果超过了就把那一行的背景标红，没超过就标绿" if zh else "fill the row with red if it is over the limit and with green otherwise", *tasks
     writer, reader = Says({"request": said}, {"request": said}), Says(heard(a), heard(a), heard(a), heard(b))
     assert either.say(case, tasks, mine, writer, reader, random.Random(1)) == {"request": said, "tries": 2} and len(reader.asked) == 4 and "Earlier tries were no good" in writer.asked[1]

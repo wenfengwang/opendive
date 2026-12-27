@@ -20,6 +20,7 @@ from typing import Any
 
 from task_maker import spoken
 
+from .colors import COLORS, INKS
 from .files import letter
 
 Row = dict[str, Any]
@@ -27,7 +28,6 @@ Place = dict[str, Any]
 Steps = list[Row]
 Value = Callable[[random.Random, Row, Row, Place], Any]
 
-COLORS = {"yellow": 0xFFFF00, "orange": 0xFF8000, "red": 0xFF0000, "green": 0x00A933, "blue": 0x2A6099, "purple": 0x800080, "gold": 0xFFBF00, "lime": 0x81D41A, "teal": 0x158466}
 # The others have no Chinese letters, so a Chinese text would stay as it is.
 FONTS = {"en": ("Liberation Serif", "Liberation Mono", "DejaVu Sans", "Ubuntu"), "zh": ("Noto Serif CJK SC", "Noto Sans Mono CJK SC")}
 PAGES = {"landscape": {"landscape": True}, "all four margins 1 cm": {"margins": 1000}, "all four margins 3 cm": {"margins": 3000}, "paper size A5": {"width": 14800, "height": 21000}, "paper size A4": {"width": 21000, "height": 29700}}
@@ -164,7 +164,7 @@ def letters(app: str, dialog: str, places: tuple[str, ...], weight: float) -> li
     return [
         Function(app, f"{dialog} size", places, lambda at, v: [{"at": at, "command": "FontHeight", "args": {"FontHeight.Height": float(v)}}], "the letters have the size {value}", size_of, "the number of points", 2, weight, looks=True),
         Function(app, f"{dialog} font", places, lambda at, v: [{"at": at, "command": "CharFontName", "args": {"CharFontName.FamilyName": v}}], "the font is {value}", lambda rng, known, file, place: rng.choice(FONTS[known["lang"]]), f"one of {', '.join(f for some in FONTS.values() for f in some)}", 2, weight * 0.7, looks=True),
-        Function(app, f"{dialog} color", places, lambda at, v: [{"at": at, "command": "Color", "args": {"Color": COLORS[v]}}], "the letters are {value}", among(*COLORS), f"one of {', '.join(COLORS)}", 2, weight, looks=True),
+        Function(app, f"{dialog} color", places, lambda at, v: [{"at": at, "command": "Color", "args": {"Color": COLORS[v]}}], "the letters are {value}", among(*INKS), f"one of {', '.join(COLORS)}", 2, weight, looks=True),
     ]
 
 
