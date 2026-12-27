@@ -4,7 +4,7 @@
 
 **We checked four datasets, and train on one of them: AgentNet.**
 
-- **AgentNet** shows people at work on Windows, macOS and Ubuntu. It can teach whole tasks: 17,676 of them, with 316,180 steps to learn. Only here do we get drags, complete tasks, and desktops other than Ubuntu.
+- **AgentNet** shows people at work on Windows, macOS and Ubuntu. It can teach whole tasks: 17,516 of them, with 313,311 steps to learn. Only here do we get drags, complete tasks, and desktops other than Ubuntu.
 - **ProCUA-SFT** shows a model at work in LibreOffice. We don't train on it, because too many steps are wrong and [we found no good way to pick out the right ones](#why-we-dont-train-on-procua-sft). Four fifths of it start from OSWorld test tasks anyway.
 - **OS-Atlas-data** has no actions. It can teach pointing at a thing by its name, on web pages and on a few Mac screens.
 - **CUA-Gym** has no screens and no actions, and a closed model wrote its tasks. It is for testing only.
@@ -19,30 +19,30 @@ Steps that pass everything in [What is left out](#what-is-left-out):
 
 | | AgentNet | ProCUA-SFT, not used |
 | --- | ---: | ---: |
-| Clicks of every kind | 239,071 | 380,396 |
-| Typing | 19,517 | 130,499 |
-| Single keys | 3,866 | 125,241 |
-| Shortcuts | 6,490 | 39,895 |
-| Drags | 14,428 | none |
-| Scrolls | 14,433 | 33,472 |
-| Pointer moves | 737 | none |
-| End of a task | 17,638 | none |
-| **All** | **316,180** | **709,503** |
+| Clicks of every kind | 236,689 | 380,396 |
+| Typing | 19,409 | 130,499 |
+| Single keys | 3,864 | 125,241 |
+| Shortcuts | 6,483 | 39,895 |
+| Drags | 14,394 | none |
+| Scrolls | 14,260 | 33,472 |
+| Pointer moves | 734 | none |
+| End of a task | 17,478 | none |
+| **All** | **313,311** | **709,503** |
 
 | | AgentNet | ProCUA-SFT |
 | --- | --- | --- |
 | Good for | Whole tasks and single steps | Its starting files, see [below](#why-we-dont-train-on-procua-sft) |
-| Tasks that pass | 17,676 of 22,625, half of them with 17 steps or more | 17,897 of 93,566 |
-| Systems | Windows 9,277, macOS 4,297, Ubuntu 4,102 | Ubuntu |
-| Applications | 522 names. The most frequent are Chrome (2,887), VS Code (722), Edge (472), LibreOffice Writer (446), LibreOffice Impress (440), File Explorer (416), Excel (415), GIMP (411). 1,369 tasks name several, 5,346 none | LibreOffice Impress 11,994, Calc 5,903 |
-| Language of the goals | English 17,378, Chinese 226 | English, with 15 exceptions |
+| Tasks that pass | 17,516 of 22,625, half of them with 17 steps or more | 17,897 of 93,566 |
+| Systems | Windows 9,144, macOS 4,270, Ubuntu 4,102 | Ubuntu |
+| Applications | 517 names. The most frequent are Chrome (2,868), VS Code (722), Edge (463), LibreOffice Writer (446), LibreOffice Impress (440), File Explorer (416), Excel (415), GIMP (411). 1,361 tasks name several, 5,291 none | LibreOffice Impress 11,994, Calc 5,903 |
+| Language of the goals | English 17,218, Chinese 226 | English, with 15 exceptions |
 
 From OS-Atlas-data, 7,918,201 named boxes on FineWeb pages, 2,310,469 on SeeClick pages and 12,371 on 348 Mac screens pass. Nearly all names are in Latin letters. We did not check their language. All counts are in the `*_counts.json` files.
 
 **Still missing:**
 
 - **Timing, speech and corrections**, as said above.
-- **How far to scroll on Windows and macOS.** The recorder logs the amount in a unit that nobody knows. For 5,782 of 15,003 scrolls the screens before and after show the distance. For another 7,254 only the direction can be learned ([how](#scrolls)).
+- **How far to scroll on Windows and macOS.** The recorder logs the amount in a unit that nobody knows. For 5,701 of 14,821 scrolls the screens before and after show the distance. For another 7,162 only the direction can be learned ([how](#scrolls)).
 - **Chinese.** There are few Chinese goals. Text typed through a Chinese input method is logged as Latin letters, not as the text that appeared.
 - **Keys held during a click or drag.** AgentNet never logs any. ProCUA-SFT has 9,787 such steps, but our [action format](../design/model-format.md) has no way to write them.
 - **Pointing on Windows and Linux desktops.** The labels of OS-Atlas-data were not good enough on Windows, and its Linux screens were collected with OSWorld.
@@ -149,7 +149,7 @@ A task with a reason below is not used at all. A step with a reason stays in the
 OSWorld is for testing only (rule 6 in #43). It turned up in all four datasets.
 
 - **ProCUA-SFT** records what each trajectory was built from. 75,467 of 93,566 start from one of 360 OSWorld tasks, and all of these are left out. `procua_left_out.json` lists the 360 ids. The others start from SpreadsheetBench or Zenodo10K files, and no goal is identical to an OSWorld instruction. Claude read the 45 goals closest in meaning and the 32 closest in wording. They ask for the same kind of work on other files, and none is the same task. None of the 7,476 presentations and 3,599 workbooks has the content of an OSWorld file, except that 7 presentations can't be read.
-- **AgentNet's** paper says that it ensured "no overlap with OSWorld tasks". Still, 14 goals are identical to an OSWorld instruction, and many goals recorded on Windows and macOS from December 17, 2024 on are OSWorld tasks in other words. 3,431 tasks are left out, and 19,101 are not close to OSWorld. The rules are in the next table, and `agentnet_left_out.tsv` lists every id with its scores and the closest OSWorld task.
+- **AgentNet's** paper says that it ensured "no overlap with OSWorld tasks". Still, 14 goals are identical to an OSWorld instruction, and many goals recorded on Windows and macOS from December 16, 2024 on are OSWorld tasks in other words. On December 16 there are only two of them, but both scores below miss them, so the whole day is left out, too. In all, 3,596 tasks are left out, and 18,936 are not close to OSWorld. The rules are in the next table, and `agentnet_left_out.tsv` lists every id with its scores and the closest OSWorld task.
 - **OS-Atlas-data** collected its Linux screens in the OSWorld environment ([paper](https://arxiv.org/abs/2410.23218), section 3.2 and table 7). A few of its Mac and Windows screens show the project, see below.
 - **CUA-Gym** has 3,074 tasks that overlap with OSWorld. The list belongs to the task pool ([#61](https://github.com/wenfengwang/opendive/issues/61)).
 
@@ -172,12 +172,12 @@ Which recordings these are isn't said here, because the people who make training
 
 | Tasks left out | Count | Why |
 | --- | ---: | --- |
-| Windows and macOS tasks recorded from December 17, 2024 on | 2,217 | People reworded OSWorld tasks in this period |
-| Meaning score of 0.7 or more | 874 | Close to an OSWorld task |
-| The recorder's own window is on the last screen | 448 | It can hide the result |
+| Windows and macOS tasks recorded from December 16, 2024 on | 2,384 | People reworded OSWorld tasks in this period |
+| Meaning score of 0.7 or more | 872 | Close to an OSWorld task |
+| The recorder's own window is on the last screen | 444 | It can hide the result |
 | Word score of 0.2 or more | 340 | Close to an OSWorld task |
 | At least a fifth of the points are on one edge of the screen | 275 | The recorder probably scaled them by a wrong screen size |
-| Judged in one of the samples | 183 | None of the 224 judged tasks is used for training, so that they can be checked again. The others among them are left out for another reason, too |
+| Judged in one of the samples | 182 | None of the 224 judged tasks is used for training, so that they can be checked again. The others among them are left out for another reason, too |
 | All points are off by the same factor | 174 | See [Points](#points) |
 | Turned out to be wrong in a finished session | 226 | [`agentnet_faulty.tsv`](../../server/results/public_data/agentnet_faulty.tsv) says what is wrong, and [this page](public-sessions.md#how-good-the-sessions-are) how we found out |
 | A reviewer's note names a fault | 119 | Bad recording, vague goal, or privacy |
@@ -185,20 +185,20 @@ Which recordings these are isn't said here, because the people who make training
 
 | Steps not learned | Count | Why |
 | --- | ---: | --- |
-| Several actions in one step | 3,137 | Only the first one is learned. No screen was recorded before the others |
-| Enter behind a text that may only have confirmed the letters | 2,764 | See [Texts](#texts) |
-| Point on the edge of the screen | 1,005 | The real point was probably outside the recorded area |
-| Scroll that moved nothing | 987 | It had no effect |
+| Several actions in one step | 3,124 | Only the first one is learned. No screen was recorded before the others |
+| Enter behind a text that may only have confirmed the letters | 2,712 | See [Texts](#texts) |
+| Point on the edge of the screen | 1,003 | The real point was probably outside the recorded area |
+| Scroll that moved nothing | 983 | It had no effect |
 | Letters typed into a Chinese input method | 774 | See [Texts](#texts) |
-| Key that our format can't write | 765 | 278 in a form that it doesn't allow, 155 with the Windows key, and 332 others, such as media keys or letters that were logged together |
-| Scroll in a doubtful direction | 750 | See [Scrolls](#scrolls) |
-| Single letter that the goal doesn't have | 644 | Mostly a shortcut that was logged without its Ctrl or Cmd |
+| Key that our format can't write | 762 | 278 in a form that it doesn't allow, 152 with the Windows key, and 332 others, such as media keys or letters that were logged together |
+| Scroll in a doubtful direction | 748 | See [Scrolls](#scrolls) |
+| Single letter that the goal doesn't have | 632 | Mostly a shortcut that was logged without its Ctrl or Cmd |
 | Waiting | 520 | It has no recorded length |
 | Text in the wrong case | 498 | See [Texts](#texts) |
 | Shortcut that may lack Shift | 416 | See [above](#error-rates) |
 | Text that is wiped out at once | 249 | Many of these are mistakes on purpose |
 | Text with a mistake that is corrected next | 169 | The same |
-| Scroll against its recorded direction | 161 | The screen moved the other way |
+| Scroll against its recorded direction | 158 | The screen moved the other way |
 | Scroll that we can't measure | 154 | Sideways, or the pictures can't be compared |
 | Names of keys in the text | 145 | See [Texts](#texts) |
 | The recorder's own window covers the screen before or after it | 135 | Nobody can see what the step does |
@@ -235,11 +235,11 @@ Only the first kind is learned. Behind a digit or a sign an input method has not
 
 | Scrolls on Windows and macOS | Steps |
 | --- | ---: |
-| The distance is known, and all is learned | 5,782 |
-| Only the direction is learned. Mostly nothing of the old content is left on the screen, so there is nothing to measure | 7,254 |
-| Nothing moved | 870 |
-| Logged as exactly 10 up, and the screens don't confirm it | 750 |
-| The screen moved the other way | 161 |
+| The distance is known, and all is learned | 5,701 |
+| Only the direction is learned. Mostly nothing of the old content is left on the screen, so there is nothing to measure | 7,162 |
+| Nothing moved | 866 |
+| Logged as exactly 10 up, and the screens don't confirm it | 748 |
+| The screen moved the other way | 158 |
 | Sideways, or the pictures can't be compared | 154 |
 | Left out for another reason | 32 |
 
@@ -339,7 +339,7 @@ These questions came up while judging. They were settled the same way for every 
 ## Limits
 
 - The samples are small. A part with 1 error in 25 can really have between 1% and 20%.
-- In AgentNet, at least 148 of the 2,173 pastes to learn insert something that was copied before the recording began. A model can't know what that was.
+- In AgentNet, at least 148 of the 2,171 pastes to learn insert something that was copied before the recording began. A model can't know what that was.
 - Open models decide about the window of the recorder and about Enter. Apart from the 64 steps and 24 screens above, nobody has checked their answers.
 - A single key in AgentNet may have lost its Shift too. We did not measure that.
 - No whole source has been compared with the pictures of ScreenSpot-v2, our test set for clicks. Only the tasks that became [sessions](public-sessions.md) are.

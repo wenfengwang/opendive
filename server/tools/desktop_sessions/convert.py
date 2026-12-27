@@ -18,7 +18,7 @@ import numpy as np
 from desktops.voice import HISS_DBFS, WORD_ERR_SECONDS, clip_id
 from PIL import Image
 from sd_server import eventlog
-from sd_server.native.format import Codec, Result, to_result
+from sd_server.native.format import Codec, Reply, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
 from .made import ADDING, turning
@@ -57,24 +57,28 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def units(log: eventlog.Episode, folder: Path, out: Path, codec: Codec, notes: Mapping[str, dict[str, Any]]) -> list[StoredUnit]:
-    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it."""
+def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
+    """What the model wrote in each unit."""
+    return [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))) for step in log.all("model.step")]
+
+
+def units(log: eventlog.Episode, folder: Path, out: Path, replies: Iterable[Reply], notes: Mapping[str, dict[str, Any]], picture: str = "{}.png") -> list[StoredUnit]:
+    """`notes` can say more about a unit. A click that missed by accident belongs to the session, but nobody should learn it. `picture` is how the files with the screens are named."""
     actions, zero = log.actions(), log.all("model.step")[0]["audio"][0]
     sent: dict[int, list[dict[str, dict[str, Any]]]] = {}
     for stages in actions.values():
         sent.setdefault(stages["requested"].get("step"), []).append(stages)
     units, shown = [], None
-    for step in log.all("model.step"):
+    for step, reply in zip(log.all("model.step"), replies, strict=True):
         fields: dict[str, Any] = {}
         for number in step.get("screens", ()):
-            with Image.open(folder / f"{number}.png") as picture:
-                name = save_screen(picture.convert("RGB"), out)
+            with Image.open(folder / picture.format(number)) as shot:
+                name = save_screen(shot.convert("RGB"), out)
             if name != shown:
                 fields["screen"] = shown = name
         if "results" in step:
             ended = [actions[name]["finished"] for name in step["results"]]
             fields["result"] = to_result([Result(event["status"], event.get("code")) for event in ended])
-        reply = codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False)))
         info = dict(notes.get(str(step["id"]), {}))
         learn = info.pop("learn", True) and "slip" not in info and not info.get("detour")
         if commands := sent.get(step["id"]):
@@ -175,7 +179,7 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
     if made and made["request"] != "".join(row["lines"][:1]):
         raise ValueError(f"the list has another request for {row['task']}")
     zero = log.all("model.step")[0]["audio"][0]
-    stored = units(log, folder, out, codec, row.get("notes", {}))
+    stored = units(log, folder, out, written(log, codec), row.get("notes", {}))
 
     said = log.all("user.word")
     quiet = np.random.default_rng(random.Random(name).getrandbits(32)).normal(0, 32767 * 10 ** (HISS_DBFS / 20), len(stored) * SAMPLE_RATE)

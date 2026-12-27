@@ -183,6 +183,42 @@ with Desktop(Ubuntu(for_training=True)) as desktop:
 - The tasks need the Ubuntu image with the target `training`. LibreOffice runs in a container of its own for the comparison.
 - For the web browser nobody notices what was changed and put back. If somebody still writes in a box on a slide, changed letters that were put back are not noticed there either.
 
+### Sessions of somebody at work in LibreOffice
+
+`tools/office_sessions/` does the tasks in Calc, Writer and Impress with the mouse and the keyboard, like a person who hears them, and turns the ones that come out right into training sessions. LibreOffice itself says where everything is: its menus and tool bars come from its own configuration, and the places of cells, words and buttons from its interfaces for screen readers and for programs. The model never gets any of that, only the picture and the voice. A session only notes, for checks, what each action was for and where its target was.
+
+```sh
+# What every command in the menus does, on a real desktop.
+python -m office_sessions survey homes survey --at-once 20
+# Commands that no session may use, so that a test can compare practiced commands with new ones. Prints the SHA-256 of the list.
+# links.txt comes from the pictures of LibreOffice (images_*.zip) and says which commands share one.
+python -m office_sessions leave-out survey kept-out.json --links links.txt --seed SEED
+# Short tasks in which one command has to be found.
+python -m office_sessions finds survey homes finds.jsonl --links links.txt --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --sha256 SHA
+# Recordings, and one list of sessions.
+python -m office_sessions record tasks.jsonl runs --worlds homes --clips voices --tokenizer tokenizer.json --kept-out kept-out.json --sha256 SHA --at-once 20
+python -m office_sessions convert tasks.jsonl runs sessions NAME --clips voices --tokenizer tokenizer.json
+```
+
+- It takes a command from a menu, a tool bar, the side bar, the menu of the right button or the keyboard. `record --ways '{"tool": 0.2}'` changes how often each of them is taken. It scrolls, changes the tab or the slide and selects first. It goes to a cell by its name only if the name was said or can be seen.
+- About half of the short tasks name the command, the others only say what somebody wants. A second open-weight model has to find the same command and the same place from the words alone.
+- Some sessions have a mistake: a wrong menu, the row above, a click beside the button, a field that was not emptied first, or a last step after which not everything is as it was asked for. In others somebody looks in one to three other places before the right one, or clicks up to three times without any effect. The wrong actions are marked so that nobody learns them. How to get out of it is learned.
+- A task can have more than one request. In `lines` the user changes their mind half-way, and what is no longer wanted is taken back. With `points` they only ask for one place in a table after the other, by its address, its row and column, or what stands there.
+- Two tasks with `look` are a `pair`: the same words in the same voice, but two files that differ in one place, so only the picture tells what to do. Both begin with the same picture, except for that place.
+- 140 commands are kept out: 62 in Calc, 70 in Writer and 60 in Impress, some of them in more than one. The list is not public. Its SHA-256 is `cbd081f020bbdad0ff969b4d2674840e6acbd771b134795258a6cc8cb63f028e`.
+- `ubuntu_tasks` compares every file at the end. Of the last 1,084 recordings of whole tasks, 1,077 came out right. The others are not used.
+- A closed model looked at 144 sessions, drawn at random from five lists: in 143 of them what is done is right and complete, and one stops at a window for choosing a file. Three requests were unclear or said more than is done. No person has checked them.
+
+[`helper.py`](tools/office_sessions/helper.py) goes on with a task that somebody else has begun, from whatever the desktop shows. It closes what is in the way, takes back what nobody has asked for, keeps what is right and does the rest. If that takes more than six steps back, or loses more than one thing that was right, it gives up and says why.
+
+```python
+from office_sessions.helper import Helper
+
+with Helper(task) as helper:                    # `task` is Started(desktop, row, "homes")
+    ...                                         # a model works on the desktop
+    action = helper.next(actions_so_far)        # the next action, or Status("finish") or Status("impossible")
+```
+
 ### Tasks for a trained model
 
 `tools/native_eval/` lets a model that [training](../docs/training.md) has exported do these tasks. The model hears the user and sees the screen second by second. What it writes goes to the desktop at once, and a task counts as done if the application's own state says so at the end.
@@ -327,6 +363,16 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
   ```
 
   In some runs one or two useless clicks may go out first, if they can't change any data. Nobody learns these, only the way out of them. `handover` in `info` says in which unit the program took over and why. A run in which something changes that nobody asked for ends at once.
+- A trained model can also do each task in LibreOffice several times all by itself, so that it can learn from what went right and what didn't. Nobody takes over, and only the files at the end decide:
+
+  ```sh
+  # The desktops. Three of them take turns with each session of the model, which is started as above.
+  python -m desktop_sessions try tasks.jsonl TRIES --sockets runs/a/link runs/b/link --worlds worlds --clips CLIPS --ways greedy=1 t1=4
+  # All tries as sessions, right or wrong.
+  python -m desktop_sessions keep tasks.jsonl TRIES SESSIONS alone --clips CLIPS --source '{"name": ..., "version": ..., "license": ...}'
+  ```
+
+  `greedy` is the model's first choice. With `t1` it draws at a temperature of 1, and with `t1d2` it also draws the first two digits of each number of a point. All tries of a task have the same recording, beginning and first screen. In the sessions, every unit has what the model `wrote` and, if it was drawn, the logarithm of the chance of each token (`odds`). `done` says whether the try was right, and `missing`, `unasked`, `taken back` and `lost` what was wrong. No unit is to be learned as it is, so all have `"learn": false`.
 - `convert` also takes what `native_eval run` wrote. `agent` in a session's `info` says who did the task.
 - Make the clips without background noise, which `voices.casual` leaves out unless told otherwise. It would stop with the clip and so give away that the user has finished.
 
@@ -342,8 +388,8 @@ python -m clear_moments show requests.jsonl marks.jsonl
 ```
 
 - A line of `requests.jsonl` has the `id` of the request, its `language` (`en` or `zh`), its `words` as `{"text": "Open", "t": 1.5, "end": 1.8}` with times in seconds, the `screen` in words and the `steps` as `{"text": "open Mail"}`. It can also have a `history`. With `"listed": true`, the `screen` lists everything in the apps, so a step can go out as soon as only one thing fits. Without it, whatever is hard to undo waits for the end, such as sorting or moving something. Without `undo` in a step, the model decides whether it can be taken back.
-- In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
-- The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. Mandarin also needs vLLM's `/tokenize`. A request takes about 10,000 tokens.
+- In `marks.jsonl` each step has the place of its `word`, counted from 0. With `pause` it goes out in the pause after that word, and with `hold` once the user has finished. `needs` is a word that the user only says after a pause and that the step has to wait for. `marked` and `why` are what the model wrote. A program may have moved the step to a later word since then. `waits` says that the whole request waits for the end.
+- The server needs the model in [`marks.py`](tools/clear_moments/marks.py), such as vLLM with `--served-model-name qwen --reasoning-parser qwen3 --scheduling-policy priority`. Mandarin also needs vLLM's `/tokenize`. A request takes about 10,000 tokens, and 2,000 to 6,000 more for each step that would go out before a pause.
 - `early(session, sound, marks)` in [`early.py`](tools/clear_moments/early.py) moves the actions of a [session](../docs/design/session-file.md). An action goes into the second in which its word ends, and what follows it stays as far behind it as before. The task never ends before the user has finished.
 - The first action never comes before a screen that changed by itself. On a desktop where that's only a message or the clock, pass the `folder` with the screens as well. The action then only waits for a change where it goes. Don't do that for apps that open something while the user is speaking.
 - English and Mandarin have [different](../docs/design/clear-moments-mandarin.md) rules, chosen by the `language` of a request. Both passed a test in which three models marked the same requests ([#59](https://github.com/wenfengwang/opendive/issues/59)). The programs that move marks to a later word have changed since then, and only a model has read what they do. No person has checked the marks yet.
