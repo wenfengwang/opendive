@@ -2579,8 +2579,10 @@ class Person:
         wanted, now = [*self.by_hand, *steps_in(line["goal"])], self.todo[0] if self.todo else None
         done = [(file, step) for file, step, _ in self.past]
         self.todo = sorted((one for one in wanted if one not in done), key=lambda one: (one not in self.by_hand, one != now))
-        if over or now not in self.todo or line["by_hand"] or any(one not in wanted for one in done):
+        self.before |= {(file, str(step["at"])): before for file, step, before in self.past if (file, step) in line["over"]}
+        if over or now not in self.todo or line["by_hand"] or any(one not in [*wanted, *line["over"]] for one in done):
             return self.instead(wanted, line["over"], line["undone"])
+        self.past = [one for one in self.past if one[:2] in wanted]
         return None
 
     def instead(self, wanted: Sequence[tuple[str, Row]], over: Sequence[tuple[str, Row]], undone: Sequence[tuple[str, Row]]) -> Moves:
@@ -2589,9 +2591,7 @@ class Person:
         off: dict[str, int] = {}
         gone = [(file, step) for file, step, _ in self.past if (file, step) not in [*wanted, *over, *undone]]
         for file, step, before in self.past:
-            if (file, step) in over:
-                self.before[file, str(step["at"])] = before
-            elif (file, step) in gone:
+            if (file, step) in gone:
                 off.setdefault(file, before)
         for file, step in gone:
             if step.get("name") == "rename sheet":

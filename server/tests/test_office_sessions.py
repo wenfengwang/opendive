@@ -998,6 +998,20 @@ def test_another_value_is_written_over_the_first_one_without_taking_that_back(co
         assert office.words["One", 1, 1] == "B2" and office.given.count("Undo") == 2 and not hand.problem and not hand.missed
 
 
+def test_what_is_going_on_is_finished_before_an_earlier_value_is_written_over(codec, monkeypatch):
+    crossed, late = step("Strikeout", {"cells": "D4"}), "the first one has to be twelve as ten was the number of last week and that is no longer what we need"
+    twice = 0
+    for seed in range(6):
+        for text, when, over in (("wait make that first one twelve", {"done": 1, "into": True}, [0]), (late, {"done": 0, "into": True}, [])):
+            line = {"kind": "correct", "text": text, "when": when, "undo": [], "over": over, "changes": task(value("B2", "twelve"), crossed)["changes"], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve"), crossed]]}}
+            office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"), crossed)), seed, 60)
+            whats = [note["what"] for note in hand.notes.values() if "what" in note]
+            assert office.words["One", 1, 1] == "twelve" and marked(office, "Strikeout") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+            assert "close the menu" not in whats
+            twice += whats.count("take it") == 2
+    assert twice
+
+
 def called(name):
     return {"at": {"sheet": "One"}, "name": "rename sheet", "args": {"to": name}}
 

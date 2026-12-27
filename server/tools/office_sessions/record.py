@@ -26,7 +26,7 @@ from ubuntu_tasks.desk import Started, calm, inside
 from .commands import SIDE, Route, at_hand
 from .eyes import BUTTONS, Eyes, Row
 from .pace import Pace, Series, at_once
-from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, dialogs, grid, steps_in
+from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, alike, dialogs, grid, steps_in
 from .typist import somebody
 
 BEFORE_SECONDS = (1.0, 3.0)
@@ -91,9 +91,12 @@ def said_later(row: Row, rng: random.Random) -> list[Row]:
     for line in row.get("lines", ()):
         steps, ends = steps_in(wanted["goal"]), ends_of(wanted)
         some = lambda numbers, steps=steps, ends=ends: [step for n in numbers for step in steps[ends[n] : ends[n + 1]]]
-        by_hand = [(change["file"], step) for change in line.get("back", ()) for step in change["steps"]]
+        over, by_hand = some(line.get("over", ())), [(change["file"], step) for change in line.get("back", ()) for step in change["steps"]]
+        if line["when"]["into"] and not line.get("undo") and "goal" in line:
+            # What is being done may have come to its end before the user has.
+            over += [one for one in some([line["when"]["done"]]) if any(alike(one, other) and one != other for other in steps_in(line["goal"]))]
         when = {"steps": more + ends[line["when"]["done"]], "into": rng.choice(INTO) if line["when"]["into"] else 0}
-        out.append(line | {"when": when, "over": some(line.get("over", ())), "undone": some(line["undo"]) if by_hand else [], "by_hand": by_hand})
+        out.append(line | {"when": when, "over": over, "undone": some(line["undo"]) if by_hand else [], "by_hand": by_hand})
         wanted, more = line if "goal" in line else wanted, more + len(by_hand)
     return out
 
