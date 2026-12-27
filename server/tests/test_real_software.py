@@ -100,6 +100,14 @@ def test_if_nothing_is_to_be_done_it_says_so_after_a_second_of_silence(codec):
     assert desk.play(model, 3) == [WAIT, FINISH, WAIT] and model.notes == {0: {"held": True}, 1: {"about": ""}}
 
 
+def test_what_cannot_be_taken_back_waits_for_a_second_of_silence(codec):
+    desk = Desk(screen(1), screen(2), screen(3))
+    desk.user.last = lambda: (1, 2.6)
+    model = real.Again(desk, codec, random.Random(1), (0, 0), moves=[real.Move(ONE, screen(1)), real.Move(TWO, screen(2), final=True), real.Move(FINISH, screen(3))])
+    assert desk.play(model, 6) == [ONE, WAIT, WAIT, TWO, FINISH, WAIT]
+    assert model.notes == {0: {"about": ""}, 1: {"held": True}, 2: {"held": True}, 3: {"about": "", "mark": {"undo": False}}, 4: {"about": ""}}
+
+
 def test_what_is_not_needed_when_a_program_opens_at_once_is_left_out(codec):
     twice, enter = Click((250, 500), count=2), Press("enter")
     closed, opened, over = screen(1), screen(5), screen(9)
@@ -208,6 +216,16 @@ def test_a_step_that_changed_a_setting_is_not_in_vain():
     page, menu, tick = screen(1), with_box(screen(1), 10, 60, 100, 200), Click((500, 500))
     rows = (ONE, page), (TWO, menu), (tick, screen(5)), (Press("escape"), screen(6)), (FINISH, page)
     for states, wanted in (((0, 0, 0, 0, 0), [0, 1, 2]), ((0, 0, 0, 1, 1), []), ((0, 0, 0, 1, 0), [0, 1, 2])):
+        out = steps(*rows)
+        for step, state in zip(out, states):
+            step.state = state
+        assert real.in_vain(out) == wanted
+
+
+def test_marking_a_folder_is_in_vain_if_nothing_has_changed_until_it_is_done_again():
+    mark = Press("ctrl+d")
+    rows = (mark, screen(1), True), (ONE, screen(1)), (mark, screen(2), True), (FINISH, screen(2))
+    for states, wanted in (((0, 0, 0, 1), [0]), ((0, 1, 1, 2), []), ((0, 0, 0, 0), [])):
         out = steps(*rows)
         for step, state in zip(out, states):
             step.state = state
@@ -326,15 +344,45 @@ def test_a_long_text_goes_out_in_pieces(codec):
 
 def test_the_moves_come_from_the_folder_of_a_teacher(tmp_path):
     rows = [([ONE, TWO], "Open the file.", ""), ([], "", ""), ([SAVE], "", ""), ([ONE], "", "the entry Copy"), ([FINISH], "", "the end")]
-    (tmp_path / "steps.jsonl").write_text("".join(json.dumps({"step": number, "actions": [*map(action_to_json, actions)], "sentence": sentence, "element": element}) + "\n"
+    (tmp_path / "steps.jsonl").write_text("".join(json.dumps({"step": number, "actions": [*map(action_to_json, actions)], "sentence": sentence, "element": element, "final": number == 4}) + "\n"
                                                   for number, (actions, sentence, element) in enumerate(rows, 1)))
     for number in range(1, 5):
         Image.fromarray(screen(number)).save(tmp_path / f"{number}.png")
     saved, *others = [[(move.action, move.about, move.screen is None, move.unseen) for move in real.moves(tmp_path, request, "swriter")] for request in ("Copy it and save it.", "Copy it.", "It is safe.")]
     assert saved == [
         (ONE, "Open the file.", False, False), (TWO, "Open the file.", True, False), (SAVE, "", False, True), (ONE, "the entry Copy", False, True), (FINISH, "the end", True, False)]
+    assert [move.final for move in real.moves(tmp_path, "Copy it and save it.", "swriter")] == [False, False, False, True, False]
     # Nobody has asked for the file to be saved.
     assert others == [[move for move in saved if move[0] != SAVE]] * 2
+
+
+def test_a_click_that_comes_again_twice_is_left_out():
+    twice = Click((252, 500), count=2)
+    before, after = screen(1), screen(2)
+    for first, wanted in ((ONE, [(twice, before)]), (TWO, [(TWO, before), (twice, after)]), (Click((250, 500), "right"), [(Click((250, 500), "right"), before), (twice, after)])):
+        found = real.directly([real.Move(first, before), real.Move(twice, after)], "files")
+        assert [(move.action, move.screen) for move in found] == wanted
+
+
+@pytest.mark.parametrize("app, name, between, wanted", [
+    ("files", "Plan 2.docx", [Press("ctrl+a")], ["Plan 2"]),
+    ("files", "Plan.tar.gz", [ONE, TypeText("ctrl+a"), Press("ctrl+a"), TypeText("Plan.tar.gz"), Press("ctrl+a")], ["Plan"]),
+    ("files", "Plan", [Press("ctrl+a")], ["Plan", Press("ctrl+a"), "Plan"]),
+    ("files", "Plan.docx", [Press("enter"), Press("f2")], ["Plan.docx", Press("enter"), Press("f2"), "Plan.docx"]),
+    ("scalc", "Plan.docx", [Press("ctrl+a")], ["Plan.docx", Press("ctrl+a"), "Plan.docx"]),
+])
+def test_a_new_name_is_typed_without_the_ending_if_that_would_be_there_twice(app, name, between, wanted):
+    end = [Press("enter"), FINISH]
+    wanted = [TypeText(each) if isinstance(each, str) else each for each in wanted]
+    for start in real.Move(Press("f2"), None), real.Move(ONE, None, "Click on the Rename option in the menu"):
+        found = real.directly([start, *(real.Move(action, None) for action in (TypeText(name), *between, TypeText(name), *end))], app)
+        assert [move.action for move in found] == [start.action, *wanted, *end]
+
+
+def test_a_name_that_was_right_at_once_or_that_is_typed_elsewhere_stays_as_it_is():
+    everything = Press("ctrl+a"), TypeText("Plan.docx"), Press("enter")
+    for actions in ((Press("f2"), *everything[1:]), (Press("f2"), *everything), (ONE, TypeText("Plan.docx"), *everything)):
+        assert [move.action for move in real.directly([real.Move(action, None, "Click on the name") for action in actions], "files")] == [*actions]
 
 
 def test_nobody_uses_a_run_if_it_is_unknown_what_was_changed_on_the_way(monkeypatch):

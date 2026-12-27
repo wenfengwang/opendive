@@ -5,9 +5,11 @@ import wave
 
 import numpy as np
 import pytest
+from desktops.desktop import Desktop, Ubuntu
 from desktops.voice import Clip
 from office_sessions.convert import convert
-from office_sessions.person import WAYS
+from office_sessions.eyes import Eyes
+from office_sessions.person import WAYS, letter
 from office_sessions.quick import do
 from office_sessions.record import read_catalog, record
 from PIL import Image
@@ -15,6 +17,7 @@ from sd_server.native import session_file
 from sd_server.native.format import Click, Codec, Settings, Status
 from test_native_format import ByteTokenizer
 from test_ubuntu_tasks import ada, of_kind  # noqa: F401
+from ubuntu_tasks.desk import Started
 
 pytestmark = pytest.mark.container
 APPS = {"supplier orders": "scalc", "warehouse report": "swriter", "safety talk": "simpress"}
@@ -54,6 +57,28 @@ def known():
 def test_it_does_what_is_asked_for_in_every_program(ada, known, way, name, begin, steps):  # noqa: F811
     out = do(task(ada, name, begin, *steps), ada.parent, known, ways={kind: 1.0 if kind == way else 0.01 for kind in WAYS})
     assert out["done"] and not out["problem"] and not out["missed"], out
+
+
+@pytest.mark.parametrize("behind", [False, True])
+def test_a_task_in_the_terminal_is_typed_line_by_line(ada, known, behind):  # noqa: F811
+    lines, keys = ["cd Documents", 'mkdir "Old Lists"', "nano plan.txt", "Buy rope"], [["ctrl", "o"], ["enter"], ["ctrl", "x"]]
+    row = {
+        "id": "en000-2", "contents": "en000", "lang": "en", "app": "terminal", "request": "Do it now", "begins": "behind" if behind else "nothing", "functions": ["mkdir", "nano"],
+        "changes": [{"function": "mkdir", "place": {"kind": "folder", "path": "Documents"}, "value": {"name": "Old Lists"}}, {"function": "nano", "place": {"kind": "folder", "path": "Documents"}, "value": {"name": "plan.txt", "line": "Buy rope"}}],
+        "start": {"terminal": "", "open": [{"file": of_kind(ada, "supplier orders"), "at": ORDERS}]} if behind else {}, "goal": {"ways": [{"files Documents/Old Lists": "folder", "files Documents/plan.txt": {"is": {"text": ["Buy rope"]}}}]},
+        "commands": [*({"type": line} for line in lines), *({"keys": some} for some in keys), {"type": "cat plan.txt"}],
+    }
+    out = do(row, ada.parent, known)
+    assert out["done"] and not out["problem"] and not out["missed"], out
+
+
+def test_a_row_or_a_column_can_be_seen_if_nothing_of_it_is_cut_off(ada):  # noqa: F811
+    with Desktop(Ubuntu(for_training=True)) as desktop:
+        Started(desktop, task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "A1"}, "Bold")), ada.parent)
+        with Eyes(desktop) as eyes:
+            (_, _, right, bottom), edge = eyes.place()["seen"], eyes.place()["grid"]
+            last = eyes.place(cells=[name := f"{letter(right - 1)}{bottom}"])["cells"][name]
+            assert eyes.look()["chosen"]["seen"][2:] == [right, bottom] and 0 <= edge[3] - last[3] < last[3] - last[1] and last[2] <= edge[2]
 
 
 def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811

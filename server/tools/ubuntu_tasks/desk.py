@@ -11,6 +11,7 @@
 import base64
 import io
 import json
+import secrets
 import subprocess
 import tarfile
 import tempfile
@@ -24,7 +25,7 @@ from typing import Any
 
 import numpy as np
 from desktops import desktop as desktops
-from desktops.desktop import Desktop, podman
+from desktops.desktop import Desktop, in_time, podman
 
 from .compare import differences, heard, same, settled
 from .switches import UNTOUCHED
@@ -61,7 +62,8 @@ def fitted(file: str, steps: list[Row], wanted: Row) -> Row:
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
     """Runs a command of inside.py in the container of the desktop."""
     run = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    out, err = run.communicate(json.dumps(ask).encode())
+    with in_time(run):
+        out, err = run.communicate(json.dumps(ask).encode())
     if run.returncode:
         raise RuntimeError(f"{command} failed: {err.decode(errors='replace')[-800:]}")
     return json.loads(out)
@@ -76,7 +78,8 @@ def packed(home: Path) -> bytes:
 
 def copy_home(desktop: Desktop, home: Path) -> None:
     run = podman("exec", "-i", desktop.name, "tar", "-xf", "-", "-C", "/home/user", "--no-same-owner", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    _, err = run.communicate(packed(home))
+    with in_time(run):
+        _, err = run.communicate(packed(home))
     if run.returncode:
         raise RuntimeError(f"the files could not be copied: {err.decode(errors='replace')[-500:]}")
 
@@ -87,14 +90,14 @@ class Office:
     program = "office.py"
 
     def __init__(self) -> None:
-        self.busy = threading.Lock()
+        self.busy, self.name = threading.Lock(), f"opendive-office-{secrets.token_hex(4)}"
         self.folder = tempfile.TemporaryDirectory(prefix="ubuntu-tasks")
         Path(self.folder.name).chmod(0o777)
 
     @cached_property
     def process(self) -> subprocess.Popen[str]:
         name = desktops.image(desktops.IMAGES / "ubuntu", "training")
-        return podman("run", "--rm", "-i", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
+        return podman("run", "--rm", "-i", "--name", self.name, "--replace", "--pull", "never", "--network", "none", "--cap-drop=all", "--security-opt=no-new-privileges", "--log-driver", "none", "--entrypoint", "python3",
                               "-v", f"{HERE}:/code:ro", "-v", f"{self.folder.name}:/files", name, "-I", f"/code/{self.program}", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def __enter__(self) -> "Office":
@@ -102,14 +105,17 @@ class Office:
 
     def __exit__(self, *_: Any) -> None:
         if "process" in vars(self):
-            self.process.stdin.close()
-            self.process.wait()
+            with in_time(self.process, self.name):
+                self.process.communicate()
         self.folder.cleanup()
 
     def ask(self, **ask: Any) -> Row:
-        self.process.stdin.write(json.dumps(ask) + "\n")
-        self.process.stdin.flush()
-        answer = json.loads(self.process.stdout.readline())
+        if "process" in vars(self) and self.process.poll() is not None:
+            del self.process
+        with in_time(self.process, self.name):
+            self.process.stdin.write(json.dumps(ask) + "\n")
+            self.process.stdin.flush()
+            answer = json.loads(self.process.stdout.readline())
         if "error" in answer:
             raise ValueError(answer["error"])
         return answer["facts"]

@@ -30,6 +30,7 @@ in_full = "Some words are only written in short, and the person says them in ful
 looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
 no_people = "Nobody whose name stands in the file is named."
+no_units = "Nobody reads out what stands in brackets behind the heading of a column, such as （元/千克） or (kg)."
 formula_said = "The person wants a formula, so that the result changes when the table does."
 here = " It goes into the selected cell or cells, so they say that it goes here."
 every_row = " Every row of the table gets one, and the request says so."

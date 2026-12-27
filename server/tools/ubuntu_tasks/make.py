@@ -14,6 +14,7 @@ from itertools import product, takewhile
 from pathlib import Path
 from typing import Any
 
+from desktops.desktop import CutOff
 from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
@@ -25,7 +26,7 @@ from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
 from .formulas import FORMULAS, OVER, relatives
-from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, WRITER, chinese, cut, does, few_words, found, hundredths, phrases, standing, without_number
+from .functions import APPS, AWAY, CALC, FAR_DOWN, FONTS, IMPRESS, LONG, MONEY, NO_MONEY, NOTHING, PLACES, SMALL_WORDS, UNIT, WRITER, chinese, cut, does, few_words, found, hundredths, phrases, standing, without_number
 
 SAY = tomllib.loads((Path(__file__).parent / "requests.toml").read_text(encoding="utf-8"))
 NAMES = json.loads((Path(__file__).parent / "names.json").read_text(encoding="utf-8"))
@@ -117,6 +118,9 @@ OTHER_LINE = {"Strikeout": r"(下面|底下|下方)[给它]*[划画加]一?[条�
 FOR_GOOD = r"\b(permanent\w*|for good|for ?ever|completely|entirely|wip(e|ed|ing)|skip\w*|bypass\w*)\b|\b(not|no|never|without|instead of|rather than|\w+n't)\b.{0,40}\b(trash|bin)\b|彻底|永久|永远|完全|抹掉|抹除|(不|别|无需|跳过).{0,8}回收站|[不别]留"
 # What goes with a folder that is deleted.
 WITH_ALL = r"\b(everything|all|whole|entire|contents)\b|里面|整个|所有|全部|连同|内容"
+GONE_FOR_GOOD = (*files.FOR_GOOD.values(), "view.delete-from-trash", "win.empty-trash", "rm", "rm folder", "rm several")
+# Somebody who asks this wants to know, and has not said yet that it is to be done. A polite "could you" has.
+A_QUESTION = r"(可以|能|要|该|用|需要)(彻底|永久|直接)?(删|清空|扔|丢)[^，。]{0,3}(吗|么|呢)|[要该]不[要该]|会怎么?样|\b(can|may|should|could|do|shall) (i|we)\b|\b(can|should) (this|that|it|these|those|they)\b|\bis it (ok|okay|fine|safe|all ?right)\b|\bwhat happens\b"
 NEEDS |= dict.fromkeys((*files.FOR_GOOD.values(), "rm", "rm several"), FOR_GOOD) | {"rm folder": rf"(?=.*({FOR_GOOD})).*({WITH_ALL})"}
 # How people say that something is to stand there exactly like this, by what could become of it otherwise.
 AS_IT_IS = {
@@ -446,8 +450,9 @@ class Picker:
                 with zipfile.ZipFile(folder / "home" / path) as z:
                     file["inside"] = z.namelist()
             for t in file.get("tabs", ()) if "source" in file else ():
-                # Such a file only says whether there is anything below the table.
-                t["below"] = []
+                # Most of these files only say whether there is anything below the table.
+                if not isinstance(t.get("below"), list):
+                    t["below"] = []
                 while len(t["rows"]) > 3 and any(TOTAL.fullmatch(str(v)) for v in t["rows"][-1][:2]):
                     t["below"].insert(0, t["rows"].pop())
         self.marked: dict[str, Row] = {}
@@ -789,9 +794,10 @@ class Picker:
         if kind in NEW_COLUMN:
             t, cells = next(t for t in file["tabs"] if t["name"] == sheet), place["at"][0]["cells"]
             col, end, tab = re.match("[A-Z]+", cells)[0], t["top"] + len(t["rows"]), f"the new column “{value['heading']}” in the tab “{sheet}”"
-            if name in AMOUNTS and rng.random() < 0.5 and (some := [f for n in OVER if (f := FUNCTIONS.get(("scalc", f"formula {n}")))]):
+            totals = t["below"][0][0] if t.get("below") else ""
+            if name in AMOUNTS and (totals or not t.get("below")) and rng.random() < 0.5 and (some := [f for n in OVER if (f := FUNCTIONS.get(("scalc", f"formula {n}")))]):
                 f, cell = rng.choice(some), f"{col}{end + 1}"
-                where = f"the empty cell in the row “{t['below'][0][0]}” at the end of the table, under {tab}" if t.get("below") else f"the empty cell right under {tab}"
+                where = f"the empty cell in the row “{totals}” at the end of the table, under {tab}" if totals else f"the empty cell right under {tab}"
                 total = {"formula": f"={f.id.removeprefix('formula ')}({cells})", "words": f"{OVER[f.id.removeprefix('formula ')]} of this new column", "typed": []}
                 # With a total under it, the row for the totals no longer is one of those that may have the formula of the column.
                 place["at"] = place["at"][:1]
@@ -1422,7 +1428,7 @@ def shows(path: str, file: Row, places: list[Row]) -> str:
     if file["kind"] == "pptx":
         return f"The presentation “{path}”:\n" + "\n".join(f"{n} title: {s['title']}\n{n} text: {' / '.join(s.get('points') or [s.get('subtitle', '')])}" for n, s in enumerate(file["slides"], 1)) + looks
     for brief in range(len(LEFT)):
-        extent = lambda t: f"headings in row {t['top']}, entries in rows {t['top'] + 1} to {t['top'] + len(t['rows'])}{', and the row for the totals below them' if t.get('below') else ''}"
+        extent = lambda t: f"headings in row {t['top']}, entries in rows {t['top'] + 1} to {t['top'] + len(t['rows'])}{(', and the row for the totals below them' if t['below'][0][0] else ', and something else after an empty row') if t.get('below') else ''}"
         out = "\n\n".join(f"The spreadsheet “{path}”, tab “{t['name']}”, {extent(t)}:\n{table(t, places, brief)}" for t in file["tabs"]) if file["kind"] == "xlsx" else "\n".join([f"The document “{path}”:", *paragraphs(file, places, brief)])
         # Models cut words into pieces of a few letters, but take digits and Chinese characters one by one.
         if sum(0.3 if c.isalpha() and c < "\u2e80" or c == " " else 1 for c in out) < TOKENS_READ:
@@ -1728,6 +1734,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 
 # What sounds as if a column were known, and it is the one that somebody wants to know.
 LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
+OF_THE_ROW = r"(?:of the row|in row \d+,) “(.+?)”"
+BELOW_IT = r"填[到在进入][^，。；]{{0,24}}{0}(那一?行|这一?行)?(下面|下边|底下)(?!的)|\b(under|below|beneath) (the )?(row (of|for) )?{0}\b"
 
 
 def miscounted(words: str, said: str) -> str:
@@ -1776,6 +1784,15 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it could mean the zip file, and not what was packed into it"
     if any(c["function"].startswith("view.move-to-trash") for c in task["changes"]) and "win.empty-trash" not in task["functions"] and re.search(r"清空|倒空|\bempt(y|ied|ying) (out )?(the |my |your )?(trash|bin|rubbish|recycle)", said, re.IGNORECASE):
         return "it speaks of emptying, and this only goes to the trash"
+    if task.get("app") in ("files", "terminal") and (folder := unseen_folder(task, said)):
+        return f"it does not name the folder “{Path(folder).name}”, which is not on the screen"
+    if any(c["function"] in GONE_FOR_GOOD for c in task["changes"]) and re.search(A_QUESTION, said, re.IGNORECASE):
+        return "it only asks about something that nobody can take back"
+    if m := re.search(r"(?<![a-z])(xlsx?|docx|pptx)(?![a-z])", said, re.IGNORECASE):
+        return f"nobody says “{m[0]}”"
+    stems = [Path(p).stem for c in task["changes"] for p in c["place"].get("paths", [c["place"].get("path") or ""])] if task.get("app") == "files" else []
+    if any(name and re.search(rf"{re.escape(name)}点(?![一两击开了进中右])", said) for name in stems):
+        return "a dot is left of the ending of the file"
     if task.get("app") == "files" and (m := re.search(r"(\b(dot|point) |\.|点)(png|jpe?g|docx?|xlsx?|pptx?|pdf|zip|txt|log|csv)(?![a-z])", said, re.IGNORECASE)):
         return f"nobody says the ending of a file with its dot: {m[0]}"
     if {c["function"] for c in task["changes"]} <= {*files.FOR_GOOD} and re.search(rf"{FOR_GOOD}|\bgone\b|not just (deleted|removed)", said, re.IGNORECASE):
@@ -1868,6 +1885,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{name}”, and this person does not know that it is called that"
     if any(isinstance(c.get("value"), dict) and (m := re.match("what stands in the column “(.+?)” for “", c["value"].get("words", ""))) and re.search(LOOKED_FOR.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
         return "it takes what is wanted for what is looked for"
+    if any(c["function"] == "look up" and (m := re.search(OF_THE_ROW, c["place"]["says"])) and re.search(BELOW_IT.format(re.escape(m[1])), said, re.IGNORECASE) for c in task["changes"]):
+        return "it sounds like the cell below that row, and not like the one in it"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
@@ -2145,11 +2164,20 @@ def out_of_order(task: Row, known: Row, said: str) -> str:
     return ""
 
 
+def about_files(task: Row, known: Row) -> dict[str, Row]:
+    """The files that a task is about."""
+    return {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+
+
+def columns(task: Row, known: Row) -> list[str]:
+    """The names of the columns of all tables in these files."""
+    return [str(n).strip() for f in about_files(task, known).values() for n in (*(x for t in f.get("tabs", ()) for x in t.get("headings", ())), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+
+
 def headings(task: Row, known: Row) -> list[str]:
-    """The names of the files that a task is about, of their tabs and of the columns of their tables, and what tells the places."""
-    files = {p: known.get("files", {}).get(p, {}) for c in task["changes"] if (p := about(task, c)[1])}
+    """The names of these files, of their tabs and of the columns of their tables, and what tells the places."""
     said = [n for c in task["changes"] for n in re.findall("“(.+?)”", c["place"].get("says", ""))]
-    return said + [str(n).strip() for p, f in files.items() for n in (Path(p).stem, *(x for t in f.get("tabs", ()) for x in (t["name"], *t.get("headings", ()))), *(x for b in f.get("blocks", ()) if b.get("table") for x in b["table"][0]))]
+    return said + [n.strip() for p, f in about_files(task, known).items() for n in (Path(p).stem, *(t["name"] for t in f.get("tabs", ())))] + columns(task, known)
 
 
 def shortened(names: list[str]) -> dict[str, str]:
@@ -2159,16 +2187,36 @@ def shortened(names: list[str]) -> dict[str, str]:
 
 
 def cut_short(task: Row, known: Row, said: str) -> str:
-    """What is wrong with how a heading is said that is written in short, or nothing."""
+    """What is wrong with how a heading is said that is written in short or with its unit, or nothing."""
     for words in task.get("goal", {}).get("typed", ()):
         said = re.sub(re.escape(str(words)), " ", said, flags=re.IGNORECASE)
-    cut = shortened(names := headings(task, known)) if known.get("lang") == "en" else {}
+    names = headings(task, known)
+    cut = shortened(names) if known.get("lang") == "en" else {}
     if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
         return f"“{short}” is only written like that, and people say “{cut[short]}”"
+    for name, unit in ((n, u) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u[1]):
+        if re.search(rf"{re.escape(name[: unit.start()])}\W*{re.escape(unit[1]).replace('/', r'\W*(每|per)?\W*')}(?![a-z数])", said, re.IGNORECASE):
+            return f"nobody reads out the unit behind “{name[: unit.start()]}”"
     months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
         return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
     return ""
+
+
+def named_folder(folder: str, said: str) -> bool:
+    """Whether a word of the name of this folder is said, or half of a Chinese name."""
+    name = Path(folder).name.casefold()
+    if chinese(name):
+        pairs = {name[i : i + 2] for i in range(max(1, len(name) - 1))}
+        return 2 * sum(p in norm(said) for p in pairs) >= len(pairs)
+    return norm(name) in norm(said) or any(w in norm(said) for w in re.findall(r"[^\W_]{3,}", name) if w not in SMALL_WORDS)
+
+
+def unseen_folder(task: Row, said: str) -> str:
+    """The folder in which something is done if the screen does not show it and nobody names it, or nothing. In the home folder everybody has the same few folders."""
+    start = task.get("start", {})
+    around = {terminal.folder_of(c["place"]) for c in task["changes"] if c["place"].get("path") and c["place"]["kind"] not in ("in the trash", "whole trash")}
+    return next((f for f in sorted(around) if f not in (start.get("terminal"), start.get("folder"), "", *files.STANDARD) and not named_folder(f, said)), "")
 
 
 def hidden(task: Row) -> list[str]:
@@ -2266,6 +2314,8 @@ def made_clear(task: Row, known: Row) -> list[str]:
         rules.append(SAY["table_said"])
     if known["lang"] == "en" and (cut := shortened(headings(task, known))):
         rules.append(SAY["in_full"].format(words=", ".join(f"“{full}” for “{short}”" for short, full in cut.items())))
+    if any(UNIT.search(name) for name in columns(task, known)):
+        rules.append(SAY["no_units"])
     for n, place in ((n, c["place"]) for n, c in enumerate(changes) if c["function"].startswith("formula")):
         rules.append((SAY["asked"][task["asked"]] if "asked" in task else SAY["formula_said"]) + (SAY["here"] if n == 0 and task["start"].get("selected") else SAY["cell_said"].format(cell=place["at"][0]["cells"]) if place["kind"] == "beside the table" else SAY["every_row"] if place["kind"] in NEW_COLUMN else ""))
     rules += [SAY["read_out"].format(words=c["value"]["said"]) + SAY["kept"][c["value"]["kind"]] for c in changes if c["function"] == "type as it is"]
@@ -2411,7 +2461,7 @@ def pick(picker: Picker, count: int, seed: int, what: tuple[str, ...] = ()) -> t
                 touched = {path for c in task["changes"] if (path := about(task, c)[1])}
                 picker.used.update(touched)
                 # Files from elsewhere bring along where they are from.
-                files_from = {path: {k: f[k] for k in ("title_of_source", "source", "version", "license")} for path in sorted(touched) if "source" in (f := picker.known["files"][path])}
+                files_from = {path: {k: f[k] for k in ("title_of_source", "source", "version", "license")} | {k: v for k, v in f.get("record", {}).items() if k == "authors"} for path in sorted(touched) if "source" in (f := picker.known["files"][path])}
                 out.append({"id": f"{picker.folder.name}-{seed}-{n:03d}", "contents": picker.folder.name, "lang": picker.known["lang"], "use": picker.use, "same_request": None, "sources": SOURCES | ({"contents": "see files", "files": files_from} if files_from else {})} | task)
                 if {about(task, c)[0] for c in task["changes"]} & {*APPS.values()}:
                     out[-1]["words"] = {"formula": "name", "result": "outcome"}.get(task.get("asked", "")) or ("outcome" if rng.random() < OUTCOME else "name")
@@ -2490,7 +2540,10 @@ def by_person(out: Path, jobs: list[tuple[Any, ...]], at_once: int, what: str) -
     rows: list[Row] = []
     with ProcessPoolExecutor(at_once) as pool, out.open("w", encoding="utf-8") as file:
         for job in as_completed([pool.submit(*job) for job in jobs]):
-            made, lost = job.result()
+            try:
+                made, lost = job.result()
+            except CutOff as problem:
+                made, lost = [], [str(problem)]
             rows += made
             file.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in made)
             file.flush()

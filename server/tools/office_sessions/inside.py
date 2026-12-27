@@ -1,6 +1,6 @@
 """Runs inside the Ubuntu desktop, for eyes.py: says what LibreOffice shows and where, one line of JSON for each line of JSON.
 
-    {"ask": "look"}                         windows, open menus, tool bars and what is selected
+    {"ask": "look"}                         windows, open menus, tool bars and what is selected, and what stands in the terminal
     {"ask": "place", "at": {...}}           where a cell, a paragraph or a slide is on the screen, and which part of the file is
     {"ask": "files"}                        what the window of the file manager shows
     {"ask": "entry", "heading": "", "name": ""}    the cell below this heading in the row that begins with this name
@@ -23,6 +23,8 @@ import signal
 import sys
 import time
 import traceback
+from contextlib import suppress
+from pathlib import Path
 
 import gi
 import uno
@@ -31,7 +33,7 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
 
 PIPE = "opendive-tasks"
-FILE_MANAGER = "org.gnome.Nautilus"
+FILE_MANAGER, TERMINAL = "org.gnome.Nautilus", "gnome-terminal-server"
 FAR = -100000
 LIMIT_SECONDS = 45
 TRIES = 3
@@ -133,9 +135,9 @@ class Office:
     def app(self, name="soffice"):
         return next((child for child in kids(self.desktop) if child.get_name() == name), None)
 
-    def manager(self):
-        """The window of the file manager, the one at the front if there are several."""
-        app = self.app(FILE_MANAGER)
+    def window(self, name):
+        """The window of a program, the one at the front if there are several."""
+        app = self.app(name)
         some = [w for w in kids(app) if w.get_role_name() == "frame" and "shown" in states(w)] if app else []
         return next((w for w in some if "active" in states(w)), some[-1] if some else None)
 
@@ -173,7 +175,7 @@ class Office:
         while context.pending():
             context.iteration(False)
         self.desktop.clear_cache()
-        for name in ("soffice", FILE_MANAGER):
+        for name in ("soffice", FILE_MANAGER, TERMINAL):
             if app := self.app(name):
                 app.clear_cache()
 
@@ -341,8 +343,9 @@ def chosen(doc, kind):
     if kind == "scalc":
         sheet, now = view.ActiveSheet, doc.CurrentSelection
         ranges = [range_name(a) for a in now.RangeAddresses] if hasattr(now, "RangeAddresses") else [range_name(now.RangeAddress)] if hasattr(now, "RangeAddress") else []
+        # Its last column and its last row can be seen as a whole. `seen` ends with the first ones that cannot.
         seen = view.VisibleRange
-        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn, seen.EndRow], "editing": False, "things": drawn(now)}
+        return {"sheet": sheet.Name, "cells": ranges, "seen": [seen.StartColumn, seen.StartRow, seen.EndColumn + 1, seen.EndRow + 1], "editing": False, "things": drawn(now)}
     if kind == "swriter":
         cursor = getattr(view, "ViewCursor", None)
         now = doc.CurrentSelection
@@ -369,12 +372,25 @@ def chosen(doc, kind):
     return {"slide": next((n for n, p in enumerate(pages) if p == page), None), "slides": len(pages), "shapes": shapes, "inside": inside}
 
 
+def reader():
+    """The program that gets what is typed into the terminal. While the shell waits for a command, there is none."""
+    known = {}
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        with suppress(OSError):
+            name, _, rest = path.read_text().partition("(")[2].rpartition(") ")
+            parent, _, _, _, reads = map(int, rest.split()[1:6])
+            known[int(path.parent.name)] = (name, parent, reads)
+    shell, reads = next(((pid, reads) for pid, (_, parent, reads) in known.items() if known.get(parent, ("",))[0] == TERMINAL[:15]), (0, -1))
+    return "" if reads == shell else known.get(reads, ("something",))[0]
+
+
 def look(ask):
-    folder = office.manager()
+    folder, terminal = office.window(FILE_MANAGER), office.window(TERMINAL)
     windows = office.windows()
     frame, down, root = office.frame()
     out = {"windows": [], "menus": [], "bar": [], "tools": [], "side": [], "title": "", "app": None, "chosen": {}, "undo": [], "edge": 0, "front": False, "open": [], "t": time.monotonic()}
     out["manager"] = {"title": folder.get_name(), "front": "active" in states(folder)} if folder else None
+    out["terminal"] = {"front": "active" in states(terminal), "box": box(terminal), "text": words(first(terminal, {"terminal"}, 10)) or "", "reader": reader()} if terminal else None
     if frame is None:
         if any(of_file(w) for w in windows):
             raise RuntimeError("the window is just being drawn")
@@ -460,7 +476,7 @@ def in_sheet(at, doc, root, down):
     fixed = [shown[0][k + 2] + 1 if view.hasFrozenPanes() and len({r[k] for r in shown}) > 1 else 0 for k in (0, 1)]
     out = {"tabs": tabs(root, down), "names": list(doc.Sheets.ElementNames), "active": sheet.Name, "fixed": fixed}
     panes = sorted(((box(p, down), kids(p)[0]) for p in found(root, {"document spreadsheet"}, 6, CLOSED - {"document spreadsheet"})), key=lambda p: p[0][:2])
-    out["seen"], out["grid"] = shown[-1], panes[-1][0]
+    out["seen"], out["grid"] = [*shown[-1][:2], shown[-1][2] + 1, shown[-1][3] + 1], panes[-1][0]
     left, top = panes[0][0][:2]
     size = lambda lines, n, side: int(getattr(lines.getByIndex(n), side) * 96 / 2540 * view.ZoomValue / 100) * lines.getByIndex(n).IsVisible
     if new := len(panes) < len(shown):
@@ -613,7 +629,7 @@ def place(ask):
 
 
 def files(ask):
-    window = office.manager()
+    window = office.window(FILE_MANAGER)
     return {"items": widgets(window), "box": box(window)} if window else {"items": [], "box": None}
 
 

@@ -21,7 +21,6 @@ import tempfile
 import wave
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -31,6 +30,7 @@ import numpy as np
 from desktop_sessions.convert import save_screen
 from PIL import Image
 from public_data.sessions import end_of_request, recording, start_of_clip
+from public_data.workers import workers
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Reply, Result, Scroll, Status, TypeText
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit, write
 
@@ -296,7 +296,7 @@ def version() -> str:
 def build_all(todo: list[tuple[Path, Row, Row, Path]], icons: Path, out: Path, name: str, seed: int, at_once: int, late: bool = True) -> Counter:
     for each in ("audio", "screens"):
         (out / each).mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(at_once) as pool:
+    with workers(at_once) as pool:
         sessions = [*pool.map(partial(build, out=out, icons=icons, runtime=version(), name=name, seed=seed, late=late), todo, chunksize=8)]
     write(out / f"{name}.jsonl", sessions)
     return Counter(session.split for session in sessions)

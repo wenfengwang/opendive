@@ -18,7 +18,7 @@ from .page import brands, chosen, improved, page
 from .steps import Row, after_goals, last
 
 REPAIRS, JUDGED = 3, 2
-FATAL = {"start", "error", "state", "forbidden", "typing", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank", "lost"}
+FATAL = {"start", "error", "state", "forbidden", "typing", "choice", "handler", "modal", "few", "brand", "overlap", "layer", "empty", "place", "style", "twice", "wrap", "blank", "lost"}
 WEIGHT = {"start": 100, "style": 30}
 FEW, LEFT, ROUNDS = 1, 2, 3
 TASKS = 10
