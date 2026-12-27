@@ -368,7 +368,8 @@ class Person:
         left, top = grid(*over[:2])
         right, bottom = grid(*over[2:])
         if not (left < self.pointer[0] < right and top < self.pointer[1] < bottom):
-            yield from self.do(Hover(grid((over[0] + over[2]) / 2, (over[1] + over[3]) / 2)), "point at what has to move")
+            somewhere = lambda a, b: (a + b) / 2 + self.rng.uniform(-0.4, 0.4) * (b - a)
+            yield from self.do(Hover(grid(somewhere(over[0], over[2]), somewhere(over[1], over[3]))), "point at what has to move")
         yield from self.do(Scroll(axis, ticks), what, until)
 
     def half(self, ticks: float) -> int:

@@ -13,7 +13,7 @@ from sd_server.native.format import Click, Codec, Drag, Hover, Press, Reply, Res
 from desktops.episode import User
 from desktops.voice import Clip, clip_id
 from sd_server.native.session_file import StoredUnit, check, write
-from small_office import SmallOffice, SmallTerminal, SmallWriter, catalog
+from small_office import GRID, SmallOffice, SmallTerminal, SmallWriter, catalog
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 from ubuntu_tasks.compare import differences
@@ -26,7 +26,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, hurry, letter
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter
 from office_sessions.record import as_expected, later, luck, plan, said_later
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
@@ -156,13 +156,17 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
         assert given is None or len(office.given) == given and office.given[1] == "Undo"
 
 
-def test_it_points_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
+def test_it_points_anywhere_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
+    places = set()
     for seed in range(10):
         office = SmallOffice(used=(3, 80))
         moves = [move for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="Make the cell under it italic"), seed, planned=["beside"])]
         first = next(n for n, move in enumerate(moves) if isinstance(move.action, Scroll))
         assert isinstance(moves[first - 1].action, Hover) and all(abs(move.action.delta) <= 6 for move in moves if isinstance(move.action, Scroll))
         assert "write the new value" not in [move.what for move in moves] and marked(office, "Italic") == {"B70"}
+        places.add(moves[first - 1].action.point)
+    left, top, right, bottom = [*grid(*GRID[:2]), *grid(*GRID[2:])]
+    assert len(places) == 10 and all(left < x < right and top < y < bottom for x, y in places) and max(x for x, _ in places) - min(x for x, _ in places) > (right - left) / 4
 
 
 def test_keys_select_a_part_of_a_table_that_goes_on_for_many_screens():
@@ -1054,10 +1058,11 @@ def test_a_run_becomes_a_session(ran, codec, tmp_path):  # noqa: F811
     for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
         Image.new("RGB", (64, 72), colour).save(run / f"{number}.png")
     (run / "result.json").write_text(json.dumps({"notes": {"1": {"slip": "missed", "what": "menu: Format"}}, "seed": 1, "pointer": False, "slips": ["missed"], "clothes": "maximized"}))
-    row = task(step(".uno:Bold", {"cells": "B2"}), request="Click.", lang="en", functions=[".uno:Bold"], sources={"contents": "a program", "license": "Apache-2.0"})
+    row = task(step(".uno:Bold", {"cells": "B2"}), request="Click.", lang="en", functions=[".uno:Bold"], sources={"contents": "see files", "files": {"a.xlsx": {"title_of_source": "A table", "version": "v1", "license": "CC-BY-4.0", "source": "https://example.org/1"}}, "license": "Apache-2.0"})
     out = convert("office-1", run, row, [(clips, clip_id("Click."))], tmp_path, codec)
     assert [(unit.reply.action, unit.learn) for unit in out.units if unit.reply.action] == [(Click((100, 100)), False), (Click((120, 100)), True), (Status("finish"), True)]
     assert (out.info["request"], out.info["words"], out.info["window"]) == ("Click.", [{"t": 1.1, "end": 1.2, "text": "Click"}], "maximized")
+    assert "A table" in (names := [source.name for source in out.sources]) and "see" not in names
     write(tmp_path / "office.jsonl", [out])
     assert check([tmp_path / "office.jsonl"], codec) == []
 
