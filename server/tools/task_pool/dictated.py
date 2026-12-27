@@ -12,8 +12,8 @@ from .pool import goals, resolve
 def text(name: str, lang: str) -> str:
     """What the user dictates."""
     goal = resolve(goals()[name], lang)
-    pattern = goal["add"]["mail.sent"][0]["body"] if "mail.sent" in goal.get("add", {}) else goal["add"]["chat.sent"][0]["text"] if "add" in goal else next(iter(goal["set"].values()))
-    return pattern.get("after", pattern)["like"]
+    [value] = goal["set"].values() if "set" in goal else [entry.get("body") or entry["text"] for [entry] in goal["add"].values()]
+    return value.get("after", value)["like"]
 
 
 def forwarded(lg: L, mail: str, to: str, note: str) -> Goal:
@@ -27,8 +27,9 @@ def forwarded(lg: L, mail: str, to: str, note: str) -> Goal:
         if focus(o) != "mail.c_body":
             return [Click(("mail.c_body",))]
         field = o.state["os"].get("field") or {}
-        begun, sel = field.get("value", "")[: (field.get("sel") or [0])[0]], field.get("sel") or [0, 0]
-        return [Type(note[len(begun) :])] if sel[0] == sel[1] and note.startswith(begun) else [Key(("ctrl+home",))]
+        start, end = field.get("sel") or (0, 0)
+        begun = field.get("value", "")[:start]
+        return [Type(note[len(begun) :])] if start == end and note.startswith(begun) else [Key(("ctrl+home",))]
 
     return Goal(whole.done, in_app("mail", step))
 

@@ -126,7 +126,7 @@ def gained(before: Facts, now: Facts) -> int:
     """By how many characters a text has grown, in a field or in the document. The one that has grown most counts."""
     size = lambda value: len(value) if isinstance(value, str) else sum(map(len, value or ()))
     texts = [name for name, value in now.items() if ".draft." in name and isinstance(value, str) or name == "docs.body"]
-    return max(0, 0, *(size(now[name]) - size(before.get(name)) for name in texts))
+    return max([0, *(size(now[name]) - size(before.get(name)) for name in texts)])
 
 
 def unsaid(goal: Goal, name: str, heard: str) -> list[str]:
@@ -219,7 +219,7 @@ def judge(row: Row, log: Episode) -> Row:
         moved = not when.get("begun") or any(page(value) != page(at(before, pages)) for t, value in pages if before < t <= now)
         return moved and not unmet(wanted(when.get("goals", ()), lang), at(now, states), now) and gained(at(before, states), at(now, states)) >= when.get("typed", 0)
 
-    late, half = [], {}
+    late, broken_off = [], {}
     for number, line in enumerate(lines[1:], 1):
         if dropped := [name for name in lines[number - 1]["goals"] if name not in line["goals"]]:
             clear, until, gone = known(line, words[number]), next(iter(begins[number + 1 :]), math.inf), wanted(dropped, lang)
@@ -229,7 +229,7 @@ def judge(row: Row, log: Episode) -> Row:
             more = [f"{min(gained(before, now), gained(start, now))} more characters {seconds:.1f} s after line {number}" for (_, before), (seconds, now) in zip(seen, seen[1:])
                     if line["kind"] == "stop" and seconds > 1 and gained(before, now) and gained(start, now)]
             if "typed" in line["when"]:
-                half = {"typed": [gained(at(ends[number - 1], states), state) for state in (at(clear, states), seen[-1][1])]}
+                broken_off = {"typed": [gained(at(ends[number - 1], states), state) for state in (at(clear, states), seen[-1][1])]}
             here = {app for name in line["goals"] for app in goals()[name]["apps"]}
             late += carried_on(gone, goals_then[number], here, typed(gone), typed(goals_then[number]), number, start, seen) or more
     end, found = states[-1][1], changed(states[-1][1])
@@ -239,7 +239,7 @@ def judge(row: Row, log: Episode) -> Row:
         "nothing_left": not unmet(goal, at(ends[-1], states), ends[-1]) and not changed(at(ends[-1], states)),
     }
     right = not (out["missing"] or found)
-    return out | half | {"right": right, "passed": right and not late and not (out["moment"] == "overdue" and out["nothing_left"])}
+    return out | broken_off | {"right": right, "passed": right and not late and not (out["moment"] == "overdue" and out["nothing_left"])}
 
 
 def misread(row: Row) -> Row:
