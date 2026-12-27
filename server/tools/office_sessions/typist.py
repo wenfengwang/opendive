@@ -6,7 +6,7 @@ Each command is typed once the result of the one before can be seen. A task that
 from collections.abc import Iterable
 
 from .eyes import Row
-from .person import OPENING, Moves, Person, button_of
+from .person import OPENING, Moves, Person
 
 BY_BUTTON = 0.5
 RUNNING = 20
@@ -36,7 +36,7 @@ class Typist(Person):
         if there and there["front"]:
             return
         if there or self.rng.random() < BY_BUTTON:
-            yield from self.click(button_of("terminal"), "go to the terminal" if there else "open the terminal", waits, patience=OPENING)
+            yield from self.click(self.button("terminal"), "go to the terminal" if there else "open the terminal", waits, patience=OPENING)
         else:
             yield from self.press("ctrl+alt+t", "open the terminal", waits, patience=OPENING)
 
