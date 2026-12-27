@@ -339,3 +339,48 @@ class SmallWriter(SmallOffice):
 
     def cells(self):
         return self.between()
+
+
+class SmallTerminal:
+    """A shell in a window that can be `hidden` or not open yet. Each command takes as many looks as `slow` says, and the editor knows only one file."""
+
+    def __init__(self, hidden=False, there=True, slow=0):
+        self.desktop, self.there, self.front, self.slow = self, there, there and not hidden, slow
+        self.shown, self.typed, self.commands, self.lines, self.reader, self.busy = ["$ "], "", [], ["milk"], "", 0
+
+    def screen(self):
+        pixels = np.zeros((270, 480, 3), np.uint8)
+        pixels[75:175, 75:225] = [*crc32(str([self.front, self.shown, self.typed, self.lines, self.reader]).encode()).to_bytes(4, "big")[:3]]
+        return SimpleNamespace(pixels=pixels)
+
+    def look(self, **_):
+        self.busy = max(0, self.busy - 1)
+        text = "\n".join(self.lines + self.shown[-1:] if self.reader else self.shown) + self.typed
+        there = {"front": self.front, "box": [230, 30, 1020, 560], "text": text, "reader": self.reader or ("unzip" if self.busy else "")}
+        return {"windows": [], "menus": [], "bar": [], "tools": [], "side": [], "title": "", "app": None, "chosen": {}, "undo": [], "front": False, "open": [], "manager": None, "terminal": there if self.there else None}
+
+    def act(self, command):
+        kind = command["type"]
+        if kind == "computer.click" and command["at"][0] < 70 and 440 < command["at"][1] < 500 or command.get("keys") == ["ctrl", "alt", "t"]:
+            self.there = self.front = True
+        elif kind == "computer.text":
+            assert self.front and not self.busy, "nobody reads this"
+            self.typed += command["text"]
+        elif kind in ("computer.press", "computer.hotkey"):
+            getattr(self, "edit" if self.reader else "run")(command.get("key") or "+".join(command["keys"]))
+
+    def run(self, key):
+        assert key == "enter" and not self.busy
+        self.commands.append(self.typed)
+        self.shown, self.reader, self.busy = [*self.shown[:-1], f"$ {self.typed}", "$ "], "nano" if self.typed.startswith("nano ") else "", self.slow
+        self.typed = ""
+
+    def edit(self, key):
+        if key == "enter" and self.shown[-1] == "File Name to Write: list.txt":
+            self.shown[-1] = f"[ Wrote {len(self.lines)} lines ]"
+        elif key == "enter":
+            self.lines, self.typed = [self.typed, *self.lines], ""
+        elif key == "ctrl+o":
+            self.shown[-1] = "File Name to Write: list.txt"
+        elif key == "ctrl+x":
+            self.shown[-1], self.reader = "$ ", ""

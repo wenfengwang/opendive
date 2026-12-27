@@ -115,7 +115,9 @@ def read(path: Path | None, digest: str | None) -> frozenset[str]:
 
 
 def asks_for(row: Row) -> set[str]:
-    """The commands without which a task cannot be done."""
+    """The commands without which a task cannot be done. One in the terminal needs none of LibreOffice."""
+    if "commands" in row:
+        return set()
     if "effect" in row:
         return {row["command"]}
     goals = [row["goal"], *(line["goal"] for line in row.get("lines", ()) if "goal" in line)]

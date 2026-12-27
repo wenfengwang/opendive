@@ -59,6 +59,19 @@ def test_it_does_what_is_asked_for_in_every_program(ada, known, way, name, begin
     assert out["done"] and not out["problem"] and not out["missed"], out
 
 
+@pytest.mark.parametrize("behind", [False, True])
+def test_a_task_in_the_terminal_is_typed_line_by_line(ada, known, behind):  # noqa: F811
+    lines, keys = ["cd Documents", 'mkdir "Old Lists"', "nano plan.txt", "Buy rope"], [["ctrl", "o"], ["enter"], ["ctrl", "x"]]
+    row = {
+        "id": "en000-2", "contents": "en000", "lang": "en", "app": "terminal", "request": "Do it now", "begins": "behind" if behind else "nothing", "functions": ["mkdir", "nano"],
+        "changes": [{"function": "mkdir", "place": {"kind": "folder", "path": "Documents"}, "value": {"name": "Old Lists"}}, {"function": "nano", "place": {"kind": "folder", "path": "Documents"}, "value": {"name": "plan.txt", "line": "Buy rope"}}],
+        "start": {"terminal": "", "open": [{"file": of_kind(ada, "supplier orders"), "at": ORDERS}]} if behind else {}, "goal": {"ways": [{"files Documents/Old Lists": "folder", "files Documents/plan.txt": {"is": {"text": ["Buy rope"]}}}]},
+        "commands": [*({"type": line} for line in lines), *({"keys": some} for some in keys), {"type": "cat plan.txt"}],
+    }
+    out = do(row, ada.parent, known)
+    assert out["done"] and not out["problem"] and not out["missed"], out
+
+
 def test_a_row_or_a_column_can_be_seen_if_nothing_of_it_is_cut_off(ada):  # noqa: F811
     with Desktop(Ubuntu(for_training=True)) as desktop:
         Started(desktop, task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "A1"}, "Bold")), ada.parent)
