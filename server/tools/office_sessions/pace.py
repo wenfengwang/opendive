@@ -27,8 +27,8 @@ from .person import SIZE, Move, Moves, Person, Stuck, steps_in
 DELAY = (0.18, 0.44)
 QUIET_SECONDS = 0.15
 CARET_PIXELS, CARET_WIDTH, CARET_HEIGHT, DARK = 80, 6, 8, 100
-# Where the label with the name of the thing under the pointer is drawn, from the pointer on: white letters on black.
-LABEL, LABEL_DARK, LABEL_LIGHT = (24, 60, 16), 90, 200
+# The label with the name of the thing under the pointer has white letters on black. It is drawn this far below the pointer, and in a side bar more to the left than to the right.
+LABEL_BELOW, LABEL_ASIDE, LABEL_WIDTH, LABEL_DARK, LABEL_LIGHT = (24, 60), 150, 30, 90, 200
 SMALL = 8000
 # What still moves after so many units blinks for ever.
 LONGEST = 6
@@ -88,8 +88,9 @@ def lit(picture: np.ndarray, box: Sequence[float]) -> bool:
 def named(before: np.ndarray, picture: np.ndarray, point: Point) -> bool:
     """Whether a label has come up below a point that says what is there."""
     x, y = to_pixel(point[0], picture.shape[1]), to_pixel(point[1], picture.shape[0])
-    old, new = (image[y + LABEL[0] : y + LABEL[1], max(0, x - LABEL[2]) : x + LABEL[2]] for image in (before, picture))
-    return bool((new.max(axis=2) < LABEL_DARK).mean() > 0.6 and (new.min(axis=2) > LABEL_LIGHT).any() and (old != new).any(axis=2).mean() > 0.5)
+    old, new = (image[y + LABEL_BELOW[0] : y + LABEL_BELOW[1], max(0, x - LABEL_ASIDE) : x + LABEL_ASIDE] for image in (before, picture))
+    columns = np.nonzero(((new.max(axis=2) < LABEL_DARK) & (old != new).any(axis=2)).mean(axis=0) > 0.5)[0]
+    return len(columns) > LABEL_WIDTH and bool((new[:, columns[0] : columns[-1]].min(axis=2) > LABEL_LIGHT).any())
 
 
 def same(before: Row, after: Row) -> bool:

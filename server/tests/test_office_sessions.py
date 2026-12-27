@@ -888,6 +888,7 @@ def test_a_name_is_read_when_a_black_label_with_white_letters_has_come_up_below_
     label[575:590, 940:980:4] = 255
     point = grid(960, 540)
     assert pace.named(bare, label, point) and not pace.named(label, label, point) and not pace.named(bare, dark, point) and not pace.named(bare, bare, point) and not pace.named(bare, label, grid(700, 540))
+    assert pace.named(bare, np.roll(label, -60, axis=1), point)
 
 
 class Naming(SmallOffice):
