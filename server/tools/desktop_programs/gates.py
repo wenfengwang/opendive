@@ -42,8 +42,8 @@ SEVERAL = 3
 OWN = re.compile(r"(file |folder )?(Desktop|Documents|Downloads|Music|Pictures|Projects|Public|Templates|Videos)\b")
 NOTHING, AROUND, PAGE = "nothing", "around", "page"
 DOCK = "setting org/gnome/shell favorite-apps"
-# What something is set with on a page of settings, and what the buttons that close it are called.
-CONTROLS = {"check box", "radio button", "combo box", "spin button", "slider", "text", "entry", "toggle button"}
+# What something is set with on a page of settings, what may also be the tab of another page, and what the buttons that close it are called.
+CONTROLS, TABS = {"combo box", "spin button", "slider", "text", "entry"}, {"check box", "radio button", "toggle button"}
 CLOSE = {"ok", "okay", "close", "apply", "done", "save"}
 BROKEN = "the desktop broke down"
 
@@ -112,12 +112,13 @@ def share(value) -> None:
 def pages(functions: Sequence[Row]) -> list[Row]:
     """The ways to the pages of settings of a program and out again, without the step that sets something. Where the user's own files change, it is another kind of dialog."""
     ways: dict[str, list[Row]] = {}
+    leads = Counter(tuple(way[: n + 1]) for way in {tuple(spelled(each)) for each in functions} for n in range(len(way)))
     for each in functions:
-        steps = each["steps"]
-        at = next((n for n, step in enumerate(steps) if isinstance(step.get("role"), str) and step["role"] in CONTROLS), 0)
+        steps, way = each["steps"], spelled(each)
+        sets = lambda n: isinstance(role := steps[n].get("role"), str) and (role in CONTROLS or role in TABS and leads[tuple(way[: n + 1])] < SEVERAL)
+        at = next((n for n in range(len(steps)) if sets(n)), 0)
         if at and str(steps[-1].get("name")).casefold() in CLOSE and each["kind"].startswith("set-") and each["changed"] and not any(OWN.match(name) for name in each["changed"]):
-            way = [*steps[:at], steps[-1]]
-            ways.setdefault(json.dumps(way, sort_keys=True), way)
+            ways["".join(way[:at] + way[-1:])] = [*steps[:at], steps[-1]]
     return [{"steps": way} for way in ways.values()]
 
 
@@ -240,7 +241,8 @@ def load(rows: Iterable[Row], out: Path) -> tuple[dict[str, list[Row]], dict[str
     """What came of going the ways, of doing nothing from each start, and of only looking, for all tasks that have been through."""
     read = lambda name: json.loads((out / "replays" / f"{name}.json").read_text(encoding="utf-8"))
     rows = [row for row in rows if all((out / "replays" / f"{name}.json").exists() for name in (f"{row['start']}--{NOTHING}", *(f"{row['id']}--{number}" for number in range(1, TIMES + 1))))]
-    looks = {program: [each for what in (AROUND, f"{PAGE}[0-9]*") for path in sorted((out / "replays").glob(f"{program}--{what}.json")) for each in [read(path.stem)] if not each["problem"]] for program in {row["program"] for row in rows}}
+    fine = lambda name, each: not each["problem"] and (name.endswith(AROUND) or not any(OWN.match(changed) for changed in each["changed"]))
+    looks = {program: [each for what in (AROUND, f"{PAGE}[0-9]*") for path in sorted((out / "replays").glob(f"{program}--{what}.json")) for each in [read(path.stem)] if fine(path.stem, each)] for program in {row["program"] for row in rows}}
     return {row["id"]: [read(f"{row['id']}--{number}") for number in range(1, TIMES + 1)] for row in rows}, {row["start"]: read(f"{row['start']}--{NOTHING}") for row in rows}, looks
 
 

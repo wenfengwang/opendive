@@ -65,10 +65,12 @@ def test_what_is_written_when_somebody_only_looks_does_not_count():
 def test_a_page_of_settings_is_opened_and_closed_without_setting_anything():
     def way(*steps, kind="set-check", changed="tools"):
         return function("x", ()) | {"kind": kind, "steps": [dict(zip(("name", "role"), step, strict=True)) for step in steps], "changed": after(**{changed: 1} if changed else {})["changed"]}
-    edit, view, okay = ("Edit", "menu"), ("View", "page tab"), ("OK", "push button")
+    edit, view, sound, okay = ("Edit", "menu"), ("View", "page tab"), ("Sound", "check box"), ("OK", "push button")
     listed = [way(edit, view, ("Ruler", "check box"), okay), way(edit, view, ("Zoom", "spin button"), okay), way(edit, ("Ruler", "check box"), okay), way(edit, ("Ruler", "check box")),
-              way(edit, ("Copy", "check box"), okay, changed="own"), way(edit, ("Print", "check box"), okay, changed=None), way(edit, ("Blur", "spin button"), okay, kind="filter"), way(("Ruler", "check box"), okay)]
-    assert [[step["name"] for step in page["steps"]] for page in gates.pages(listed)] == [["Edit", "View", "OK"], ["Edit", "OK"]]
+              way(edit, ("Copy", "check box"), okay, changed="own"), way(edit, ("Print", "check box"), okay, changed=None), way(edit, ("Blur", "spin button"), okay, kind="filter"), way(("Ruler", "check box"), okay),
+              *(way(edit, sound, (name, "check box"), okay) for name in ("Loud", "Mono", "Bass", "Bass"))]
+    assert [[step["name"] for step in page["steps"]] for page in gates.pages(listed)] == [["Edit", "View", "OK"], ["Edit", "OK"], ["Edit", "Sound", "OK"]]
+    assert gates.pages(listed[-2:] * 2) == [{"steps": [listed[-1]["steps"][0], listed[-1]["steps"][-1]]}]
 
 
 def test_the_next_function_shares_the_way_there():
@@ -100,6 +102,7 @@ def test_what_is_there_is_counted(tmp_path):
     (tmp_path / "replays").mkdir()
     for name in ("pad--nothing", "pad--around", "pad--page0", "pad--page10", "pad-1--1", "pad-1--2", "pad-2--1"):
         (tmp_path / "replays" / f"{name}.json").write_text(json.dumps(after(bold=True)))
+    (tmp_path / "replays" / "pad--page11.json").write_text(json.dumps(after(own="x")))
     replays, idle, looks = gates.load([TASK, TASK | {"id": "pad-2"}], tmp_path)
     assert {name: len(some) for name, some in (replays | looks).items()} == {"pad-1": 2, "pad": 3} and [*idle] == ["pad"]
     assert gates.table({"a": ("", ""), "b": ("", ""), "c": ("again", "why")}).splitlines()[2:] == ["| passed all |  | 2 |", "| again | why | 1 |"]

@@ -12,7 +12,7 @@ ANY = "*"
 # That there is a new file of settings doesn't count either, because each value in it has a name of its own.
 ALWAYS = re.compile(
     r"/LOG(\.old)?: |\.log: |-log\.txt: |\.bash_history|/\.backup/|^file \.|/completedTours\.list: |/QtWebEngine/|^\.gnupg/"
-    r"|_window\.[xywh]$|\] \w+_pos$|gprename: (height|width)$|\[Geometries\] |\[(MainW|w)indow\] (height|width|position|[xy]Position)$|:  (State$|screen (Height|Width|[XY]Position) )|\] Cursor(Column|Line)$|[cC]ursorPosition"
+    r"|_window\.[xywh]$|\] \w+_pos$|gprename: (height|width)$|\[Geometries\] |\[(MainW|w)indow\] (height|width|position|[xy]Position)$|:  (State$|screen (Height|Width|[XY]Position) )|: line state [\w/+=]+#|\] Cursor(Column|Line)$|[cC]ursorPosition"
     r"|gnucash/(storage|mediakeys/v1)/salt|abiword/profile: /Scheme\[_builtin_\]"
 )
 # Names that are drawn at random: the folder that a program of Mozilla gives a user, and the calendar in it.
