@@ -57,6 +57,9 @@ PATIENCE = 20
 UNSEEN, UNSEEN_ENTRY = ("ctrl+c", "ctrl+x", "ctrl+s", "ctrl+shift+c", "ctrl+d"), re.compile(r"\b(copy|cut|save|bookmarks?)\b", re.IGNORECASE)
 SAME_PLACE = 5
 SAVE, SAVING = Press("ctrl+s"), re.compile(r"\bsave\b|保存|存盘", re.IGNORECASE)
+BOOKMARK = Press("ctrl+d")
+# A new name for a file, with its ending, and how somebody gets to the field for it and empties that.
+NAMED, RENAME, EMPTIES = re.compile(r"(.+?)(\.tar)?\.[A-Za-z][A-Za-z0-9]{1,4}"), re.compile(r"\brename\b", re.IGNORECASE), (Press("ctrl+a"), Press("backspace"), Press("delete"))
 # The buttons of the programs are left of this.
 DOCK = 36
 # So long a step may take while the user begins to speak. The word that calls it off must not come before the last one.
@@ -117,7 +120,33 @@ def moves(folder: Path, request: str, app: str) -> list[Move]:
                     screen = np.asarray(picture.convert("RGB"))
             unseen = action.keys in UNSEEN if isinstance(action, Press) else isinstance(action, Click) and bool(UNSEEN_ENTRY.search(f"{row['sentence']} {row['element']}"))
             out.append(Move(action, screen, row["sentence"] or row["element"], unseen, menu(action, app), step=row["step"]))
-    return [move for move in out if move.action != SAVE or SAVING.search(request)]
+    return directly([move for move in out if move.action != SAVE or SAVING.search(request)], app)
+
+
+def directly(moves: Sequence[Move], app: str) -> list[Move]:
+    """The same moves without two habits of the other model that somebody could learn from it.
+
+    - It clicks once what it then clicks twice.
+    - It types a new name with the ending. In the field the old name is selected without that, so the ending is there twice, and it types everything again. Only the name is enough.
+    """
+    out: list[Move] = []
+    number = 0
+    while number < len(moves):
+        move, before = moves[number], out[-1] if out else None
+        if before and isinstance(move.action, Click) and move.action.count == 2 and isinstance(before.action, Click) and before.action.count == 1 and same_place(before.action, move.action):
+            move = replace(move, screen=out.pop().screen)
+        elif before and app not in MENUS_OF and (before.action == Press("f2") or isinstance(before.action, Click) and RENAME.search(before.about)) and isinstance(move.action, TypeText):
+            still = [*takewhile(lambda other: isinstance(other.action, TypeText) or other.action in EMPTIES or isinstance(other.action, Click) and other.action.button == "left", moves[number + 1:])]
+            again = [at for at, other in enumerate(still, 1) if other.action == move.action]
+            if again and (name := NAMED.fullmatch(move.action.text)):
+                move, number = replace(move, action=TypeText(name[1])), number + again[-1]
+        out.append(move)
+        number += 1
+    return out
+
+
+def same_place(one: Click, other: Click) -> bool:
+    return one.button == other.button and math.dist(one.point, other.point) <= SAME_PLACE
 
 
 def in_parts(moves: Sequence[Move], cuts: Sequence[Mapping[str, Any]]) -> tuple[list[Move], list[int]]:
@@ -243,6 +272,7 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     - They put the cursor into a text, and the next step put it elsewhere.
     - They opened a menu that the next step closed again, or left for another menu.
     - They only looked around before the end.
+    - They should have marked a folder, but nothing has changed until this was done again.
 
     A step that changed a file or a setting is none of them, unless that was put back, even if the screen looks as before.
     """
@@ -258,6 +288,8 @@ def in_vain(steps: Sequence[Step]) -> list[int]:
     lasts = [step.state != following.state and step.state not in {later.state for later in steps[number + 1:]} for number, (step, following) in enumerate(pairwise(steps))]
     useful = [step.move.unseen or last or isinstance(action, Hover) and isinstance(following, Scroll) for step, last, action, following in zip(steps, lasts, actions, actions[1:])]
     out = {*detours(places, range(len(places)), useful)}
+    marks = [number for number, action in enumerate(actions) if action == BOOKMARK]
+    out |= {number for number, following in pairwise(marks) if steps[number].state == steps[following].state != steps[-1].state}
     for number, (action, following, third) in enumerate(zip(actions, actions[1:-1], actions[2:])):
         if useful[number]:
             continue
