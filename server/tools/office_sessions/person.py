@@ -405,6 +405,13 @@ class Person:
             yield from self.do(Hover(grid(somewhere(over[0], over[2]), somewhere(over[1], over[3]))), "point at what has to move")
         yield from self.do(Scroll(axis, ticks), what, until)
 
+    def document(self) -> Box | None:
+        """Where the document is on the screen, if LibreOffice is in front."""
+        if not self.eyes.look()["front"]:
+            return None
+        there = self.eyes.place()
+        return there.get("grid") or there.get("page") or there["slide"]
+
     def half(self, ticks: float) -> int:
         """About half of what so many ticks would move away."""
         return max(1, round(ticks * self.rng.uniform(*HALF)))

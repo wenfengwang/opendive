@@ -871,11 +871,11 @@ def on_time(monkeypatch):
         monkeypatch.setattr(pace, name, value)
 
 
-def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None):
+def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None, **more):
     """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later. The user says one word in each unit, up to its end."""
     session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since, words=int))
     person = somebody(row or {}, office, KNOWN, random.Random(seed))
-    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()))
+    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()), **more)
     hand.start()
     wrote, shown, waiting = [], None, []
 
@@ -930,6 +930,22 @@ def test_when_it_is_late_without_a_reason_nobody_learns_these_seconds(codec, mon
     wrote, hand = perform(SmallOffice(), codec, italic, 9)
     late = next(n for n, action in enumerate(wrote) if action)
     assert 1 <= late <= 3 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(late))
+
+
+@pytest.mark.parametrize("front", [True, False])
+def test_when_the_user_turns_the_wheel_the_pointer_is_above_the_document_and_not_above_a_field(codec, monkeypatch, front):
+    office, sent = SmallOffice(), []
+    act, look = office.act, office.look
+    left, top, right, bottom = office.place()["grid"]
+    monkeypatch.setattr(office, "act", lambda command: (sent.append(command), act(command)))
+    wrote, hand = perform(office, codec, italic, 5, after=3)
+    monkeypatch.setattr(office, "look", lambda **more: look(**more) | {"front": front})
+    count = len(sent)
+    hand.over, hand.unit = True, hand.ended + 2
+    hand.step(None, None, None, None)
+    *moved, turned = sent[count:]
+    assert turned["type"] == "computer.scroll" and [c["type"] for c in moved] == ["computer.move"] * front
+    assert all(left < c["x"]["absolute"] < right and top < c["y"]["absolute"] < bottom for c in moved)
 
 
 def test_it_waits_for_what_the_last_action_was_for_if_that_can_take_long(codec):
