@@ -792,7 +792,6 @@ class Person:
         if not chosen(self.now):
             sentence = re.search(r"[.!?。！？]$", words)
             alone = re.fullmatch("[A-Za-z]+", words) and not re.search(r"[\w'’-]", text[max(0, begin - 1) : begin] + text[end : end + 1])
-            # Nobody goes through pages with the wheel to click on a word that the search brings up at once.
             click = sentence or alone and (not self.heard(words) or self.can_be_seen(n, begin, end - 1)) and self.rng.random() < CLICKED
             several = self.eyes.place(find=[words])["found"][words] != [n] or text.casefold().count(words.casefold()) > 1
             missed = not click and not several and self.slips("beside")
