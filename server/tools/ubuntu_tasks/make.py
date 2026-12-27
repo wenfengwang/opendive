@@ -21,7 +21,7 @@ from task_maker.model import Model, Unfinished, listed, record, text
 
 from . import browsing, colors, switches, terminal
 from . import home as files
-from .compare import differences, norm, reached, same, settled
+from .compare import differences, left_behind, norm, reached, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
@@ -954,6 +954,9 @@ class Picker:
         if any("alters" not in c for c in changes):
             self.measure(path, changes)
         ways = self.ways(path, changes)
+        # In files from elsewhere, parts of the words in a cell may have a look of their own, which stays when the cell gets a new one.
+        if app == "scalc" and any(k.endswith(".portions") for k in self.before[path]) and any(left_behind(self.before[path], self.office.after(self.folder / "home" / path, steps)) for steps in ways):
+            raise Bad("a part of the words would keep its old look")
         tested = self.wrong(path, changes, ways)
         typed = [str(t) for c in changes if FUNCTIONS[app, c["function"]].typed for t in (c["value"]["typed"] if isinstance(c["value"], dict) else [c["value"]])]
         return {"file": path, "ways": ways} | ({"typed": typed} if typed else {}), tested

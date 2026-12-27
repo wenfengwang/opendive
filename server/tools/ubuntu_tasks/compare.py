@@ -16,6 +16,8 @@ COLORED = (5, 6)
 LETTERS = re.compile(r"^(?:text|slide|page|shape|Footnotes|Endnotes)\b.*\.(?:Char|Hyper|Rub|Dropcap)\w*$")
 # What LibreOffice notes about a font besides its name.
 FONT = re.compile(r"\.CharFont(?!Name)\w*$")
+# What office.py says about every part of the words in a cell, after the words themselves.
+OF_PARTS = ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName", "CharStrikeout", "CharShadowed", "CharContoured")
 TABLE_CELL = re.compile(r"^(text\.\d+|slide \d+\.shape \d+)\.([A-Z]+\d+)\.")
 # Hundredths of a millimetre, or of a percent for the columns of a table. The dialogs know inches with two decimals, so 0.8 cm come out as 0.787.
 LENGTH = re.compile(r"(?:^size|\.(?:Width|Height|\w*Margin|\w*Distance|box|separators))$")
@@ -168,6 +170,18 @@ def differences(before: Facts, now: Facts) -> dict[str, tuple[Any, Any]]:
         return bool(m) and m[2] not in SHOWN and f"{m[1]}.kind" not in before and (f"{m[1]}.series" in now or f"{m[1]}.picture" in now)
 
     return {k: (before.get(k), now.get(k)) for k in sorted({*before, *now}) if not same(k, before.get(k), now.get(k)) and not (LINE.match(k) and (k not in before or k not in now)) and not passing(k)}
+
+
+def left_behind(before: Facts, now: Facts) -> list[str]:
+    """The cells that look different now although a part of their words still looks as before."""
+    out = []
+    for name in differences(before, now):
+        if (cell := CELL.match(name)) and cell[3] in OF_PARTS and name in now:
+            n = 1 + OF_PARTS.index(cell[3])
+            looks = [tone(part[n]) if cell[3].endswith("Color") else part[n] for part in now.get(f"{cell[1]}.{cell[2]}.portions", ()) if part[0].strip()]
+            if any(not same(name, look, now[name]) for look in looks):
+                out.append(f"{cell[1]}.{cell[2]}")
+    return out
 
 
 def reached(now: dict[str, tuple[Any, Any]], goal: dict[str, tuple[Any, Any]]) -> bool:
