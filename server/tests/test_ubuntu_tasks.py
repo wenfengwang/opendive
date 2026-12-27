@@ -480,6 +480,10 @@ def test_empty_cells_are_filled_and_the_others_stay_as_they_are():
     assert value == {"value": 0, "cells": ["B4", "B7"], "named": "the number 0", "typed": []}
     assert [(x["at"]["cells"], x["args"]["value"]) for x in f.steps(place["at"][0], value)] == [("B4", 0), ("B7", 0)]
     assert make.same_value(f, value, "0") and make.same_value(f, value, "zero") and not make.same_value(f, value, "None")
+    # The reading model may also name each of them.
+    known, task = {"lang": "en", "files": {"a.xlsx": file}}, {"app": "scalc", "functions": [f.id], "goal": {"file": "a.xlsx"}, "changes": [{"function": f.id, "place": place, "value": value}]}
+    heard = lambda *cells, said="0": make.misread(known, task, {"sounds": "clear", "changes": [{"change": make.called("type as it is"), "file": "a.xlsx", "tab": "Orders", "where": cell, "value": said} for cell in cells]}, None)
+    assert not heard("B4", "B7") and not heard("B4, B7") and heard("B4") and heard("B4", "B7", "B9") and heard("B4", "B7", said="None")
 
 
 def test_what_is_wanted_from_a_table_is_not_what_is_looked_for():
@@ -2018,6 +2022,22 @@ def test_few_people_say_stop(person):
 ])
 def test_nobody_says_the_at_sign_as_it_is_written(written, said):
     assert make.at_said(written) == said
+
+
+@pytest.mark.parametrize(("written", "said"), [
+    ("make this heading 3.", "make this heading three."), ("add 1.15 line spacing on slide 12", "add one point one five line spacing on slide twelve"), ("fill in 10% more", "fill in ten percent more"),
+    ("from 2007 to 2015", "from two thousand seven to twenty fifteen"), ("put 1,200 into B7", "put one thousand two hundred into B7"), ("open the Plan 2027 tab", "open the Plan 2027 tab"), ("write Room 12 there", "write Room 12 there"),
+    ("把这段改成标题 3", "把这段改成标题三"), ("把2个空行删掉，第2行加粗", "把两个空行删掉，第二行加粗"), ("2027年4月14日那行改成30%", "二零二七年四月十四日那行改成百分之三十"), ("填上2.5", "填上二点五"),
+    ("at 10:30", "at 10:30"), ("把第3,4行删掉", "把第3,4行删掉"), ("改成-5", "改成-5"), ("打开1月10日那张表", "打开1月10日那张表"),
+])
+def test_numbers_are_said_as_people_say_them(written, said):
+    assert make.numbers_said("the tab Plan 2027, 1月10日", ["Room 12"], written) == said
+
+
+def test_a_heading_of_the_third_level_is_no_size_of_letters():
+    known = {"lang": "zh", "files": {"a.docx": {"kind": "docx", "blocks": [{"words": "聚餐安排", "style": "Heading 2"}]}}}
+    task = {"app": "swriter", "functions": ["Heading3ParaStyle"], "goal": {"file": "a.docx"}, "changes": [{"function": "Heading3ParaStyle", "value": None, "place": {"kind": "heading", "at": [{"paragraphs": [0, 0]}], "says": "the heading “聚餐安排”"}}]}
+    assert "size" in make.slip(task, known, "把聚餐安排那个标题改成三号标题") and not make.slip(task, known, "把聚餐安排那个标题改成标题三")
 
 
 def test_a_formula_counts_by_what_it_gives():

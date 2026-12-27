@@ -84,6 +84,22 @@ def signs(value: str, lang: str) -> str:
     return re.sub(r"\b20(\d\d)\b", lambda y: f"twenty {number(int(y[1]), lang)}", value)
 
 
+def aloud(digits: str, before: str, after: str, lang: str) -> str:
+    """A number of a sentence as people say it there. What is no plain number, such as 10:30, stays as it is."""
+    whole, _, part = digits.replace(",", "").partition(".")
+    if not re.fullmatch(r"(0|[1-9]\d{0,5}|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?", digits) or before.endswith(("-", "–", "−")) or int(whole) >= 10**6:
+        return digits
+    n, is_year = int(whole), not part and len(digits) == 4 and 1900 <= int(whole) < 2100
+    if lang == "zh":
+        if is_year and re.match(r"\s*年", after):
+            return "".join(DIGITS[int(c)] for c in whole)
+        two = n == 2 and not part and not re.search(r"[第题片页表]\s*$", before) and re.match(r"\s*[个张行列段条页处格份项种次倍天周年位块本组点厘毫公英万千亿]", after)
+        return ("两" if two else number(n, lang)) + (f"点{''.join(DIGITS[int(c)] for c in part)}" if part else "")
+    if is_year and not 2000 <= n < 2010:
+        return f"{number(n // 100, lang)} {number(n % 100, lang) if n % 100 > 9 else f'oh {SMALL[n % 100]}' if n % 100 else 'hundred'}"
+    return number(n, lang) + (f" point {' '.join(SMALL[int(c)] for c in part)}" if part else "")
+
+
 def says(words: str, n: int, lang: str) -> bool:
     if lang == "zh":
         return bool(re.search(rf"(?<![零一二三四五六七八九十百千万]){number(n, lang).replace('两', '二')}(?![零一二三四五六七八九十百千万])", words.replace("两", "二")))

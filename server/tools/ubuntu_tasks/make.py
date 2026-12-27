@@ -233,7 +233,7 @@ Row = dict[str, Any]
 CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another folder", "view.compress": "compress", "view.rename": "rename file", "view.rename folder": "rename folder", "view.new-folder": "new folder", "view.move-to-trash": "move to trash",
           "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
           "SearchDialog": "find and replace", "InsertAnnotation": "comment", "AssignLayout": "slide layout", "FormatArea": "fill box", "PageDialog": "page settings", "look up": "number from another file", "Move": "move tab", "Protect": "protect tab",
-          "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "DecrementLevel": "make a point part of the one before it",
+          "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "FreezePanes": "keep several rows at the top in sight", "FreezePanesRow": "keep the first row in sight", "FreezePanesColumn": "keep the first column in sight", "DecrementLevel": "make a point part of the one before it",
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",
           "ObjectAlignLeft": "box to the left edge of the slide", "ObjectAlignRight": "box to the right edge of the slide", "AlignUp": "box to the upper edge of the slide", "AlignMiddle": "box up or down to the middle of the slide",
           "SlideSetup": "slide background", "HeaderAndFooter number": "slide numbers", "HeaderAndFooter footer": "footer on all slides",
@@ -1699,6 +1699,11 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], re.sub(r"\d.*", "", a["where"].strip().upper())) not in ends]
     if task.get("together") or any(c["place"]["kind"] in ("two rows", *RANGED["block"]) for c in task["changes"]):
         left = joined(left)
+    for c in (c for c in task["changes"] if c["function"] == "fill the empty cells"):
+        # Who names every one of the empty cells means the same.
+        each = [a for a in left if a["change"] == called("type as it is") and same_value(FUNCTIONS["scalc", c["function"]], c["value"], a["value"])]
+        if {x for a in each for x in re.findall(r"[A-Z]+\d+", a["where"].upper())} == {*c["value"]["cells"]}:
+            left = [a for a in left if a not in each] + [each[0] | {"change": called(c["function"])}]
     if any(about(task, c)[0] == "files" for c in task["changes"]):
         there = {*files.paths(known)}
         left = [a | {"file": f} for a in left for some in [re.split(r"\s*[,;]\s*|\s+and\s+", a["file"])] for f in (some if len(some) > 1 and {f.strip("/ ") for f in some} <= there else [a["file"]])]
@@ -1739,6 +1744,28 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     return problems + [f"it asks for something else as well ({a['change']})" for a in left if not problems]
 
 
+IN_DIGITS = r"(?<![A-Za-z\d])\d+([.,:]\d+)*(?![A-Za-z\d]|[.,:]\d)"
+
+
+def on_the_screen(contents: str, said: str, m: re.Match[str]) -> bool:
+    """Whether a number in digits is a part of a name that stands there. The more digits, the less it takes to see that. Nobody says the signs in the name of a file."""
+    more, here = 1 if len(m[0]) > 2 else 2, contents + re.sub(r"[_-]", " ", contents)
+    return any(len(near) >= len(m[0]) + more and near in here for near in (said[max(0, m.start() - more) : m.end()], said[m.start() : m.end() + more]))
+
+
+def numbers_said(contents: str, typed: list[str], request: str) -> str:
+    """A request with all numbers as people say them, except in the names on the screen and in what is to be typed."""
+    zh = chinese(request)
+
+    def words(m: re.Match[str]) -> str:
+        there = on_the_screen(contents, m.string, m) or any(x.start() <= m.start() < x.end() for w in typed for x in re.finditer(re.escape(w), m.string))
+        said = m[0] if there else spoken.aloud(m[1], m.string[: m.start()], m.string[m.end() :], "zh" if zh else "en")
+        return said if there or said == m[1] or not m[3] else f"百分之{said}" if zh else f"{said} percent"
+
+    out = re.sub(rf"({IN_DIGITS})( ?[%％])?", words, request)
+    return re.sub(f"(?<=[\u4e00-\u9fff]) (?=[{spoken.DIGITS}两十百])|(?<=[{spoken.DIGITS}两十百千万]) (?=[\u4e00-\u9fff])", "", out) if zh and out != request else out
+
+
 def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     """What is wrong with a request that nobody would say out loud like this, or nothing. Words that stand in the files may be said as they stand there."""
     rest = said
@@ -1746,13 +1773,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
         rest = rest.replace(words, " ")
     if (known["lang"] == "zh") != chinese(said) or re.search(r"[\[\]{}<>*#_/\\\n@]|\d{4}-\d\d", rest):
         return f"only plain {LANGUAGES[known['lang']]}: nobody says signs such as _ or /, and a name on the screen is said without them"
-    # Nobody says the signs in the name of a file.
-    here = contents + re.sub(r"[_-]", " ", contents)
-    for m in re.finditer(r"(?<![A-Za-z\d])\d[\d.,:]*(?![A-Za-z\d])", rest):
-        # The more digits, the less it takes to see that it is a name from the screen.
-        more = 1 if len(m[0]) > 2 else 2
-        if not any(len(near) >= len(m[0]) + more and near in here for near in (rest[max(0, m.start() - more) : m.end()], rest[m.start() : m.end() + more])):
-            return "the numbers are written with digits and not as words"
+    if any(not on_the_screen(contents, rest, m) for m in re.finditer(IN_DIGITS, rest)):
+        return "the numbers are written with digits and not as words"
     if re.search(r"\.(xlsx|docx|pptx|pdf|png|txt|zip|csv)(?![A-Za-z])", rest, re.IGNORECASE):
         return "nobody says the ending of a file"
     if (sign := re.search(r"\b(dash|hyphen|slash|underscore)\b|[横斜]杠", rest, re.IGNORECASE)) and sign[0].casefold() not in contents.casefold():
@@ -1860,6 +1882,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it is too short to say what is to be done" + " and with what, such as these rows or this heading" * bool(this)
     if odd := next((w for w in re.findall(r"\b[a-z]{3,}[A-Z][a-z]+", said) if w.casefold() not in json.dumps(known, ensure_ascii=False).casefold()), ""):
         return f"“{odd}” is no word"
+    if any(re.match(r"Heading\dParaStyle", c["function"]) for c in task["changes"]) and (m := re.search("[一二三四五六]号标题", said)):
+        return f"“{m[0]}” sounds like a size of the letters"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
     if color := next((c["value"] for c in task["changes"] if isinstance(c.get("value"), str) and c["value"] in colors.COLORS and c["value"] not in colors.said(said)), ""):
@@ -2263,7 +2287,7 @@ def hidden(task: Row) -> list[str]:
     return [*dict.fromkeys([p for p in paths if front != [p]] + [c["value"]["path"] for c in task["changes"] if c["function"] == "look up"])]
 
 
-def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int, tokens: int = 1200) -> Row:
+def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int, tokens: int = 600) -> Row:
     for n in range(3):
         try:
             return model.ask(system, prompt, form, temperature=temperature, seed=seed + n, tokens=tokens)
@@ -2405,7 +2429,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         told = "".join(f"{r}\n" for r in rules + worded(task, known["lang"]) + ([SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []))
         prompt = SAY["request"].format(job=known["me"]["job"] or "an office worker", screen=where, notes=notes(task), rules=told, style=style)
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
-        request = at_said(re.sub("[“”\"]", "", request).strip())
+        request = numbers_said(contents, typed, at_said(re.sub("[“”\"]", "", request).strip()))
         missing = [w for w in typed if norm(w) not in norm(request)]
         problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or (f"it does not say which row is meant: {row}" if (row := rowless(task, known, request)) else "") or like and unlike(like, request)
         why = [problem] if problem else listen(task, known, request, reader, check)
