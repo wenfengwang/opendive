@@ -709,7 +709,7 @@ class Person:
             self.target, self.context = None, "text"
             if name in WHOLE_TEXT or self.now["chosen"]["from"] == [0, 0] and self.now["chosen"]["to"] and self.now["chosen"]["to"][0] == place["count"] - 1:
                 return
-            where = next(box for box in place["shown"].values() if box[1] > page[1] and box[3] < page[3])
+            where = next([max(box[0], page[0]), box[1], min(box[2], page[2]), box[3]] for box in place["shown"].values() if box[1] > page[1] and box[3] < page[3])
             yield from self.click(where, "click into the text")
             yield from self.press("ctrl+a", "select everything", lambda s: s["chosen"]["from"] != s["chosen"]["to"])
             self.target = where

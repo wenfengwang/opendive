@@ -358,6 +358,14 @@ def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, requ
         assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
 
 
+def test_the_click_before_everything_is_selected_is_beside_the_side_bar():
+    for seed in range(12):
+        writer = SmallWriter(LONG, LONG)
+        writer.page = [300, 200, 500, 920]
+        first = next(Person(writer, KNOWN, random.Random(seed)).reach({"paragraphs": "all"}, "Bold"))
+        assert first.what == "click into the text" and first.action.point[0] < person_module.grid(500, 0)[0]
+
+
 def test_the_beginning_of_a_line_comes_back_after_the_window_has_gone_to_its_end():
     for seed in range(12):
         writer, moves = in_writer({"paragraphs": [2, 3]}, seed=seed, page=NARROW, left=15)
