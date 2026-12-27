@@ -191,7 +191,8 @@ def commands(rng: random.Random, changes: list[Row], start: Row) -> list[Row]:
         action, place, value = BY_ID[c["function"]], c["place"], c["value"] | {"file": f"{c['value'].get('name')}.txt"}
         folder, to = folder_of(place), value.get("to")
         find(folder, goes)
-        if goes or action.id == "bash":
+        # rm refuses the folder in which the terminal is, whose name is “.” there.
+        if goes or action.id == "bash" or place["kind"] == "own folder" and f"{here}/".startswith(f"{place['path']}/"):
             go(folder)
         if place["kind"] != "folder" and folder not in seen:
             look(folder)

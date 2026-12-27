@@ -1646,6 +1646,12 @@ def test_a_path_is_typed_from_where_somebody_is():
     assert terminal.typed("Downloads/a b.zip", here=here) == '~/"Downloads/a b.zip"' and terminal.typed("Downloads", "*.zip", here) == "~/Downloads/*.zip"
 
 
+def test_nobody_removes_the_folder_in_which_the_terminal_is():
+    typed = lambda folder, seed: [x["type"] for x in terminal.commands(random.Random(seed), [asked_for("rm folder", "own folder", "Documents/Garden")], {"terminal": folder})]
+    for seed in range(20):
+        assert typed("Documents/Garden", seed) == typed("Documents/Garden/Old", seed) == ["cd ~/Documents", "ls", "rm -r Garden", "ls"] and not any(x.endswith(" .") for x in typed("Documents", seed))
+
+
 def test_a_list_of_names_may_have_any_order_and_a_text_any_capitals():
     names = {"names": ["b.pdf", "Old Lists"]}
     assert compare.same("files a.txt", {"text": ["./Old Lists/", "Documents/b.pdf"]}, names) and not compare.same("files a.txt", {"text": ["b.pdf"]}, names) and not compare.same("files a.txt", "folder", names)
