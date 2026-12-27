@@ -89,10 +89,10 @@ The sessions above are put together from the recordings of AgentNet. [`stops.py`
 | says "stop", is quiet for 2 to 6 seconds, and says "go on" | Nothing, and then the next step | 190 |
 | says "stop", and then talks to somebody else, or to themselves | Nothing | 120 |
 | says "stop", and that the rest isn't needed any more | After a second of quiet, it says that it's done. What has been done stays | 90 |
-| says "stop", and after 2 to 6 seconds what they want instead | Nothing, and then the new thing | 218 |
+| says "stop", and after 2 to 7 seconds what they want instead | Nothing, and then the new thing | 218 |
 | says something short and hurried that isn't for the computer, like "Be right there" | It works on | 110 |
 
-- **Why:** in our lists, most users who say "stop" say in the same breath what to do next: something else, the same without one part, or take everything back. In the list of the fifth main training, the model then holds still until they speak again in 22% of the sessions in which something is left to do. With these 728, it's 70%.
+- **Why:** in the list of the fifth main training, users tell the model to stop in 427 sessions while something is left to do. In only 102 (24%), it then holds still until they speak again. In all the others, they say in the same breath what to do next: something else, the same without one part, or take everything back. With these 728, it holds still in 610 of 827 (74%).
 - **The 218 were made from such sessions:** only the pause between "stop" and the rest is new.
 - **They are about** our own desktops, LibreOffice, other real programs and small applications. 371 are in Mandarin and 357 in English.
 - **The open model was asked six times about each sentence** that ends the work or isn't for the computer, three of them after thinking. It had to be right at least five times. "Never mind" and similar words are left out there, because they could also mean that something should be undone.

@@ -28,6 +28,7 @@ import uno
 from com.sun.star.awt import Point, Rectangle, Size
 from com.sun.star.beans import PropertyValue, UnknownPropertyException
 from com.sun.star.lang import Locale
+from com.sun.star.sheet.CellFlags import FORMATTED
 from com.sun.star.style import LineSpacing
 from com.sun.star.table import TableSortField
 from com.sun.star.uno import RuntimeException
@@ -198,6 +199,9 @@ def facts(doc):
     return out
 
 
+OF_COLUMNS = ("IsStartOfNewPage", "IsVisible", "Width")
+
+
 def sheet_facts(doc, out, add):
     formats = doc.NumberFormats
     out["sheets"] = list(doc.Sheets.ElementNames)
@@ -218,12 +222,12 @@ def sheet_facts(doc, out, add):
         look = shown.get(sheet.Name, {})
         out[f"{at}.frozen"] = [look.get(f"{way}Split{what}") for way in ("Horizontal", "Vertical") for what in ("Mode", "PositionTwips")]
         out[f"{at}.lines"] = look.get("ShowGrid")
+        columns, rows = sheet.Columns, sheet.Rows
         for i in range(last.EndColumn + 3):
-            c = sheet.Columns[i]
-            add(f"{at}.{column(i)}", {"Width": c.Width, "IsVisible": c.IsVisible, "IsStartOfNewPage": c.IsStartOfNewPage})
+            add(f"{at}.{column(i)}", dict(zip(OF_COLUMNS, columns[i].getPropertyValues(OF_COLUMNS))))
         for i in range(last.EndRow + 3):
-            r = sheet.Rows[i]
-            add(f"{at}.{i + 1}", {"Height": None if r.OptimalHeight else r.Height, "IsVisible": r.IsVisible, "IsStartOfNewPage": r.IsStartOfNewPage})
+            height, page, seen, fits = rows[i].getPropertyValues(("Height", "IsStartOfNewPage", "IsVisible", "OptimalHeight"))
+            add(f"{at}.{i + 1}", {"Height": None if fits else height, "IsVisible": seen, "IsStartOfNewPage": page})
         alike = sheet.UniqueCellFormatRanges
         for i in range(alike.Count):
             ranges = alike[i]
@@ -233,22 +237,30 @@ def sheet_facts(doc, out, add):
                 for r in range(a.StartRow, min(a.EndRow, last.EndRow + 2) + 1):
                     for k in range(a.StartColumn, min(a.EndColumn, last.EndColumn + 2) + 1):
                         add(f"{at}.{column(k)}{r + 1}", look)
+        # LibreOffice is asked for a whole sheet at once wherever it can answer that, because asking for every cell takes most of the time.
+        area = sheet.getCellRangeByPosition(0, 0, last.EndColumn, last.EndRow)
+        written = {(r, k): formula for r, row in enumerate(area.FormulaArray) for k, formula in enumerate(row)}
+        out |= {f"{at}.{column(k)}{r + 1}": formula for (r, k), formula in written.items()}
         merged = {}
-        for r in range(last.EndRow + 1):
-            for k in range(last.EndColumn + 1):
-                cell = sheet.getCellByPosition(k, r)
-                out[f"{at}.{column(k)}{r + 1}"] = cell.Formula
-                if cell.IsMerged:
-                    c = sheet.createCursorByRange(cell)
-                    c.collapseToMergedArea()
-                    merged[cell_name(cell.CellAddress)] = range_name(c.RangeAddress)
-                links = [f.URL for f in (cell.TextFields.getByIndex(i) for i in range(cell.TextFields.Count)) if hasattr(f, "URL")] if cell.Type.value == "TEXT" else []
-                if links:
-                    out[f"{at}.{column(k)}{r + 1}.links"] = links
-                portions = [[p.String, *(plain(getattr(p, n)) for n in ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName"))] for q in cell for p in q] if cell.Type.value == "TEXT" else []
-                if len(portions) > 1:
-                    out[f"{at}.{column(k)}{r + 1}.portions"] = portions
+        for r in range(last.EndRow + 1) if area.IsMerged else ():
+            if sheet.getCellRangeByPosition(0, r, last.EndColumn, r).IsMerged:
+                for cell in (sheet.getCellByPosition(k, r) for k in range(last.EndColumn + 1)):
+                    if cell.IsMerged:
+                        c = sheet.createCursorByRange(cell)
+                        c.collapseToMergedArea()
+                        merged[cell_name(cell.CellAddress)] = range_name(c.RangeAddress)
         out[f"{at}.merged"] = merged
+        # Only these can have links, several looks or several lines.
+        edited = {(r, k) for a in area.queryContentCells(FORMATTED).RangeAddresses for r in range(a.StartRow, a.EndRow + 1) for k in range(a.StartColumn, a.EndColumn + 1)}
+        for r, k in sorted(edited | {place for place, words in written.items() if "\n" in words}):
+            cell = sheet.getCellByPosition(k, r)
+            if cell.Type.value != "TEXT":
+                continue
+            if links := [f.URL for f in (cell.TextFields.getByIndex(i) for i in range(cell.TextFields.Count)) if hasattr(f, "URL")]:
+                out[f"{at}.{column(k)}{r + 1}.links"] = links
+            portions = [[p.String, *(plain(getattr(p, n)) for n in ("CharWeight", "CharPosture", "CharUnderline", "CharColor", "CharHeight", "CharFontName"))] for q in cell for p in q]
+            if len(portions) > 1:
+                out[f"{at}.{column(k)}{r + 1}.portions"] = portions
         out[f"{at}.comments"] = {cell_name(n.Position): n.String for n in (sheet.Annotations.getByIndex(i) for i in range(sheet.Annotations.Count))}
         for i in range(sheet.Charts.Count):
             chart_facts(sheet.Charts.getByIndex(i), f"{at}.chart {i}", out, add)
@@ -270,26 +282,28 @@ EDGES = (-1, -2)
 
 def results(doc):
     """What every formula gives, also with other numbers and words in the cells it may look at. Two formulas that always give the same are the same."""
-    sheets = []
+    areas = {}
     for sheet in doc.Sheets:
         cursor = sheet.createCursor()
         cursor.gotoEndOfUsedArea(True)
-        area = sheet.getCellRangeByPosition(0, 0, cursor.RangeAddress.EndColumn, cursor.RangeAddress.EndRow)
-        sheets.append((sheet, area, area.FormulaArray))
-    places = [(sheet, r, c, cell) for sheet, _, cells in sheets for r, row in enumerate(cells) for c, cell in enumerate(row) if cell.startswith("=")]
+        areas[sheet.Name] = sheet.getCellRangeByPosition(0, 0, cursor.RangeAddress.EndColumn, cursor.RangeAddress.EndRow)
+    written = {name: area.FormulaArray for name, area in areas.items()}
+    places = [(name, r, c) for name, cells in written.items() for r, row in enumerate(cells) for c, cell in enumerate(row) if cell.startswith("=")]
     if not places:
         return {}
-    asked = {word.casefold() for *_, formula in places for word in re.findall('"([^"]+)"', formula)}
+    asked = {word.casefold() for name, r, c in places for word in re.findall('"([^"]+)"', written[name][r][c])}
     seen = [[] for _ in places]
     for turn, factor in ((0, 1.0), (1, 1.1), (3, 0.8), *((edge, 1.0) for edge in EDGES)):
         if turn:
-            for _, area, cells in sheets:
-                area.FormulaArray = tuple(zip(*(moved(column, turn, factor, asked) for column in zip(*cells))))
+            for name, area in areas.items():
+                area.FormulaArray = tuple(zip(*(moved(column, turn, factor, asked) for column in zip(*written[name]))))
             doc.calculateAll()
-        for given, (sheet, r, c, _) in zip(seen, places):
-            cell = sheet.getCellByPosition(c, r)
-            given.append(f"error {cell.Error}" if cell.Error else cell.String if cell.FormulaResultType2 == 2 else round(cell.Value, 6))
-    return {f"sheet {sheet.Name}.{column(c)}{r + 1}": {"formula": given} for given, (sheet, r, c, _) in zip(seen, places)}
+        # An error comes as nothing.
+        shown = {name: area.DataArray for name, area in areas.items()}
+        for given, (name, r, c) in zip(seen, places):
+            now = shown[name][r][c]
+            given.append(f"error {areas[name].getCellByPosition(c, r).Error}" if now is None else now if isinstance(now, str) else round(now, 6))
+    return {f"sheet {name}.{column(c)}{r + 1}": {"formula": given} for given, (name, r, c) in zip(seen, places)}
 
 
 def moved(cells, turn, factor, asked):

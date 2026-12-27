@@ -25,9 +25,9 @@ from typing import Any
 
 from task_maker.model import Model, listed, record, text
 
+from . import colors, switches
 from . import home as files
-from . import switches
-from .compare import norm
+from .compare import norm, reached
 from .contents import LANGUAGES
 from .desk import Office, Window
 from .formulas import OVER
@@ -67,7 +67,7 @@ LASTING = ("FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGri
 SORTS = ("SortAscending", "SortDescending", "DataSort")
 # Nobody can read beside these how far they were.
 SLIDERS = ("System Volume", "Double-Click Delay")
-# Few people say the word stop when they change their mind. Half of them begin with words that tell it at once, and the others make it clear only later that something is different.
+# We let few of them say the word stop, so that it keeps its own meaning. Half of them begin with words that tell at once that something is different, and the others make it clear only later.
 STOP = 0.07
 EARLY = 0.5
 STOP_WORD = {"en": r"\bstop\b", "zh": "停"}
@@ -250,7 +250,7 @@ class Turner:
                 near.append(c | {"place": p, "value": v})
         if f.value and not calculated:
             tries = [f.value(rng, self.known, file, place) for _ in range(20)]
-            here = [c | {"value": v} for v in tries if v is not None and far_from(value, v)]
+            here = [c | {"value": v} for v in tries if v is not None and far_from(value, v) and not colors.counts(v, value) and not colors.counts(value, v)]
         return self.one_of(here, near)
 
     def one_of(self, here: list[Row], near: list[Row]) -> Row:
@@ -351,7 +351,7 @@ class Turner:
         for part in goal.get("parts", [goal]):
             steps = [s for c in changes if c["file"] == part["file"] for s in self.picker.steps_for(part["file"], c)]
             now = self.picker.after(part["file"], steps)
-            if all(now != self.picker.after(part["file"], way) for way in part["ways"]):
+            if not any(reached(now, self.picker.after(part["file"], way)) for way in part["ways"]):
                 return False
         return True
 

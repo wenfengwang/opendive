@@ -101,8 +101,16 @@ class Pretended:
         return {f"step {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
 
 
-def made(folder, lang, office):
-    """The home folder of a person, as `python -m ubuntu_tasks homes` makes it."""
+def shop(lang):
+    """A tab with what only a few formulas are for: e-mail addresses, telephone numbers, texts in small letters, pieces, and months without a number."""
+    names = [f"{a} {b}" if lang == "en" else a + b for b in SECOND[lang] for a in FIRST[lang]][:10]
+    headings, words = {"en": (["Customer", "E-mail", "Telephone", "Orders Often", "Stock", "Jan", "Feb", "Mar"], "wool socks of size {}"), "zh": (["客户", "邮箱", "电话", "常买的东西", "库存", "一月", "二月", "三月"], "第{}种羊毛袜子加厚款")}[lang]
+    count = lambda n: ("ten", "two", "three", "four", "five", "six", "seven", "eight", "nine", "one")[n] if lang == "en" else "十二三四五六七八九一"[n]
+    return {"tab": {"en": "Customers", "zh": "客户"}[lang], "headings": headings, "rows": [[names[i], f"office{i}@kestrel.com", f"0161 555 01{i}{i}", words.format(count(i)), 24 + 7 * i, 90 + i, "" if i % 5 == 3 else 120 - i, 100 + 3 * i] for i in range(10)]}
+
+
+def made(folder, lang, office, **tabs):
+    """The home folder of a person, as `python -m ubuntu_tasks homes` makes it. `tabs` take the place of others in the long table."""
     name = f"{lang}000"
     world = folder / "worlds" / name
     world.mkdir(parents=True)
@@ -110,7 +118,9 @@ def made(folder, lang, office):
     parts = {"world": {"life": {"job": SAID[lang]["job"]}}, "people": {"me": {"name": SAID[lang]["me"]}}, "photos": {"photos": [{"id": f"p{n}", "title": p} for n, p in enumerate(pictures)]}, "drive": {"files": [{"name": "manual.pdf"}, {"name": "log.txt"}, {"name": "map.jpg"}]}}
     for part, value in parts.items():
         (world / f"{part}.json").write_text(json.dumps(value), encoding="utf-8")
-    (folder / f"{name}.json").write_text(json.dumps(plan(lang)), encoding="utf-8")
+    planned = plan(lang)
+    planned["sheet_long"] |= tabs
+    (folder / f"{name}.json").write_text(json.dumps(planned), encoding="utf-8")
     files.build(folder / f"{name}.json", world, folder / "homes" / name, office)
     (folder / "homes" / name / "web.json").write_text(json.dumps(BROWSER[lang]), encoding="utf-8")
     known, texts = terminal.put(json.loads((folder / "homes" / name / "files.json").read_text(encoding="utf-8")), terminal.sound(TEXTS[lang], lang), random.Random(1))
@@ -1495,6 +1505,25 @@ def test_another_value_at_the_same_place_comes_over_the_first_one(person):
     assert seen["begun", False] > 5 and seen["back", False] > 5
 
 
+def test_a_color_is_not_corrected_to_one_that_counts_as_the_same(person, monkeypatch):
+    class Colored(Document):
+        def after(self, path, steps):
+            shown = {json.dumps([step["at"], "Color"], sort_keys=True): colors.tone(step["args"]["Color"]) for step in steps if step.get("command") == "Color"}
+            return super().after(path, steps) | shown
+
+    monkeypatch.setattr(turns, "VALUE", 1)
+    p = picker(person, office=Colored())
+    path, place = next((path, x) for path, places in p.places.items() for x in places if x["kind"] == "cell" and "cells" in x["at"][0])
+    of = lambda value: {"app": "scalc", "file": path, "function": "FormatCellDialog color", "place": place, "value": value}
+    turner = lambda value: turns.turner(p, {"id": "x", "app": "scalc", "goal": {"file": path}, "start": {}, "request": "x", "changes": [{k: v for k, v in of(value).items() if k not in ("app", "file")}]})
+    for value in ("indigo", "purple", "red", "dark green"):
+        t = turner(value)
+        meant = {c["value"] for c in (t.corrected(t.old[0], []) for _ in range(80)) if c["place"] == place}
+        assert len(meant) > 5 and not any(colors.counts(value, other) or colors.counts(other, value) for other in meant), (value, meant)
+    t = turner("indigo")
+    assert [t.passes(t.goal(t.old, [of(wanted)]), t.old) for wanted in ("purple", "red", "indigo")] == [True, False, True]
+
+
 def test_something_else_can_be_written_into_the_same_cell(person, monkeypatch):
     monkeypatch.setattr(turns, "VALUE", 1)
     p, seen = picker(person, office=Document()), Counter()
@@ -1992,6 +2021,53 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert months("一") and not months("一", "二")
 
 
+def test_a_formula_is_only_asked_for_where_the_table_has_something_for_it():
+    def asked(name, headings, columns, lang="en", **more):
+        """What this kind of formula is, in a table with these columns."""
+        file = {"kind": "xlsx", "tabs": [{"name": "Sheet1", "title": "", "top": 1, "headings": headings, "rows": [*map(list, zip(*columns))]}]} | more
+        f = next(f for f in formulas.FORMULAS if f.id == f"formula {name}")
+        some = [v for n in range(30) if (v := f.value(random.Random(n), {"lang": lang}, file, {"kind": f.places[0], "at": [{"sheet": "Sheet1", "cells": "Z2"}]}))]
+        assert all(v["heading"] in v["typed"] if f.places == ("new column",) else not v["typed"] for v in some)
+        return {v["formula"] for v in some}
+
+    names, dates = ["Ann Berry", "Tom Carter", "Lily Dunn", "Max Ellis", "Eve Frost"], ["2027-01-29", "2027-03-05", "2027-02-11", "2027-05-31", "2027-04-02"]
+    dated = lambda name, **more: asked(name, ["Who", "Due"], [names, dates], **more)
+    assert dated("weekday") == {"=WEEKDAY(B2,2)"} and dated("weekday name") == {'=TEXT(B2,"dddd")'} and not dated("weekday name", lang="zh")
+    assert dated("month and year") == {'=TEXT(B2,"mmmm yyyy")'} and dated("month and year", lang="zh") == {'=TEXT(B2,"yyyy年m月")'} and dated("quarter") == {"=ROUNDUP(MONTH(B2)/3,0)"}
+    ends = [f"DATE(2027,{month},{day})" for month, day in ((6, 30), (7, 31), (8, 31))]
+    assert dated("days until") == {f"=DAYS({end},B2)" for end in ends} and dated("working days until") == {f"=NETWORKDAYS(B2,{end})" for end in ends}
+    assert not dated("weekday", source="https://example.org/1") and not asked("weekday", ["Who", "Due"], [names, ["2027-01-29", "soon", "", "2027-05-31", "2027-04-02"]])
+    text = lambda name, some, lang="en": asked(name, ["No", "Text"], [range(1, len(some) + 1), some], lang)
+    mails = [f"{n.split()[0].lower()}@kestrel.com" for n in names]
+    assert text("before the at", mails) == {'=LEFT(B2,FIND("@",B2)-1)'} and text("after the at", mails) == {'=MID(B2,FIND("@",B2)+1,99)'} and not text("before the at", names) and not text("capitals", mails)
+    assert text("last digits", ["0161 555 0101", "+61 412 345 678", "138 0013 8000"]) == set() and text("last digits", ["0161 555 0101", "604-555-0134"]) == {"=RIGHT(B2,4)"}
+    assert text("first word", names) == {'=LEFT(B2,FIND(" ",B2)-1)'} and not text("first word", [*names, "Zoe"]) and not text("first word", names, "zh")
+    assert text("capital letters", ["sea salt", "rice flour", "honey"]) == {"=PROPER(B2)"} and not text("capital letters", names) and text("capitals", names) == {"=UPPER(B2)"} and not text("capitals", ["ABC", "DEF"])
+    halls = ["River Hall", "Town Hall", "Old Mill", "City Hall"]
+    assert text("without a word", halls) == {'=SUBSTITUTE(B2," Hall","")'} and text("contains", halls) == {'=IF(ISNUMBER(SEARCH("Hall",B2)),"Yes","No")'}
+    assert text("without a word", ["东城书店", "西城书店", "南山书店"], "zh") == {'=SUBSTITUTE(B2,"书店","")'} and not text("contains", ["东城书店", "西城书店", "南山书店"], "zh") and not text("without a word", names)
+    number = lambda name, heading, some: asked(name, ["Thing", heading], [[f"Thing {n}" for n in range(len(some))], some])
+    prices, stock = [12.4, 30.75, 8.2, 41.9, 27.35], [120, 75, 48, 210, 33]
+    assert number("rounded up", "Price", prices) == {"=ROUNDUP(B2,0)"} and number("rounded down", "Price", prices) == {"=ROUNDDOWN(B2,0)"} and not number("rounded up", "Stock", stock)
+    assert number("next multiple", "Stock", stock) == {"=CEILING(B2,10)"} and number("next multiple", "Stock", [n * 10 for n in stock]) == {"=CEILING(B2,100)"}
+    assert number("boxes", "Stock", stock) == {f"=ROUNDUP(B2/{n},0)" for n in (6, 8, 10, 12, 20)} and number("left over", "Stock", stock) == {f"=MOD(B2,{n})" for n in (6, 8, 10, 12, 20)} and not number("boxes", "Guests", stock)
+    assert number("COUNT", "Price", [12.4, "", 8.2, 41.9, 27.35]) == {"=COUNT(B2:B6)"} and not number("COUNT", "Price", prices) and number("missing", "Price", [12.4, "", 8.2, 41.9, 27.35]) <= {f'=IF(ISBLANK(B2),"{no}","{yes}")' for no, yes in formulas.FILLED_IN["en"]}
+    months = lambda name, *columns: asked(name, ["Farm", "Jan", "Feb", "Mar"], [names, *columns])
+    full, gap = [90, 110, 95, 120, 105], [90, "", 95, 120, 105]
+    assert months("distance", full, full, full) == {"=ABS(C2-B2)", "=ABS(D2-C2)"} and months("row count", full, gap, full) == {"=COUNT(B2:D2)"} and not months("row count", full, full, full)
+    # Where March is empty as well, less is said than that February has nothing before it.
+    assert months("growth or zero", full, gap, full) == {"=IFERROR((D2-C2)/C2,0)"} and not months("growth or zero", full, full, gap)
+    kinds = ["Wool", "Silk", "Wool", "Wool", "Silk"]
+    shop = lambda name: asked(name, ["Thing", "Kind", "Price"], [names, kinds, prices])
+    assert shop("MAXIFS") == {'=MAXIFS(C2:C6,B2:B6,"Wool")'} and shop("MINIFS") == {'=MINIFS(C2:C6,B2:B6,"Wool")'} and shop("join three") == set()
+    assert asked("join three", ["Who", "Kind", "Where"], [names, kinds, halls + ["Mill"]]) == {'=TEXTJOIN(", ",1,A2:C2)'}
+
+
+def test_every_way_to_count_the_weeks_is_right():
+    week = {"formula": "=ISOWEEKNUM(B2)", "also": ["=WEEKNUM(B2,2)", "=WEEKNUM(B2)"]}
+    assert [v["formula"] for v in make.alike("formula week", week)] == ["=ISOWEEKNUM(B2)", "=WEEKNUM(B2,2)", "=WEEKNUM(B2)"] and make.alike("Bold", None) == [None] and make.alike("formula SUM", {"formula": "=SUM(B2:B9)"}) == [{"formula": "=SUM(B2:B9)"}]
+
+
 def test_something_grows_only_from_one_month_to_the_next():
     assert [functions.month(w) for w in ("March 2027", "sept", "2027-03", "2027年3月", "三月", "十月", "十二月", "market", "3", "2027", "2027-03-05", "")] == [3, 9, 3, 3, 3, 10, 12, 0, 0, 0, 0, 0]
     assert all(functions.in_time(some) for some in (["十一月", "十二月", "一月"], ["2026-11", "2026-12", "2027-01"], ["2024", "2025", "2026"], [2025, 2026], ["2025年", "2026年"]))
@@ -2385,7 +2461,7 @@ def real(request, tmp_path_factory):
 @container
 def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(real, tmp_path, monkeypatch):
     """Every function once, on one of the two computers. `wrong` does the same in another place, with another value, and something else in the same place. Chinese has no capital letters.
-    What needs a full column may find none in tables that people have worked with, and is then tried in the tables as they were made."""
+    What needs a full column or something rare may find none in tables that people have worked with, and is then tried in the tables as they were made."""
     folder, office = real
     p = picker(folder, office=office)
 
@@ -2404,11 +2480,11 @@ def test_libreoffice_accepts_what_is_right_and_refuses_what_only_looks_like_it(r
                 continue
         return False
 
-    left = [k for n, k in enumerate(make.FUNCTIONS) if make.FUNCTIONS[k].places and ("Case" not in k[1] and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
+    left = [k for n, k in enumerate(make.FUNCTIONS) if make.FUNCTIONS[k].places and (not re.search("Case|capital|small letters|first word|weekday name", k[1]) and n % 2 == 1) == (p.known["lang"] == "zh") and not usable(*k)]
     if left:
         monkeypatch.setattr(files, "lived_in", lambda table, *more: table)
-        p = picker(made(tmp_path, p.known["lang"], office), office=office)
-    assert len(left) < 8 and not [k for k in left if not usable(*k)]
+        p = picker(made(tmp_path, p.known["lang"], office, second=shop(p.known["lang"])), office=office)
+    assert len(left) < 16 and not [k for k in left if not usable(*k)]
 
 
 @container
