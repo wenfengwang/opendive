@@ -126,7 +126,7 @@ A_ROW = r"\b(rows?|lines?|entry|entries|records?|whole|entire|everything|across)
 UP_TO = r"\b(to|through|thru|down|until|till|up|between|end\w*)\b|[到至~～—-]|开始|之间"
 SELECTED = r"\b(this|these|those|that|here|selected|highlighted|marked)\b|[这那]|选中|选定|所选"
 # How people leave out one of several things, and what takes away how letters look.
-ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|from|rest|remaining|others?)\b|除|以外|之外|不包括|别|不要|不动|跳过|留着|其[他它余]|从"
+ALL_BUT = r"\b(except|but|apart|aside|other than|besides|excluding|without|leav(e|ing)|skip\w*|not|\w+n't|after|before|above|from|rest|remaining|others?|\w+, \w+,? and)\b|除|以外|之外|不包括|别|不[要动用必改]|跳过|留着|其[他它余]|从|开始|上[面边]|以上|第.[点条项]?[、，和]"
 PLAIN_AGAIN = r"(加粗|粗体|斜体|下划线|删除线|阴影)[^，。、；]{0,4}(去[掉除]|取消|删掉|删除(?!线)|清除|拿掉|不要)|(去[掉除]|取消|清除|拿掉)[^，。、；]{0,8}(加粗|粗体|斜体|下划线|删除线|阴影)|\b(remov(e|ing)|clear|tak(e|ing) off|get rid of)\b[^.,;]{0,30}\b(bold|italics?|underlin\w*|strike\w*|shadow)\b|\btak(e|ing) [^.,;]{0,20}\b(bold|italics?|underlin\w*|strike\w*|shadow) (off|away)\b"
 # The first and the last of several rows or columns, as the place names them.
 FIRST_AND_LAST = r"from (?:the )?(?:row )?(?:\d+, )?“([^”]+)”,? down to (?:the )?(?:row )?(?:\d+, )?“([^”]+)”", r"columns [^“]*“([^”]+)” to “([^”]+)”"
@@ -1766,7 +1766,7 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"it says “{m[0]}”, but not the first or second what"
     if (lines := {c["function"] for c in task["changes"]} & {*OTHER_LINE}) and len(lines) == 1 and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
         return f"“{m[0]}” means another line"
-    if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, said, re.IGNORECASE)):
+    if any(re.match("Bold|Italic|Underline|Strikeout|FillShadow", c["function"]) for c in task["changes"]) and not any(c["function"].startswith("no ") for c in task["changes"]) and (m := re.search(PLAIN_AGAIN, re.sub("|".join(re.escape(w) for c in task["changes"] for w in re.findall("“(.+?)”", c["place"].get("says", ""))) or "^$", " ", said, flags=re.IGNORECASE), re.IGNORECASE)):
         return f"“{m[0]}” takes away what is to be there"
     if any(c["function"] in ("formula LARGE", "formula SMALL") for c in task["changes"]) and (m := re.search(r"(?<!second[ -])(?<!third[ -])(?<!2nd )(?<!3rd )\b(largest|highest|biggest|greatest|maximum|smallest|lowest|minimum)\b(?! (two|three)\b)|最[大小高低多少](?!的[两三]个)", said, re.IGNORECASE)):
         return f"“{m[0]}” is not the second or third one"
