@@ -1115,13 +1115,8 @@ class Person:
         if chosen(self.now) and (whole or "words" not in at and self.offers(name) and not (name.startswith("ChangeCase") or name in LETTERS and any(ord(c) > 0x2E80 for line in lines for c in line["text"]))):
             self.context = "draw"
             return
+        # The edge of a box cannot be seen before the box is selected, so the way goes through its text.
         writing = self.now["chosen"]["writing"]
-        if whole and self.rng.random() < 0.6:
-            left, top, right, bottom = shape["box"]
-            self.target = self.rng.choice(([left - 2, top + (bottom - top) * 0.2, left + 2, bottom - (bottom - top) * 0.2], [left + (right - left) * 0.1, bottom - 2, right - (right - left) * 0.6, bottom + 2]))
-            self.context = "draw"
-            yield from self.click(self.target, "click on the edge of the box", chosen)
-            return
         if not writing or self.now["chosen"]["shapes"] != [at["shape"]]:
             left, top, right, bottom = spot
             # Right after something was written on another slide, this only selects the box.
