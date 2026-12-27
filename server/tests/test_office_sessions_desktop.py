@@ -87,11 +87,11 @@ def test_a_search_leaves_nothing_selected_where_it_began(ada):  # noqa: F811
     with Desktop(Ubuntu(for_training=True)) as desktop:
         Started(desktop, task(ada, "supplier orders", ORDERS | {"cells": "C30", "row": 20}, step({"sheet": "Orders", "cells": "A1"}, "Bold")), ada.parent)
         with Eyes(desktop) as eyes:
-            assert eyes.look()["chosen"]["cells"] == ["C30"]
+            assert eyes.look()["chosen"]["cells"] == ["C30:C30"]
             for command in ({"type": "computer.hotkey", "keys": ["ctrl", "f"]}, {"type": "computer.text", "text": tab["rows"][6][0]}, {"type": "computer.hotkey", "keys": ["enter"]}):
                 desktop.act(command)
                 calm(desktop)
-            assert eyes.look()["chosen"]["cells"] == [f"A{tab['top'] + 7}"]
+            assert eyes.look()["chosen"]["cells"] == ["A{0}:A{0}".format(tab["top"] + 7)]
 
 
 def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811
