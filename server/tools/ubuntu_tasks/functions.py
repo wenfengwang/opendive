@@ -469,8 +469,8 @@ def spread(some: list[int], most: int) -> list[int]:
 
 # The headings of numbers that count nothing.
 ONLY_NAMES = re.compile(
-    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|direction|bearing|azimuth|sorting|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|round|block)$"
-    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|风向|方位|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
+    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|direction|bearing|azimuth|sorting|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|time|round|block)$|\b[uv][- ]?(wind|component)\b"
+    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|风向|[uv]风|方位|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
     re.IGNORECASE,
 )
 
@@ -655,9 +655,14 @@ def month(words: Any) -> int:
     return next((n for n in range(1, 13) if m and calendar.month_name[n].casefold().startswith(m[1])), 0)
 
 
+def year(words: Any) -> int:
+    """The year that is all of a label, such as 2027 or “2027年”, and 0 for anything else."""
+    return int(m[1]) if (m := re.fullmatch(r"\s*((?:19|20)\d\d)年?\s*", str(words))) else 0
+
+
 def in_time(labels: list[Any]) -> bool:
     """Whether each row is the month or the year after the one before, so that people compare them."""
-    months, years = [month(x) for x in labels], [int(m[1]) if (m := re.fullmatch(r"((?:19|20)\d\d)年?", str(x))) else 0 for x in labels]
+    months, years = [*map(month, labels)], [*map(year, labels)]
     steps = lambda some: {b - a for a, b in zip(some, some[1:])}
     return all(months) and {n % 12 for n in steps(months)} == {1} or all(years) and steps(years) == {1}
 

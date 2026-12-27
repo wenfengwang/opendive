@@ -11,7 +11,7 @@ from itertools import pairwise
 from statistics import median
 from typing import Any
 
-from .functions import NO_MONEY, ONLY_NAMES, UNIT, Function, Place, Row, chinese, counts, heard, in_time, letter, numeric, sayable, typed_formula
+from .functions import NO_MONEY, ONLY_NAMES, UNIT, Function, Place, Row, chinese, counts, heard, in_time, letter, month, numeric, sayable, typed_formula, year
 
 OVER = {"SUM": "the sum", "AVERAGE": "the average", "MAX": "the largest number", "MIN": "the smallest number", "MEDIAN": "the median"}
 ACROSS = {"row sum": ("SUM", "the sum"), "row average": ("AVERAGE", "the average"), "row largest": ("MAX", "the largest")}
@@ -31,16 +31,20 @@ HEADINGS = {
 
 # In files from elsewhere, where a column may hold anything, its name and the title of the table say what it makes sense to work out.
 SHARES = re.compile(r"%|率|比|系数|指数|标准差|ph值|\b(rate|ratio|share|pct|percent\w*|index|indices|sd|ph|coefficient)\b", re.IGNORECASE)
-AT_ONE_TIME = re.compile(r"\b(prices?|tariff|population)\b|单价|均价|价格|人口|存栏", re.IGNORECASE)
+# What there is at one time. Nobody adds up the schools of ten years.
+AT_ONE_TIME = re.compile(
+    r"\b(prices?|tariff|population|members|employees|institutions|establishments|museums|libraries|schools|hospitals|loans?|assets?|deposits?|debts?|worth|shares)\b|单价|均价|价格|人口|人数|存栏|余额|存款|贷款|资产|负债|机构数|场(（[个套家]|数)",
+    re.IGNORECASE,
+)
 MEASURES = re.compile(
-    r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil)\b"
-    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|盖度|病级|粒重|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
+    r"[/／]|-\d\)|\b(per|average|mean|median|min|max|minimum|maximum|levels?|scores?|\w*speed|temp\w*|humidity|rh|pressure|density|concentration|elevation|altitude|height|length|width|depth|distance|days|cover|capita|cumulative|normali[sz]ed|water quality|air quality|soil|discharge|streamflow)\b"
+    r"|\bt(min|max)\b|平均|均值|单产|亩产|每|人均|温|湿|密度|浓度|含量|离子|水质|空气质量|土壤|气压|海拔|风速|风向|流量|盖度|病级|绩效|得分|评分|成绩|粒重|株高|高度|长度|深度|尺寸|粗|容重|孔隙|日数|趋势|季节|残差|距平|极[大小]|最[高低大小]",
     re.IGNORECASE,
 )
 WHOLE = re.compile(r"\b(total|overall|all|world|average|mean|min|max|minimum|maximum)\b|全国|合计|平均|总|最[高低大小]|极[大小]", re.IGNORECASE)
+STUFF = re.compile(r"[钙镁钾钠氮磷硫氯铁锰铜锌硅碳硝铵氨硒]|有机质|叶绿素|\b(nitrogen|ammonium|nitrate|phosph\w+|potassium|sodium|calcium|magnesium|sul(f|ph)ate|chloride|carbon)\b", re.IGNORECASE)
+TOTAL = re.compile(r"((grand |sub)?total|overall|all|world)|.{0,6}(合计|总计|小计|共计)|全国", re.IGNORECASE)
 PROVINCE = re.compile("(北京|天津|河北|山西|内蒙古|辽宁|吉林|黑龙江|上海|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|广西|海南|重庆|四川|贵州|云南|西藏|陕西|甘肃|青海|宁夏|新疆)(省|市|.{0,4}自治区)?")
-
-
 HOW_MANY = re.compile(r"\b(number|count|amount|total)s?\b|数量$", re.IGNORECASE)
 # A column that says what each row measures, or in which unit.
 MEASURED = re.compile(r"\b(measure|indicator|variable|metric|parameter)s?\b|指标|变量|参数", re.IGNORECASE)
@@ -48,9 +52,9 @@ UNITS = re.compile(r"(^|[\s/])(%|[kmcµμ]?[gml]|[kc]?m[²³23]?|ha|t|tons?|tonn
 
 
 def mixed(t: Row) -> bool:
-    """Whether the numbers of one row measure something else than those of the next one, so that nobody compares them or adds them up."""
-    words = {c: {v for v in filled(t, c) if isinstance(v, str)} for c in range(len(t["headings"]))}
-    return any(len(some) > 1 and (MEASURED.search(str(t["headings"][c])) or 2 * sum(bool(UNITS.search(v)) for v in some) > len(some)) for c, some in words.items())
+    """Whether the numbers of one row measure something else than those of the next one, or already contain them, so that nobody compares them or adds them up."""
+    words = {c: {v.strip() for v in filled(t, c) if isinstance(v, str)} for c in range(len(t["headings"]))}
+    return any(len(some) > 1 and (MEASURED.search(str(t["headings"][c])) or any(map(TOTAL.fullmatch, some)) or 2 * sum(bool(UNITS.search(v)) for v in some) > len(some)) for c, some in words.items())
 
 
 def sheet_of(file: Row, place: Place) -> Row:
@@ -65,21 +69,30 @@ def sheet_of(file: Row, place: Place) -> Row:
 
 
 def speaks_of(t: Row, c: int, *what: re.Pattern[str]) -> bool:
-    return any(some.search(f"{t['headings'][c]} {t['about']}") for some in what)
+    """Whether the name of a column or the title of its table has one of these words. Next to the headings 2021, 2022 and 2023, the first one can say what all of them are about."""
+    head, first = t["headings"][c], t["headings"][0]
+    return any(some.search(f"{head} {first if year(head) or month(head) else ''} {t['about']}") for some in what)
 
 
 def adds_up(t: Row, some: list[int]) -> list[int]:
     return some if "heard" not in t else [c for c in some if not speaks_of(t, c, SHARES, AT_ONE_TIME, MEASURES)]
 
 
+def stuff(name: str) -> set[str]:
+    """What is dissolved or contained in something, according to the name of a column. Nobody subtracts the phosphorus from the potassium."""
+    return {m[0].casefold() for m in STUFF.finditer(name)}
+
+
 def alike(a: str, b: str) -> bool:
     """Whether two columns hold the same of two years, places or things, as “水稻产量” and “玉米产量” do."""
     a, b = UNIT.sub("", a), UNIT.sub("", b)
+    if stuff(a) != stuff(b):
+        return False
     if in_time([a, b]) or re.sub(r"\d+", "#", a) == re.sub(r"\d+", "#", b) or PROVINCE.fullmatch(a) and PROVINCE.fullmatch(b):
         return True
     if chinese(a):
         return len(a) == len(b) > 2 and a[-2:] == b[-2:]
-    return len(a.split()) == len(b.split()) > 1 and a.split()[-1] == b.split()[-1]
+    return len(a.split()) == len(b.split()) > 1 and a.split()[-1] == b.split()[-1] and len(a.split()[-1]) > 2
 
 
 def columns(t: Row) -> list[int]:
@@ -229,7 +242,7 @@ def whose(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None
     t = sheet_of(file, place)
     most, said = rng.choice((("MAX", "largest"), ("MIN", "smallest")))
     some = [c for c in number_columns(t) if filled(t, c).count(max(filled(t, c)) if most == "MAX" else min(filled(t, c))) == 1]
-    if 0 not in t.get("heard", [0]) or not some or "heard" in t and (re.search(r"(?i)序号|行号|^no\.?$", str(t["headings"][0])) or 2 * len({row[0] for row in t["rows"]}) < len(t["rows"])):
+    if 0 not in t.get("heard", [0]) or not some or "heard" in t and (re.search(r"(?i)序号|行号|排名|名次|^(no\.?|rank)$", str(t["headings"][0])) or 2 * len({row[0] for row in t["rows"]}) < len(t["rows"])):
         return None
     c = rng.choice(some)
     return {"formula": f"=INDEX({span(t, 0)},MATCH({most}({span(t, c)}),{span(t, c)},0))", "words": f"what stands under “{t['headings'][0]}” in the row with the {said} number under “{t['headings'][c]}”", "typed": []}
@@ -340,9 +353,10 @@ def steps(t: Row, c: int) -> list[int]:
 def goes_on(t: Row) -> bool:
     """Whether every row is about a later time than the one before it. Otherwise it says nothing how much there is down to a row."""
     def later(c: int) -> bool:
-        labels = [str(row[c]).strip() for row in t["rows"]]
-        years = [int(m[1]) if (m := re.fullmatch(r"((?:19|20)\d\d)年?", x)) else 0 for x in labels]
-        return in_time(labels) or all(years) and all(a < b for a, b in pairwise(years))
+        labels = [row[c] for row in t["rows"]]
+        years = [*map(year, labels)]
+        # Where the same month comes again, the rows can be about another department.
+        return in_time(labels) and len({*labels}) == len(labels) or all(years) and all(a < b for a, b in pairwise(years))
 
     return any(map(later, range(len(t["headings"])))) or any(min(steps(t, c), default=0) > 0 for c in date_columns(t))
 
@@ -429,7 +443,8 @@ def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row |
     unit = lambda c: (m := UNIT.search(str(t["headings"][c]))) and m["unit"]
     if "heard" in t:
         whole = [c for c in whole if not speaks_of(t, c, SHARES)]
-        fits = lambda a, b: size(a) > size(b) and (unit(a) and unit(a) == unit(b) or alike(str(t["headings"][a]), str(t["headings"][b])))
+        name = lambda c: str(t["headings"][c])
+        fits = lambda a, b: size(a) > size(b) and (unit(a) and unit(a) == unit(b) and stuff(name(a)) == stuff(name(b)) or alike(name(a), name(b)))
     else:
         fits = lambda a, b: a != b
     some = [(b, a) for a, b in zip(like, like[1:]) if {a, b} <= {*whole}] or [(a, b) for a in whole for b in whole if fits(a, b) and size(b) and 0.1 < size(a) / size(b) < 10]

@@ -1631,7 +1631,9 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert asked("growth", years, rows) == {*years[1:4]} and not asked("growth", years, rows, title="各县平均气温") and asked("growth", years, rows, title="各县人口") and not asked("row sum", years, rows, title="各县人口")
     mixed = ["地区", "株高（cm）", "穗长（cm）", "全氮（g/kg）", "样品数"]
     assert asked("difference", mixed, rows) == {*mixed[1:3]} and not asked("row average", mixed, rows) and not asked("SUM", ["地区", "全国", "经度", "站号", "pH值"], [[f"{n}县", n + 0.5, n + 100.5, 54135 + n, 6 + n / 10] for n in range(9)], title="鸡蛋批发价格", kind="beside the table")
-    assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"))] == [True, True, True, False, False, False]
+    assert [formulas.alike(a, b) for a, b in (("北京", "天津市"), ("Coal use (TWh)", "Gas use (TWh)"), ("重复1", "重复2"), ("总产量", "单产"), ("Rain", "Wind"), ("北京种蛋鸡场", "北京祖代及以上蛋鸡场"), ("钾离子", "钠离子"), ("total shares B", "net worth B"))] == [True, True, True, False, False, False, False, False]
+    assert asked("difference", ["地区", "表层叶绿素a（μg/L）", "底层叶绿素a（μg/L）", "速效钾（mg/kg）", "速效磷（mg/kg）"], [[r[0], r[1], r[2], r[1], r[2]] for r in rows]) == {"表层叶绿素a（μg/L）", "底层叶绿素a（μg/L）"}
+    assert not asked("INDEX", ["Rank", *crops[1:]], rows, kind="beside the table") and not asked("RANK", ["地区", "Time", "10米U风日均值(m/s)"], [r[:3] for r in rows]) and asked("RANK", ["地区", "Lead time"], [r[:2] for r in rows])
     sold = lambda *kinds: [[f"{place} Hill", kinds[n % 2], 100.5 + n] for n, place in enumerate(("East", "West", "North", "South", "Upper", "Lower", "Old", "New"))]
     average = lambda headings, rows: asked("AVERAGE", headings, rows, kind="beside the table", lang="en")
     assert average(["suburb", "kind", "price"], sold("Flat", "House")) == {"price"} and not average(["suburb", "kind", "Value"], sold("Flat", "House"))
@@ -1646,6 +1648,11 @@ def test_a_number_in_a_table_from_elsewhere_is_only_worked_on_as_its_name_allows
     assert not total(["东县", "西县", "南县"]) and not total([2001, 2001, 2002, 2002]) and not total(["2024-01-05", "2024-01-05", "2024-02-01"])
     later = lambda labels: asked("days later", ["测定日期", "产量（吨）"], on(labels))
     assert later(["2024-01-05", "2024-01-09", "2024-02-01"]) and not later(["2024-01-05", "2024-01-06", "2024-01-07"])
+    # Nobody adds up what is there at one time, what contains the other rows, or what begins again with the next department.
+    assert asked("SUM", ["地区", "种鸡场（个）", *crops[2:]], rows, kind="beside the table") == {*crops[2:4]} and asked("row sum", years, rows) and not asked("row sum", ["机构数", *years[1:]], rows)
+    assert not asked("AVERAGE", crops, [["全国合计", 860.5, 740.0, 660.0, 5], *rows], kind="beside the table") and not asked("SUM", ["Year", "River discharge"], [[2000 + n, 80.5 + n] for n in range(9)], kind="beside the table", lang="en")
+    months = lambda *departments: asked("running total", ["部门", "月份", "产量（吨）"], [[f"{d}部", f"{m}月", 100.5 + m] for d in departments for m in range(1, 13)])
+    assert months("一") and not months("一", "二")
 
 
 def test_something_grows_only_from_one_month_to_the_next():
