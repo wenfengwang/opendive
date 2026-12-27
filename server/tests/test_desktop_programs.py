@@ -170,7 +170,7 @@ def test_the_dock_keeps_what_the_steps_need_and_a_closed_program_stays_out_of_it
     (tmp_path / "idle.json").write_text(json.dumps({"kept": {}, "moving": []}))
     stage = Stage(program := Program([]), program, tmp_path)
     stage.start, stage.saves, stage.cover = {"name": ""}, (), None
-    steps = {"steps": [{"dock": "running"}], "then": [{"steps": [{"dock": "b.desktop"}]}]}
+    steps = {"dock": "1/a/dock", "steps": [{"dock": "running"}], "then": [{"steps": [{"dock": "b.desktop"}]}]}
     stage.shuffle(steps | {"view": "hidden"}, random.Random(1))
     stage.shuffle(steps | {"view": "closed"}, random.Random(1))
     assert asked == [({"b.desktop"}, {"a.desktop", "b.desktop", "c.desktop"}, 1), ({"b.desktop"}, {"a.desktop", "b.desktop"}, 1)]
