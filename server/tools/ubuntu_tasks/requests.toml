@@ -74,6 +74,13 @@ reason = """
 
 You have said that this sounds {sounds}. In a few words, what is it that is left open, not so, or odd?"""
 
+into = """Somebody says to this computer:
+"{request}"
+
+The computer is going to make a new text file with the name “{name}” for this. Does this person say in which folder this new file has to be?
+- yes = the words tell where the new file goes: next to another file, in the same place, in a folder that they name, in this or that folder, there
+- no = they only tell which file or which folder the content comes from, and what the new file is called"""
+
 formula = """formula = a sum, a count, an average, the largest or smallest number, a word that depends on another cell, a rank, a share or anything else that is worked out from the table stands there, also if nobody says the word formula; \
 one formula in each row of the table if it is a whole column (value: the formula for the first of these cells, such as =SUM(B2:B20) or =IF(C2>10,'yes','no'), with words in single quotes; \
 where: the one cell, or the new column; the new column to the right of the table and a heading that is asked for above it belong to this change and are not listed)"""

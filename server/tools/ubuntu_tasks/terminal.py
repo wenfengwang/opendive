@@ -286,6 +286,12 @@ def understood(change: Row, answer: Row) -> str:
     return "" if right else f"it is not clear that this is meant: {place['says']}: {told(change)}"
 
 
+def away(task: Row) -> list[str]:
+    """The names of new text files that go to another folder than the one in which the terminal is, so that somebody has to say so."""
+    makes = [c for c in task["changes"] if BY_ID[c["function"]].makes_text and c["function"] != "touch"]
+    return [c["value"]["name"] for c in makes if task["start"].get("terminal") != folder_of(c["place"])]
+
+
 def slip(changes: list[Row], start: Row, request: str) -> str:
     """What the reading model lets pass although nobody says it like this or it could mean something else, or nothing."""
     if m := re.search(r"\b(mkdir|chmod|grep|cp|mv|rm|ls|sudo|bash|executable bit|stdout|regex)\b", request, re.IGNORECASE):

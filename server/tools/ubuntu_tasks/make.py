@@ -180,7 +180,7 @@ Row = dict[str, Any]
 
 # Clearer names for the reading model, which goes by the name more than by the explanation.
 CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another folder", "view.compress": "compress", "view.rename": "rename file", "view.rename folder": "rename folder", "view.new-folder": "new folder", "view.move-to-trash": "move to trash",
-          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "rm": "delete for good", "rm several": "delete for good", "rm folder": "delete a folder for good with everything in it", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
+          "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
           "SearchDialog": "find and replace", "InsertAnnotation": "comment", "AssignLayout": "slide layout", "FormatArea": "fill box", "PageDialog": "page settings", "look up": "number from another file", "Move": "move tab", "Protect": "protect tab",
           "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "DecrementLevel": "make a point part of the one before it",
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",
@@ -1758,7 +1758,7 @@ def slip(task: Row, known: Row, said: str) -> str:
     if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
         return f"nobody can hear that “{words}” is over there"
     if part := next((c["function"] for c in task["changes"] if c["function"] in NEEDS and not re.search(NEEDS[c["function"]], said, re.IGNORECASE | re.DOTALL)), ""):
-        return f"it is not clear that this is meant: {called(part)}"
+        return f"it is not clear that this is meant: {terminal.BY_ID[part].does if part in terminal.BY_ID else called(part)}"
     written = {(int(m), int(d)) for c in task["changes"] for m, d in re.findall(r"\d{4}-(\d\d)-(\d\d)", f"{c['place'].get('says')} {c.get('value')}")}
     if written and spoken.days(said, known["lang"]) - written:
         return "it names another day than the one that is meant"
@@ -2047,6 +2047,9 @@ def listen(task: Row, known: Row, request: str, reader: Model, check: Callable[[
     form = record(sounds=SOUNDS, changes=listed(one, 0, 6))
     prompt = SAY["read"].format(contents=computer(known, task), screen=screen(known, task["start"], task["changes"]), changes=listing, request=request, where=where)
     why = misread(known, task, ask(reader, SAY["reader"], prompt, form, 0.0, 0), check)
+    for name in terminal.away(task) if task["app"] == "terminal" and not why else ():
+        if ask(reader, SAY["reader"], SAY["into"].format(request=request, name=name), record(said={"enum": ["yes", "no"]}), 0.0, 0)["said"] == "no":
+            return [f"it does not say into which folder the new file “{name}” goes"]
     if why and why[0].startswith("it sounds "):
         # Asked for right away, the reason makes the reading model find fault with more requests.
         why[0] += ": " + ask(reader, SAY["reader"], prompt + SAY["reason"].format(sounds=why[0].split()[-1]), record(reason=text(160)), 0.0, 0)["reason"]
@@ -2309,7 +2312,8 @@ def tasks(folder: Path, office: Office, window: Window, shell: Shell, writer: Mo
             return None
         try:
             other = picker.again(task, random.Random(task["id"]).choices(range(len(SHARES)), [share for _, share in SHARES])[0])
-            return None if listen(other, picker.known, other["request"], reader, lambda change, formula: picker.right_formula(other, change, formula)) else other
+            unclear = slip(other, picker.known, other["request"]) or listen(other, picker.known, other["request"], reader, lambda change, formula: picker.right_formula(other, change, formula))
+            return None if unclear else other
         except Bad:
             return None
 

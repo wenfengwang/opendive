@@ -1655,6 +1655,16 @@ def test_a_request_for_the_terminal_is_understood_by_what_it_is_about():
     assert terminal.slip(both, {}, "make a folder called new in downloads. then open the terminal and put radishes at the end of the list") and not terminal.slip(both, {}, "in the terminal, make a folder called new in downloads. then put radishes at the end of the list")
 
 
+def test_somebody_says_where_a_new_text_file_goes_unless_the_terminal_is_there(person):
+    known = json.loads((person / "files.json").read_text(encoding="utf-8"))
+    task = next(t for t in typed_tasks(person) if t["functions"] == ["grep"])
+    place, value = task["changes"][0]["place"], task["changes"][0]["value"]
+    request = f"in the terminal, put the lines with {value['word']} from {place['path']} into a new text file, {value['name']}"
+    heard = {"sounds": "clear", "changes": [{"change": "grep", "path": place["path"], "ending": "", "to": "", "line": "", "number": 0} | value]}
+    listen = lambda folder, *answers: make.listen(task | {"start": {"terminal": folder}}, known, request, Says(heard, *answers), None)
+    assert listen(terminal.folder_of(place)) == listen("Music", {"said": "yes"}) == [] and "into which folder" in listen("Music", {"said": "no"})[0]
+
+
 def test_something_that_no_command_does_is_not_understood(person):
     task, known = next(t for t in typed_tasks(person) if len(t["changes"]) == 1), json.loads((person / "files.json").read_text(encoding="utf-8"))
     heard = {"change": "other", "path": "", "ending": "", "name": "", "to": "", "line": "", "word": "", "number": 0}
