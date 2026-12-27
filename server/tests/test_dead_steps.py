@@ -24,11 +24,11 @@ def window(*boxes):
     return pixels
 
 
-def ways(app, *moves, start=(), times=1):
+def ways(app, *moves, start=None, times=1):
     """What could come instead of these moves, by its kind. The rest stays as it is."""
     out = {}
     for number in range(len(moves)):
-        for kind, first, last, instead in dead.found(moves, number, {"app": app, "start": [*start]}, times, random.Random(number)):
+        for kind, first, last, instead in dead.found(moves, number, {"app": app, "start": start or {}}, times, random.Random(number)):
             assert [move.dead for move in instead[:times]] == [kind] * times and not any(move.dead for move in instead[times:])
             assert instead[0].screen is moves[first].screen and all(move.screen is None for move in instead[1:times])
             out.setdefault(kind, []).append([move.action for move in [*moves[:first], *instead, *moves[last:]]])
@@ -72,12 +72,14 @@ def test_what_is_open_already_is_clicked_again():
     moves = real.Move(place, PAGE, "Click on Documents in the left sidebar"), real.Move(file, open_, "Click on the menu button"), replace(DONE, screen=open_)
     assert ways("files", *moves)["open already"] == [[place, place, file, FINISH]]
     assert "open already" not in ways("files", moves[0], replace(moves[1], screen=PAGE), DONE)
-    button = Click(dead.BUTTONS["files"][1])
-    assert ways("files", moves[1], DONE, start=["folder"])["open already"] == [[button, file, FINISH]]
+    button, lower, folder = Click((18, 123)), Click((18, 186)), {"folder": "Documents"}
+    assert ways("files", moves[1], DONE, start=folder)["open already"] == [[button, file, FINISH]]
+    order = ["google-chrome.desktop", "gnome-control-center.desktop", "org.gnome.Nautilus.desktop"]
+    assert ways("files", moves[1], DONE, start=folder | {"dock": order})["open already"] == [[lower, file, FINISH]]
     assert "open already" not in ways("files", moves[1], DONE)
     # A click elsewhere would close the menu.
     for opens in replace(moves[0], about="Open the drop-down menu"), replace(moves[0], action=RIGHT, about="Right-click on it"):
-        assert ways("files", opens, moves[1], DONE, start=["folder"])["open already"] == [[button, opens.action, file, FINISH]]
+        assert ways("files", opens, moves[1], DONE, start=folder)["open already"] == [[button, opens.action, file, FINISH]]
     assert "open already" not in ways("files", moves[0], real.Move(Scroll("y", -3), open_), DONE)
 
 
@@ -96,13 +98,13 @@ def test_one_place_of_a_run_gets_the_step_and_the_action_after_it_is_another_one
     moves = [real.Move(TWICE, PAGE, "Double-click on the folder to open it"), real.Move(RIGHT, PAGE, "Right-click on the file"), real.Move(ONCE, PAGE, "Click on Delete in the menu"), DONE]
     kinds = Counter()
     for seed in range(60):
-        out = dead.dead(moves, {"app": "files", "start": []}, 3, random.Random(seed))
+        out = dead.dead(moves, {"app": "files", "start": {}}, 3, random.Random(seed))
         vain = [number for number, move in enumerate(out) if move.dead]
         assert vain == [*range(vain[0], vain[0] + 3)] and len({out[number].action for number in vain}) == 1
         assert not dead.same(out[vain[0]].action, out[vain[-1] + 1].action) and out[-1].action == FINISH
         kinds[out[vain[0]].dead] += 1
     assert {"one click", "no selection"} <= {*kinds}
-    assert dead.dead([DONE], {"app": "files", "start": []}, 1, random.Random(1)) == [DONE]
+    assert dead.dead([DONE], {"app": "files", "start": {}}, 1, random.Random(1)) == [DONE]
 
 
 def replay(desk, codec, *moves):  # noqa: F811

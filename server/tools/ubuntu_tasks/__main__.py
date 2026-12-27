@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import browsing, contents, either, files, keep, make, terminal, turns
+from . import browsing, contents, docks, either, files, keep, make, terminal, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -79,6 +79,12 @@ u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed
 for p in (c, w, x, t, e, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
+
+d = commands.add_parser("docks", help="give every task other programs in the dock, in another order. Only for recordings")
+d.add_argument("tasks", type=Path)
+d.add_argument("out", type=Path)
+d.add_argument("--seed", type=int, default=1)
+d.set_defaults(run=lambda a: docks.write(a.tasks, a.out, a.seed))
 
 k = commands.add_parser("keep", help="put tasks into one list, each of them once")
 k.add_argument("tasks", type=Path, nargs="+")

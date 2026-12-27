@@ -16,6 +16,8 @@ from typing import Any
 import numpy as np
 from sd_server.native.format import Action, Click, Press, Scroll, TypeText, to_grid, to_pixel
 
+from ubuntu_tasks.docks import PROGRAMS, USUAL
+
 from .real import DOCK, SAME_PLACE, Move, simple
 
 PLAIN, ASIDE, SWITCH_WIDTH = 10, range(30, 111, 4), 45
@@ -31,9 +33,9 @@ SELECTS, SHORT = re.compile(r"\bto select (it|the)\b", re.IGNORECASE), 30
 # A click beside one of these hits it all the same, or closes the menu that it is in.
 WIDE = re.compile(r"\b(menu|option|side ?bar|panel|navigation|entry|item|row|tab|list)\b", re.IGNORECASE)
 OPENS = re.compile(r"\b(menu|right-click|drop-?down|combo)\b", re.IGNORECASE)
-# The buttons at the left side of the screen touch each other. A click on the one of the program that is in front only shows its name.
-BUTTONS = {"browser": ("browser", (17, 56)), "files": ("folder", (17, 121)), "settings": ("panel", (17, 375))}
-BUTTON_NEAR = 20
+# The icons in the dock touch each other. A click on the one of the program that is in front only shows its name.
+OPEN = {"browser": "browser", "files": "folder", "settings": "panel"}
+ICON, ICON_HEIGHT, ICON_NEAR = (18, 60), 63, 20
 FIELD = re.compile(r"\b(search|field|box|bar|input)\b", re.IGNORECASE)
 KEYS = {"f2": (re.compile(r"\brename", re.IGNORECASE), "Press F2 to rename it."), "delete": (re.compile(r"\b(trash|delete)\b", re.IGNORECASE), "Press Delete to delete it.")}
 CREATE, FOLDER = re.compile(r"\bcreate\b", re.IGNORECASE), re.compile(r"\bnew folder\b", re.IGNORECASE)
@@ -100,10 +102,12 @@ def same(one: Action, other: Action) -> bool:
 
 
 def in_front(done: Sequence[Move], row: Mapping[str, Any]) -> list[tuple[int, int]]:
-    """The button of the program that is being used, if that has been opened with it before, or had been open from the beginning."""
-    start, button = BUTTONS.get(row["app"], ("", None))
-    opened = button and (start in row["start"] or any(isinstance(move.action, Click) and math.dist(move.action.point, button) <= BUTTON_NEAR for move in done))
-    return [button] if opened else []
+    """The icon of the program that is being used, if that has been opened with it before, or had been open from the beginning."""
+    if row["app"] not in OPEN:
+        return []
+    icon = ICON[0], ICON[1] + ICON_HEIGHT * row["start"].get("dock", USUAL).index(PROGRAMS[row["app"]])
+    opened = OPEN[row["app"]] in row["start"] or any(isinstance(move.action, Click) and math.dist(move.action.point, icon) <= ICON_NEAR for move in done)
+    return [icon] if opened else []
 
 
 def stays(move: Move) -> bool:

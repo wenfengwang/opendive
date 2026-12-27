@@ -19,10 +19,11 @@ TOOLS = Path(__file__).parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from closed_loop.apps import Ubuntu  # noqa: E402
+from desktops import dock  # noqa: E402
 from desktops.desktop import CutOff, Desktop, podman  # noqa: E402
 from task_maker.model import Model  # noqa: E402
 from task_pool import pool  # noqa: E402
-from ubuntu_tasks import browsing, compare, contents, desk, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
+from ubuntu_tasks import browsing, compare, contents, desk, docks, either, files, formulas, functions, home, keep, make, switches, terminal, turns  # noqa: E402
 
 container = pytest.mark.container
 KEPT_OUT = {"scalc": {"Italic"}, "swriter": {"Italic"}, "simpress": {"Italic"}}
@@ -2240,6 +2241,22 @@ def test_a_file_that_is_renamed_and_moved_may_take_either_way(ada):
             outside(d, "mv", f"/home/user/{one}", f"/home/user/{other}")
             time.sleep(1)
             assert (end := task.look())["done"] and not task.past(), end
+
+
+def test_both_tasks_of_a_pair_have_the_same_dock_with_what_they_need():
+    called = {program: program for program in [*docks.USUAL, *(f"{n}.desktop" for n in range(20))]}
+    one = {"id": "a", "pair": "a-near", "app": "several", "start": {"folder": "Documents"}, "changes": [{"app": "files"}, {"app": "swriter"}], "lines": [{"changes": [{"app": "settings"}]}]}
+    [first, second, third] = [docks.with_dock(one | names, called, 1)["start"] for names in ({}, {"id": "a-near", "pair": "a"}, {"id": "b"})]
+    assert first == second != third and first["folder"] == "Documents" and one["start"] == {"folder": "Documents"}
+    assert {docks.PROGRAMS[app] for app in ("files", "swriter", "settings")} <= {*first["dock"]} <= {*called}
+
+
+@container
+def test_a_dock_of_its_own_is_no_change_that_nobody_asked_for(ada):
+    order = ["org.gnome.Terminal.desktop", "gnome-control-center.desktop", "libreoffice-calc.desktop", "org.gnome.Nautilus.desktop", "google-chrome.desktop", "libreoffice-writer.desktop"]
+    with Desktop(Ubuntu(for_training=True)) as d:
+        task = desk.Started(d, row("files", {"folder": "Documents", "dock": order}, ways=[{}]), ada.parent)
+        assert [*dock.icons(d)][: len(order)] == order and not task.look()["unasked"]
 
 
 @container

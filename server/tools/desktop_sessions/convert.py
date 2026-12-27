@@ -220,5 +220,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
+            **({"dock": made["start"]["dock"]} if made and "dock" in made.get("start", {}) else {}),
         },
     )

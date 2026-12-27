@@ -168,6 +168,8 @@ python -m ubuntu_tasks turns homes turns.jsonl --tasks tasks.jsonl --writer WRIT
 python -m ubuntu_tasks pairs homes PAIRS --writer WRITER.sock --reader READER.sock --kept-out kept-out.json --kept-homes kept-homes.txt
 # One list, without the tasks named in a file.
 python -m ubuntu_tasks keep made.jsonl tasks.jsonl --without drop.txt
+# The same tasks with other programs in the dock, in another order. Tasks that a model is tested with keep the usual one.
+python -m ubuntu_tasks docks tasks.jsonl for-recording.jsonl
 ```
 
 - [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.

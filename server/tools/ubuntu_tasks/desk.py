@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from desktops import desktop as desktops
+from desktops import desktop as desktops, dock
 from desktops.desktop import Desktop, in_time, podman
 
 from .compare import differences, heard, same, settled
@@ -199,6 +199,8 @@ class Started:
         start = row["start"]
         copy_home(desktop, self.home)
         inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
+        if "dock" in start:
+            dock.put(desktop, start["dock"])
         self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
         goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
