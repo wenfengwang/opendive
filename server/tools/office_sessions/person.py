@@ -830,15 +830,12 @@ class Person:
         if at.get("cursor") == "start":
             yield from self.reach_first_line(n)
             return
-        if at.get("cursor") == "last line":
-            yield from self.reach_last_line(n)
-            return
         if at.get("cursor") == "end" and n == place["count"] - 1 and self.rng.random() < 0.7:
             self.target, self.context = None, "text"
             if (yield from self.press("ctrl+end", "go to the end of the text", lambda s: s["chosen"]["from"] and s["chosen"]["from"][0] == n)):
                 return
         if at.get("cursor") == "end":
-            yield from self.reach_last_line(n)
+            yield from self.reach_end(n)
             return
         begin, _, end = at.get("cells", "").partition(":")
         text = "" if "table" in at else self.eyes.place(block=n)["text"] or ""
@@ -976,12 +973,11 @@ class Person:
         if not (yield from self.click(self.target, "click into the first line of the paragraph", stands, near=0.1)) or not (yield from self.press("home", "go to the beginning of the line", lambda s: stands(s) and s["chosen"]["from"][1] == 0)):
             raise Stuck("the cursor does not stand in front of the paragraph")
 
-    def reach_beginning(self, n: int) -> Moves:
-        """Puts the cursor in front of the first letter of a paragraph, by a click anywhere into it and the key for the beginning of a paragraph."""
+    def click_into(self, n: int) -> Moves:
+        """Clicks anywhere into a paragraph, but not in front of its first letter, because from there a key leads to the paragraph before."""
         self.context = "text"
         yield from self.turn_to(n, n)
         text = self.eyes.place(block=n)["text"]
-        # From in front of its first letter, the key leads to the paragraph before.
         some = sorted((box for k, box in self.some_letters(n, 0, len(text)).items() if k > 4 or k == len(text) - 1), key=lambda box: box[1])
         if not some:
             raise Stuck("no letter of the paragraph can be seen")
@@ -992,8 +988,43 @@ class Person:
         left, _, right, _ = self.rng.choice(some)
         self.target = [left, some[0][1], right, some[-1][3]]
         inside = lambda s: s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"] and s["chosen"]["from"][0] == n and s["chosen"]["from"][1] > 0
-        if not (yield from self.click(self.target, "click anywhere into the paragraph", inside)) or not (yield from self.press("ctrl+up", "go to the beginning of the paragraph", lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, 0])):
+        if not (yield from self.click(self.target, "click anywhere into the paragraph", inside)):
+            raise Stuck("the cursor does not stand in the paragraph")
+
+    def reach_beginning(self, n: int) -> Moves:
+        """Puts the cursor in front of the first letter of a paragraph, by a click anywhere into it and the key for the beginning of a paragraph."""
+        yield from self.click_into(n)
+        if not (yield from self.press("ctrl+up", "go to the beginning of the paragraph", lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, 0])):
             raise Stuck("the cursor does not stand in front of the paragraph")
+
+    def reach_end(self, n: int) -> Moves:
+        """Puts the cursor behind the last letter of a paragraph, by a click anywhere into it, the key for the beginning of the next one, and one letter back."""
+        place = self.eyes.place(block=n)
+        ends = lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, len(place["text"])]
+        yield from self.click_beside(n, "click into the wrong paragraph")
+        yield from self.click_into(n)
+        if n == place["count"] - 1:
+            yield from self.press("ctrl+end", "go to the end of the text", ends)
+        else:
+            yield from self.press("ctrl+down", "go to the beginning of the next paragraph", lambda s: s["chosen"]["from"] and s["chosen"]["from"][0] == n + 1)
+            yield from self.press("left", "go back behind the last letter of the paragraph", ends)
+        if not ends(self.now):
+            raise Stuck("the cursor does not stand behind the paragraph")
+
+    def start_line(self, n: int) -> Moves:
+        """Makes a new paragraph, the one with this number, out of the end of the one before."""
+        yield from self.do(Press("enter"), "start a new line", lambda s: s["chosen"]["from"] == [n, 0], caret=lambda: self.eyes.place()["shown"].get(str(n)))
+
+    def line_below_another(self, n: int) -> Moves:
+        """Starts a new line below the paragraph before or after the right one, if that is to go wrong, sees it there, and takes it back."""
+        if "beside" not in self.planned:
+            return
+        yield from self.turn_to(n, n)
+        if (others := [*self.neighbors(n)]) and self.slips("beside"):
+            other, count = self.rng.choice(others), self.now["undo"][-1]
+            yield from self.wrongly(self.reach_end(other), "beside")
+            yield from self.wrongly(self.start_line(other + 1), "beside")
+            yield from self.take_back(count)
 
     def select_paragraphs(self, n: int, m: int) -> Moves:
         """Selects whole paragraphs with keys. Only if it is a single one with one line, that line is what is selected. The paragraph beside it, or one too many, can be seen by its color, and keys put it right."""
@@ -1029,26 +1060,6 @@ class Person:
             if str(m) not in self.eyes.place()["shown"]:
                 raise Stuck("the last paragraph cannot be found on the screen")
         self.target = next((box for k in range(m, n - 1, -1) for box in self.some_letters(k, 0, len(self.eyes.place(block=k)["text"])).values()), None)
-
-    def reach_last_line(self, n: int) -> Moves:
-        """Puts the cursor behind the last letter of a paragraph, by a click into its last line and the key for the end of a line."""
-        text = self.eyes.place(block=n)["text"]
-        ends = lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, len(text)]
-        self.context = "text"
-        place, _, _ = yield from self.turn_to(n, n, marks=(len(text) - 1,) if text else ())
-        few = [*range(max(0, len(text) - IN_A_LINE), len(text))]
-        boxes = self.eyes.place(block=n, letters=few)["letters"] if text else []
-        line = {k: box for k, box in zip(few, boxes) if visible(box, place["page"]) and abs(box[1] - boxes[-1][1]) < 4}
-        if text and not line:
-            raise Stuck("no letter of the line can be seen")
-        if text:
-            self.target = line[self.rng.choice([*line][:-2] or [*line])]
-            yield from self.click_beside(n, "click into the wrong paragraph")
-            right = lambda s: s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"][0] == n and s["chosen"]["from"][1] in (*line, len(text))
-            if not (yield from self.click(self.target, "click into the last line of the paragraph", right, near=0.1)):
-                raise Stuck("the cursor does not stand in the last line")
-        if text and not ends(self.now) and not (yield from self.press("end", "go to the end of the line", ends)):
-            raise Stuck("the cursor does not stand behind the paragraph")
 
     def turn_to(self, n: int, m: int, begin: str = "", end: str = "", marks: Sequence[int] = ()) -> Moves:
         """Turns the wheel until some paragraphs, some cells of a table, or these letters of a paragraph are on the screen. Gives back what is there, and the boxes of the first and the last of them.
@@ -1913,7 +1924,7 @@ class Person:
         if below:
             # Writer draws a picture above the paragraph that it belongs to, so it gets a line of its own.
             after = at["paragraphs"][1] + 1
-            at = {"paragraphs": [after - 1, after - 1], "cursor": "last line"}
+            at = {"paragraphs": [after - 1, after - 1], "cursor": "end"}
         elif name in ("FreezePanesRow", "FreezePanesColumn"):
             at = {"sheet": at["sheet"]}
         elif name == "FreezePanes" and corners(at)[0] == 0 < corners(at)[1]:
@@ -1937,6 +1948,8 @@ class Person:
         stays, self.stays = self.stays == self.now["chosen"], None
         if not self.in_open_menu(wanted) and not stays:
             yield from self.clear()
+            if below:
+                yield from self.line_below_another(after - 1)
             # A new tab at the end does not depend on the one at the front.
             if name != "add sheet":
                 yield from self.reach(at | {"cells": at["cells"].partition(":")[0]} if many else at, name)
@@ -1946,7 +1959,7 @@ class Person:
             dead, self.trying = self.trying, None
             yield from self.once_more("again", dead["times"])
         if below and not stays:
-            yield from self.do(Press("enter"), "start a new line", lambda s: s["chosen"]["from"] == [after, 0], caret=lambda: self.eyes.place()["shown"].get(str(after)))
+            yield from self.start_line(after)
         if self.fails == "dialog":
             self.stays = self.now["chosen"]
         if name in ("FontHeight", "CharFontName"):

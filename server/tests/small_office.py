@@ -266,8 +266,17 @@ class SmallWriter(SmallOffice):
 
     def __init__(self, *paragraphs):
         super().__init__()
-        self.text, self.ends, self.sought, self.last_sought = paragraphs, [[0, 0], [0, 0]], None, ""
+        self.ends, self.sought, self.last_sought, self.before = [[0, 0], [0, 0]], None, "", []
+        self.lay_out(paragraphs)
+
+    def lay_out(self, paragraphs):
+        self.text = paragraphs
         self.lines = [(n, first) for n, text in enumerate(paragraphs) for first in range(0, max(1, len(text)), IN_LINE)]
+
+    def run(self, command):
+        if command == "Undo" and self.before:
+            self.lay_out(self.before.pop())
+        super().run(command)
 
     def bold(self):
         """The bold letters of each paragraph that has some."""
@@ -334,12 +343,21 @@ class SmallWriter(SmallOffice):
                     self.left = max(0, first % IN_LINE - 20)
         elif self.sought is not None and keys == "escape":
             self.last_sought, self.sought = self.sought, None
+        elif keys == "enter":
+            self.change("New Paragraph")
+            self.before.append(self.text)
+            self.lay_out((*self.text[:n], self.text[n][:i], self.text[n][i:], *self.text[n + 1 :]))
+            self.ends = [[n + 1, 0]] * 2
         elif keys == "home":
             self.ends = [[n, i - i % IN_LINE]] * 2
         elif keys == "ctrl+up":
             self.ends = [[n if i else max(0, n - 1), 0]] * 2
         elif keys == "ctrl+down":
-            self.ends = [[min(n + 1, len(self.text) - 1), 0]] * 2
+            self.ends = [[n + 1, 0] if n + 1 < len(self.text) else [n, i]] * 2
+        elif keys == "ctrl+end":
+            self.ends = [[len(self.text) - 1, len(self.text[-1])]] * 2
+        elif keys == "left":
+            self.ends = [[n, i - 1] if i else [n - 1, len(self.text[n - 1])]] * 2
         elif keys in ("end", "shift+end"):
             end = [n, min(i - i % IN_LINE + IN_LINE, len(self.text[n]))]
             self.ends = [self.ends[0] if keys == "shift+end" else end, end]

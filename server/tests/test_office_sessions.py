@@ -552,11 +552,11 @@ def test_what_stands_behind_the_side_bar_is_neither_clicked_nor_read(words, requ
         assert [move.action.delta for move, _ in moves if isinstance(move.action, Scroll)] == sides and all(right for _, right in moves) and writer.bold() == {2: words}
 
 
-@pytest.mark.parametrize("reach", ["reach_first_line", "reach_last_line"])
-def test_if_no_letter_of_a_line_can_be_seen_it_says_so(monkeypatch, reach):
+@pytest.mark.parametrize("reach", ["reach_first_line", "reach_end"])
+def test_if_no_letter_can_be_seen_it_says_so(monkeypatch, reach):
     monkeypatch.setattr(person_module, "visible", lambda box, page: False)
     person = Person(office := SmallWriter(*TEXT), KNOWN, random.Random(1))
-    with pytest.raises(Stuck, match="no letter of the line can be seen"):
+    with pytest.raises(Stuck, match="no letter of the (line|paragraph) can be seen"):
         hurry(office, person, getattr(person, reach)(2))
 
 
@@ -610,8 +610,35 @@ def test_the_cursor_gets_in_front_of_a_paragraph_by_a_key():
         person = Person(writer, KNOWN, random.Random(seed))
         hurry(writer, person, person.reach({"paragraphs": [3, 3], "cursor": "start"}, "InsertPagebreak"))
         assert writer.ends == [[3, 0], [3, 0]] and isinstance(person.last, Press)
-        hurry(writer, person, person.reach({"paragraphs": [2, 2], "cursor": "end"}, "InsertPagebreak"))
-        assert writer.ends[0] == writer.ends[1] == [2, len(LONG)]
+
+
+@pytest.mark.parametrize("n, keys", [(2, ["ctrl+down", "left"]), (len(TEXT) - 1, ["ctrl+end"])])
+def test_the_cursor_gets_behind_a_paragraph_without_a_click_on_its_last_line(n, keys):
+    lines = set()
+    for seed in range(20):
+        writer = SmallWriter(*TEXT)
+        person, moves = Person(writer, KNOWN, random.Random(seed)), []
+        hurry(writer, person, person.reach({"paragraphs": [n, n], "cursor": "end"}, "InsertPagebreak"), seen=lambda move, look, right: moves.append(move))
+        assert writer.ends == [[n, len(TEXT[n])]] * 2 and [m.action.keys for m in moves if isinstance(m.action, Press)] == keys
+        lines |= {m.action.point[1] for m in moves if isinstance(m.action, Click)}
+    assert len(lines) > 2 or n != 2
+
+
+def test_a_new_line_below_the_wrong_paragraph_is_seen_and_taken_back():
+    for seed in range(12):
+        writer = SmallWriter(*TEXT)
+        person, moves = Person(writer, KNOWN, random.Random(seed), slips=["beside"]), []
+        person.final = True
+
+        def below():
+            yield from person.line_below_another(2)
+            yield from person.reach({"paragraphs": [2, 2], "cursor": "end"}, "picture")
+            yield from person.start_line(3)
+
+        hurry(writer, person, below(), seen=lambda move, look, right: moves.append(move))
+        wrong = [move.what for move in moves if move.slip]
+        assert writer.text == (*TEXT[:3], "", *TEXT[3:]) and wrong[0] == "click anywhere into the paragraph" and wrong[-1] == "start a new line"
+        assert moves[len(wrong)].what == "take it back" and moves[-1].what == "start a new line"
 
 
 @pytest.mark.parametrize("n, words, slips", [
