@@ -90,13 +90,16 @@ class Pace:
 
     With `before` the user turns the wheel before asking for anything, and with `after` that many units after the end. Nobody should do anything then.
 
+    With `first`, the work begins before the request is over. Each part of it says after how many `words` somebody has asked for what is in `asks`: files and
+    tabs that are to come up, and "close" for a dialog. The first `steps` can be done then too. All else waits until more has been said.
+
     `lines` are what the user says after the request. Each has its `text`, the `goal` that is wanted from then on, and `when` it is said: after so many
     `steps`, or if it says `into`, in the middle of the next one. From the word that tells that something is off until the end of the line nothing is done.
     """
 
-    def __init__(self, session: Session, codec: Codec, rng: random.Random, person: Person, moves: Callable[[Person], Moves], at: tuple[int, int], before: bool = False, after: int = 0, lines: Sequence[Row] = ()):
+    def __init__(self, session: Session, codec: Codec, rng: random.Random, person: Person, moves: Callable[[Person], Moves], at: tuple[int, int], before: bool = False, after: int = 0, lines: Sequence[Row] = (), first: Sequence[Row] = ()):
         self.session, self.codec, self.settings, self.rng, self.person, self.make, self.at = session, codec, codec.settings, rng, person, moves, at
-        self.before, self.after, self.lines = before, after, lines
+        self.before, self.after, self.lines, self.first = before, after, lines, first
         self.notes: dict[int, Row] = {}
         self.missed: list[str] = []
         self.problem: str | None = None
@@ -106,13 +109,14 @@ class Pace:
         self.moves: Moves | None = None
         self.move: Move | None = None
         self.left: list[Action] = []
+        self.whole, self.part = False, None
         self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0
         self.moves_at = self.blinks_at = np.False_
         self.heard, self.called, self.clear = 0, 0, math.inf
         self.speaking, self.off, self.through, self.leaves = False, False, False, math.inf
 
     def lateness(self, share: float) -> int:
-        return self.rng.randint(*LATE_UNITS) if not self.lines and self.rng.random() < share else 0
+        return self.rng.randint(*LATE_UNITS) if not self.lines and (self.whole or not self.first) and self.rng.random() < share else 0
 
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
         begun = time.monotonic()
@@ -126,7 +130,8 @@ class Pace:
         if self.unit >= self.leaves:
             # What was said last was not for the model, so it has nothing more to say.
             self.session.over.set()
-        action = None if self.open or self.over or self.off or not self.asked() else self.next()
+        self.whole, self.part = self.asked(), self.told()
+        action = None if self.open or self.over or self.off or not self.whole and not self.part else self.next()
         if self.before and self.unit == 0 or self.after and self.over and self.unit == self.ended + self.after:
             ticks = self.rng.randint(*STIR) * self.rng.choice((1, -1) if self.unit else (-1,))
             for command in to_commands(Scroll("y", ticks), (screen.size if screen else (1, 1))):
@@ -185,6 +190,11 @@ class Pace:
         quiet, until = self.session.user.quiet_since, self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
         return bool(quiet) and quiet + QUIET_SECONDS <= until
 
+    def told(self) -> Row | None:
+        """What can be done by the end of this unit although the request goes on."""
+        until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
+        return next((part for part in reversed(self.first) if self.session.user.words(until) >= part["words"]), None)
+
     def still(self) -> bool:
         """Whether nothing large moves any more. The frame of a text on a slide blinks for ever, always at the same points."""
         now = changes(self.screen, self.session.desktop.screen().pixels)
@@ -234,7 +244,8 @@ class Pace:
             self.late -= 1
             self.notes[self.unit] = {"late": True, "learn": False}
             return None
-        if not self.left:
+        came = not self.left
+        if came:
             before = self.move and self.move.slip in IN_VAIN
             try:
                 if self.moves is None:
@@ -251,10 +262,12 @@ class Pace:
                 return Status("impossible")
             self.let_speak()
             self.left = self.codec.cut_text(self.move.action.text, spare=SPARE) if isinstance(self.move.action, TypeText) else [self.move.action]
-            if self.move.slip in IN_VAIN and look and not before:
-                # What the last action has done has to be over, so that it is clear that this one does nothing.
-                self.notes[self.unit] = {"late": True, "learn": False}
-                return None
+        if not self.whole and self.person.stage not in self.part["asks"] and self.person.done >= self.part["steps"]:
+            return None
+        if came and self.move.slip in IN_VAIN and look and not before:
+            # What the last action has done has to be over, so that it is clear that this one does nothing.
+            self.notes[self.unit] = {"late": True, "learn": False}
+            return None
         if self.move.drawn and self.held < EMPTY_UNITS and empty(self.screen, self.move.action.point):
             self.held += 1
             return None

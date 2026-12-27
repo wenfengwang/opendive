@@ -317,6 +317,8 @@ class Person:
         self.past: list[tuple[str, Row, int]] = []
         self.begun: tuple[str, Row, int] | None = None
         self.since = 0
+        # The file, the tab or the dialog that the next move is about, as long as it does nothing else, and how many steps of a task are done.
+        self.stage, self.done = "", 0
 
     def do(self, action: Action, what: str, until: Until | None = None, slip: str = "", patience: int = 0, drawn: bool = False, box: Box | tuple[Box, Box] | None = None, caret: Callable[[], Box | None] | None = None) -> Moves:
         if self.repeats(action):
@@ -376,7 +378,16 @@ class Person:
         """About half of what so many ticks would move away."""
         return max(1, round(ticks * self.rng.uniform(*HALF)))
 
+    def during(self, stage: str, moves: Moves) -> Moves:
+        before, self.stage = self.stage, self.stage or stage
+        out = yield from moves
+        self.stage = before
+        return out
+
     def clear(self) -> Moves:
+        yield from self.during("close", self.close_all())
+
+    def close_all(self) -> Moves:
         """Closes the menus and dialogs that are in the way, and confirms nothing. A message that only has one button is read and closed with it."""
         tried = ""
         for _ in range(6):
@@ -483,7 +494,7 @@ class Person:
                 raise Stuck("the tab is not on the screen")
             if others := [b for name, b in self.eyes.place()["tabs"].items() if name != at["sheet"] and name != self.now["chosen"]["sheet"]] if self.slips("beside") else []:
                 yield from self.click(self.rng.choice(others), "go to the wrong tab", slip="beside")
-            yield from self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == at["sheet"])
+            yield from self.during(at["sheet"], self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == at["sheet"]))
         self.target = self.eyes.place()["tabs"].get(at["sheet"])
         self.context = "sheettab"
         if not {"cells", "columns", "rows"} & {*at}:
@@ -2242,6 +2253,9 @@ class Person:
         yield from self.confirm()
 
     def front(self, file: str) -> Moves:
+        yield from self.during(file, self.to_window(file))
+
+    def to_window(self, file: str) -> Moves:
         """Brings the window of a file to the front, or opens the file if nobody has done that yet."""
         title = file.rpartition("/")[2]
         behind = self.now["manager"] and self.now["manager"]["front"]
@@ -2442,6 +2456,7 @@ class Person:
                         yield from self.fail(now, fails["how"], fails["then"])
                     else:
                         yield from self.step(now)
+                    self.done += 2 if both else 1
         if len(parts) == 1 and not wanted and every:
             yield from self.check_on(every[-1])
 
