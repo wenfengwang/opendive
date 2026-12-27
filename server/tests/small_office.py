@@ -1,4 +1,4 @@
-"""A spreadsheet program that is as small as possible, with the same answers as office_sessions/eyes.py gives about LibreOffice."""
+"""A spreadsheet and a text program that are as small as possible, with the same answers as office_sessions/eyes.py gives about LibreOffice."""
 
 import copy
 import re
@@ -22,6 +22,7 @@ LABELS = {"FormatCellDialog": "C~ells...", "DataSort": "~Sort...", "SearchDialog
 BARS = {"standardbar": ("Standard", ["Undo"]), "formatobjectbar": ("Formatting", ["Bold", "Italic", "WrapText"])}
 POPUP = ["Bold", "FormatCellDialog"]
 DECKS = ("Properties", "Styles")
+PAGE, LETTER, LINE, IN_LINE = [300, 200, 1300, 920], 10, 24, 60
 
 
 def label(command):
@@ -37,9 +38,11 @@ def items(some):
 
 
 def catalog():
-    elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
+    elements = {"menubar/menubar": {"items": items(MENUS.items())}, "popupmenu/cell": {"items": items(POPUP)}, "popupmenu/text": {"items": items(POPUP)}} | {f"toolbar/{bar}": {"name": name, "items": items(some)} for bar, (name, some) in BARS.items()}
     commands = {*SWITCHES, *WINDOWS, "Undo", "Zoom", "InsertTable", "DeleteRows", "FillDown"}
-    return {"scalc": {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}}
+    both = {"labels": {f".uno:{c}": {"Label": label(c)} for c in commands}, "elements": elements, "keys": [[513, 2, ".uno:Bold"], [537, 2, ".uno:Undo"]]}
+    more = {"textobjectbar": elements["toolbar/formatobjectbar"]} | {bar: {"name": bar, "items": []} for bar in ("tableobjectbar", "numobjectbar")}
+    return {"scalc": both, "swriter": both | {"elements": elements | {f"toolbar/{bar}": some for bar, some in more.items()}}}
 
 
 class SmallOffice:
@@ -246,3 +249,93 @@ class SmallOffice:
             self.more = not self.more
         elif keys in ("ctrl+z", "ctrl+b"):
             self.run({"ctrl+z": "Undo", "ctrl+b": "Bold"}[keys])
+
+
+class SmallWriter(SmallOffice):
+    """A text in lines of 60 letters, all of which are as wide. `ends` are the two ends of what is selected: a paragraph, and the letters before that place. With a narrow `page`, the lines go on behind the side bar."""
+
+    page = PAGE
+
+    def __init__(self, *paragraphs):
+        super().__init__()
+        self.text, self.ends, self.sought, self.last_sought = paragraphs, [[0, 0], [0, 0]], None, ""
+        self.lines = [(n, first) for n, text in enumerate(paragraphs) for first in range(0, max(1, len(text)), IN_LINE)]
+
+    def bold(self):
+        """The bold letters of each paragraph that has some."""
+        return {n: "".join(text[i] for i in range(len(text)) if (n, i, "Bold") in self.looks) for n, text in enumerate(self.text) if any(where[0] == n for where in self.looks)}
+
+    def between(self):
+        (n, i), (m, k) = sorted(self.ends)
+        return [(p, j) for p in range(n, m + 1) for j in range(i if p == n else 0, k if p == m else len(self.text[p]))]
+
+    def box(self, n, i):
+        left, top = PAGE[0] + 20 + (i % IN_LINE - self.left) * LETTER, PAGE[1] + 10 + (self.lines.index((n, i - i % IN_LINE)) - self.top) * LINE
+        return [left, top, left + LETTER, top + LINE - 4]
+
+    def look(self, **_):
+        out, (begin, end) = super().look(), sorted(self.ends)
+        if self.sought is not None:
+            out["tools"].append({"bar": "Find", "index": 0, "name": "Find Values", "role": "text", "on": True, "box": [80, 1000, 300, 1020], "text": self.sought})
+        words = "".join(self.text[n][i] for n, i in self.between())
+        return out | {"title": "Text.docx - LibreOffice Writer", "app": "swriter", "open": ["Text.docx"], "chosen": {"from": begin, "to": end, "words": words, "page": 1, "cells": "", "things": []}}
+
+    def place(self, block=None, letters=(), find=(), **_):
+        boxes = {str(n): [*self.box(n, 0)[:2], self.box(n, 0)[0] + min(IN_LINE, len(text)) * LETTER, self.box(n, max(0, len(text) - 1))[3]] for n, text in enumerate(self.text)}
+        out = {"page": self.page, "count": len(self.text), "tables": [], "shown": {n: box for n, box in boxes.items() if box[3] > PAGE[1] and box[1] < PAGE[3]}}
+        out["found"] = {name: [n for n, text in enumerate(self.text) if name.casefold() in text.casefold()] for name in find}
+        return out | ({"text": self.text[block], "letters": [self.box(block, i) if 0 <= i < len(self.text[block]) else None for i in letters]} if block is not None else {})
+
+    def click(self, command):
+        (x, y), count = command["at"], command.get("count", 1)
+        if self.menus or not (PAGE[0] < x < PAGE[2] and PAGE[1] < y < PAGE[3]):
+            super().click(command)
+        elif command["button"] == "right":
+            self.menus = [("cell",)]
+        else:
+            n, i = self.nearest(x, y)
+            some = re.finditer({1: "", 2: r"\w+", 3: r"[^.!?]+[.!?]*\s*"}[count], self.text[n])
+            begin, end = (i, i) if count == 1 else next((m.span() for m in some if m.start() <= i <= m.end()), (i, i))
+            self.ends = [[n, begin], [n, end]]
+
+    def nearest(self, x, y):
+        assert self.page[0] < x < self.page[2], "this is behind the side bar"
+        n, first = self.lines[min(max(0, (y - PAGE[1] - 10) // LINE + self.top), len(self.lines) - 1)]
+        return [n, min(max(first, first + self.left + round((x - PAGE[0] - 20) / LETTER)), first + IN_LINE, len(self.text[n]))]
+
+    def release(self, _):
+        begin = self.nearest(*self.begin)
+        assert self.ends[0] == self.ends[1] or not min(self.ends) <= begin <= max(self.ends), "this would move the words"
+        self.ends = [begin, self.nearest(*self.pointer)]
+
+    def write(self, command):
+        assert self.sought is not None, "this would replace the words"
+        self.sought = command["text"]
+
+    def press(self, keys):
+        n, i = self.ends[1]
+        if keys == "ctrl+f":
+            self.sought = "".join(self.text[p][j] for p, j in self.between()) or self.last_sought
+        elif self.sought is not None and keys in ("enter", "shift+enter"):
+            found = [[p, m.start()] for p, text in enumerate(self.text) for m in re.finditer(re.escape(self.sought.casefold()), text.casefold())]
+            if found:
+                p, first = next((where for where in found if where >= max(self.ends)), found[0]) if keys == "enter" else next((where for where in found[::-1] if where < min(self.ends)), found[-1])
+                line = self.lines.index((p, first - first % IN_LINE))
+                self.ends, self.top = [[p, first], [p, first + len(self.sought)]], self.top if self.top <= line < self.top + 29 else max(0, line - 9)
+                if not self.page[0] < self.box(p, first)[0] < self.page[2] - len(self.sought) * LETTER:
+                    self.left = max(0, first % IN_LINE - 20)
+        elif self.sought is not None and keys == "escape":
+            self.last_sought, self.sought = self.sought, None
+        elif keys == "home":
+            self.ends = [[n, i - i % IN_LINE]] * 2
+        elif keys in ("end", "shift+end"):
+            end = [n, min(i - i % IN_LINE + IN_LINE, len(self.text[n]))]
+            self.ends = [self.ends[0] if keys == "shift+end" else end, end]
+        elif keys == "ctrl+shift+down":
+            n += i == len(self.text[n])
+            self.ends = [self.ends[0], [n, len(self.text[n])]]
+        else:
+            super().press(keys)
+
+    def cells(self):
+        return self.between()
