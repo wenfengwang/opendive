@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from functools import partial
 from itertools import takewhile
 from pathlib import Path
@@ -47,25 +47,19 @@ def save(picture: np.ndarray, out: Path) -> tuple[str, int]:
     return str(path.relative_to(out)), path.stat().st_size
 
 
-def begins(line: str, root: Path) -> tuple[str, bool | None]:
-    """Whose desktop it is, and whether it's dark at the beginning, as far as the pictures before anybody changes the look tell."""
+def dark_owner(line: str, root: Path) -> str | None:
+    """Whose desktop it is, if a picture shows a dark page before anybody changes the look. A light page doesn't say much, because a photo or a shade can cover a dark one."""
     session = json.loads(line)
     for path in paths(session | {"units": [*takewhile(lambda unit: not changes_look(unit), session["units"])]}):
         with Image.open(root / path) as image:
             if image.size != SIZE:
-                break
-        if (dark := is_dark(read(root / path))) is not None:
-            return owner(session), dark
-    return owner(session), None
+                return None
+        if is_dark(read(root / path)):
+            return owner(session)
+    return None
 
 
-def with_dark(found: Iterable[tuple[str, bool | None]]) -> set[str]:
-    """Those whose desktop is dark in most of their sessions. A single one can begin with a photo."""
-    votes = Counter(found)
-    return {who for who, dark in votes if dark and votes[who, True] > votes[who, False]}
-
-
-def change(line: str, root: Path, out: Path, dark: set[str]) -> tuple[str | None, Row]:
+def change(line: str, root: Path, out: Path, dark: Collection[str | None]) -> tuple[str | None, Row]:
     """The new line, or None if the session stays, and a note."""
     session = json.loads(line)
     note = {"id": session["id"]}
@@ -92,7 +86,7 @@ def make(old: Path, new: Path, workers: int) -> list[Row]:
     for folder in sorted(folders) if out != root else ():
         if not (out / folder).is_symlink():
             (out / folder).symlink_to((root / folder).resolve())
-    dark = with_dark(spread(partial(begins, root=root), lines, workers))
+    dark = set(spread(partial(dark_owner, root=root), lines, workers))
     results = list(spread(partial(change, root=root, out=out, dark=dark), lines, workers))
     notes = [note for _, note in results]
     new.write_text("".join((changed or line) + "\n" for line, (changed, _) in zip(lines, results)), encoding="utf-8")

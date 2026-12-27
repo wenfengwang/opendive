@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 from moved_icons.bar import Stay
-from moved_page.lists import around_page, check, make, notes_of, with_dark
+from moved_page.lists import around_page, check, dark_owner, make, notes_of
 from moved_page.page import AROUND, BAR, DESK, EMPTY, GRAY, HIGH, LOW, NAME, PANELS, TOP, WIDE, Place, is_dark, moved, name_in
 from moved_page.session import STEPS, draw, move
 from PIL import Image
@@ -81,7 +81,18 @@ def test_the_desktop_around_the_page_is_dark_until_somebody_changes_that():
         units = [{"screen": "page"} | click, {"screen": "photo"}, {"screen": "later"}, {"screen": "photo"}]
         _, new, note = move(session(*units) | {"id": drawn()}, pictures, dark=True)
         assert note["dark"] and [bool((new[path][around_page(new[path], note)].max(1) < 40).any()) for path in pictures] == expected
-    assert with_dark([("one", True), ("one", False), ("one", True), ("one", None), ("two", False), ("two", None), ("two", None), ("three", True)]) == {"one", "three"}
+
+
+def test_whose_desktop_is_dark(tmp_path):
+    for name in ("light", "dark"):
+        Image.fromarray(picture(dark=name == "dark")).save(tmp_path / name, "WEBP", lossless=True)
+    looks_dark = {"info": {"target": "settings.ap_dark"}}
+    for units, expected in (
+        ([{"screen": "light"}, {"screen": "dark"}], "zh007b"),
+        ([{"screen": "light"}], None),
+        ([{"screen": "light"} | looks_dark, {"screen": "dark"}], None),
+    ):
+        assert dark_owner(json.dumps(session(*units) | {"id": "own/some-1-zh007b-21-003"}), tmp_path) == expected
 
 
 def test_everything_that_is_clicked_moves_along():
