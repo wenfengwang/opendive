@@ -36,7 +36,7 @@ from desktop_sessions.convert import convert, further, needless
 from desktop_sessions.elsewhere import END, ROW_PIXELS, STARTS, elsewhere, makes_sense, pick
 from desktop_sessions.made import Line, Talk, turning
 from desktop_sessions.practice import Practice, rest
-from desktop_sessions.program import Program, beside, coming, lookalike, spoken
+from desktop_sessions.program import Program, beside, coming, lookalike, resting, spoken
 
 FINISH, STUCK, INTERRUPT, WAIT = Status("finish"), Status("impossible"), Status("interrupt"), None
 DONE = Result("succeeded")
@@ -655,14 +655,24 @@ def test_the_pointer_goes_to_a_button_before_it_can_be_seen(codec):
     assert page.do(model(page, codec), 4) == [Hover((391, 306)), Click((664, 306)), FINISH, WAIT]
 
 
-@pytest.mark.parametrize("first, wrote", [([], []), ([click("app.two")], [Click((273, 306))])])
+@pytest.mark.parametrize("first, wrote", [([], Hover), ([click("app.two")], Click)])
 def test_the_pointer_goes_to_a_list_before_the_first_scroll_unless_a_click_has_put_it_there(codec, first, wrote):
     def react(page, action):
         page.number += not isinstance(action, Hover)
 
     steps = [*([first] if first else []), [tasks.Scroll(1)], [tasks.Scroll(1)], []]
     page = on_a_list(Page(steps, react, last=len(steps) - 1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)}), "app.list")
-    assert page.do(model(page, codec), 5) == [*(wrote or [Hover((617, 561))]), Scroll("y", -6), Scroll("y", -6), FINISH, WAIT]
+    start, *then = page.do(model(page, codec), 5)
+    assert isinstance(start, wrote) and then == [Scroll("y", -6), Scroll("y", -6), FINISH, WAIT]
+
+
+def test_for_scrolling_the_pointer_goes_anywhere_on_the_list_but_not_to_a_message_over_it():
+    rects = {"app.list": (300, 100, 1300, 700), "app.row_1": (300, 300, 1300, 340), "os.note": (900, 100, 1300, 700)}
+    obs = Obs({"os": {}}, rects, vt=0, t=0)
+    places = {resting("app.list", obs, random.Random(seed)) for seed in range(200)}
+    assert len(places) == 200 and all(400 <= x <= 900 and 160 <= y <= 640 for x, y in places)
+    assert min(x for x, _ in places) < 450 and max(x for x, _ in places) > 850 and min(y for _, y in places) < 200 and max(y for _, y in places) > 600
+    assert resting("app.list", replace(obs, rects=rects | {"os.note": (0, 0, 1300, 700)}), random.Random(1)) == (800, 400)
 
 
 def test_what_nobody_can_know_comes_last(codec):
