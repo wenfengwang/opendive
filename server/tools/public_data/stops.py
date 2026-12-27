@@ -83,6 +83,12 @@ def news(units: Sequence[StoredUnit], first: int, last: int) -> Iterator[tuple[i
         yield from ((n, name, thing) for name, thing in (("result", units[n].result), ("screen", units[n].screen)) if thing)
 
 
+def is_open(units: Sequence[StoredUnit], at: int) -> bool:
+    """Has the last action before this unit still no result in it?"""
+    sent = [n for n, unit in enumerate(units[:at]) if unit.reply.action and not isinstance(unit.reply.action, Status)]
+    return bool(sent) and not any(unit.result for unit in units[sent[-1] + 1 : at + 1])
+
+
 def moments(session: Session) -> list[int]:
     """The actions after which the user can say stop. The request is over by then, the result is there before the next step, and at least one more action is left besides "finish"."""
     acts, over = steps(session), request_ends(session)
@@ -265,12 +271,15 @@ def in_two(session: Session, first: str, second: str) -> tuple[float, Row, Row] 
 
 
 def build_parted(session: Session, first: str, second: str, seconds: int, folder: Path, name: str, audio: Path, seed: int) -> tuple[Session, np.ndarray] | None:
-    """The session with a pause of so many more seconds between "stop" and what the user wants instead. Everything that they say later comes later, too."""
+    """The session with a pause of so many more seconds between "stop" and what the user wants instead. Everything that they say later comes later, too. None if there is no pause, or if the model doesn't stop."""
     if not (cut := in_two(session, first, second)):
         return None
     at, *parts = cut
     units, words = parted(session, at, seconds)
-    units = [replace(unit, learn=False) if unit.reply.action and int(parts[0]["starts"]) <= n < int(parts[0]["clear"]) else unit for n, unit in enumerate(units)]
+    clear = int(parts[0]["clear"])
+    if units[clear].reply.action not in (None, STOP.action) or units[clear].reply != STOP and is_open(units, clear):
+        return None
+    units = [replace(unit, learn=False) if unit.reply.action and int(parts[0]["starts"]) <= n < clear else unit for n, unit in enumerate(units)]
     old, here = read_sound(folder / session.audio), round(at * SAMPLE_RATE)
     sound = np.concatenate([old[:here], hiss(old, seconds * SAMPLE_RATE, random.Random(f"{seed}/{name}").getrandbits(32)), old[here:]])
 
@@ -279,7 +288,7 @@ def build_parted(session: Session, first: str, second: str, seconds: int, folder
 
     said, asked = session.info["midway"]["said"], requests(session)
     second_part = later(parts[1])
-    note = {"kind": "then", "stops": int(parts[0]["clear"]), "goes on": next(n for n, unit in enumerate(units) if unit.reply.action and n > int(at)), "said": [parts[0], second_part, *map(later, said[1:])]}
+    note = {"kind": "then", "stops": clear, "goes on": next(n for n, unit in enumerate(units) if unit.reply.action and n > int(at)), "said": [parts[0], second_part, *map(later, said[1:])]}
     new = [later(row) if row["starts"] >= at else row for row in asked if abs(row["starts"] - parts[0]["starts"]) > 0.05] + [{key: second_part[key] for key in ("text", "starts", "ends")}]
     info = session.info | {"requests": sorted(new, key=lambda row: row["starts"]), "words": words, "midway": note, "cut from": session.id}
     return replace(session, id=name, audio=str(audio), units=tuple(units), info=info), sound

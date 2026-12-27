@@ -1,6 +1,7 @@
 import math
 import random
 import wave
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -190,6 +191,20 @@ def test_a_step_while_the_user_is_saying_stop_is_not_learned(tmp_path):
     stop, steps = made.info["midway"]["said"][0], acts(made.units)
     assert int(stop["starts"]) == steps[4][0] < int(stop["clear"]) and session.units[steps[4][0]].learn
     assert [number for number, _ in steps if not made.units[number].learn] == [steps[4][0]]
+
+
+def test_a_session_that_does_not_stop_is_not_cut(tmp_path):
+    session = with_a_line()
+    (tmp_path / "audio").mkdir()
+    stops.write_sound(tmp_path / session.audio, tone(session.info["words"], len(session.units), 3000))
+    at = acts(session.units)[4][0]
+
+    def cut(changes):
+        units = [changes.get(number - at, unit) for number, unit in enumerate(session.units)]
+        return stops.build_parted(replace(session, units=tuple(units)), "Stop it", "Make the sky red instead.", 2, tmp_path, "b-then", session.audio, 1)
+
+    late = {1: StoredUnit(), 2: StoredUnit(result=DONE)}
+    assert cut({}) and not cut(late) and cut(late | {1: StoredUnit(reply=Reply("", INTERRUPT))}) and not cut({1: StoredUnit(result=DONE, reply=Reply("", Click((1, 1))))})
 
 
 def test_a_line_without_a_pause_is_not_cut():
