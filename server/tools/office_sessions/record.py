@@ -26,7 +26,7 @@ from ubuntu_tasks.desk import Started, calm, inside
 from .commands import SIDE, Route, at_hand
 from .eyes import BUTTONS, Eyes, Row
 from .pace import Pace, Series, at_once
-from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, dialogs, grid, steps_in
+from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, alike, dialogs, grid, steps_in
 from .typist import somebody
 
 BEFORE_SECONDS = (1.0, 3.0)
@@ -84,13 +84,20 @@ def ends_of(wanted: Row) -> list[int]:
 
 
 def said_later(row: Row, rng: random.Random) -> list[Row]:
-    """What the user says after the request, and after how many steps of what is wanted until then."""
+    """What the user says after the request, and after how many steps of what is wanted until then. The steps `over` get another value, and those that are `undone` have steps `by_hand` that undo them, as something that stays has been done since."""
     if row.get("points"):
         return [*row["lines"]]
-    out, wanted = [], row
+    out, wanted, more = [], row, 0
     for line in row.get("lines", ()):
-        out.append(line | {"when": {"steps": ends_of(wanted)[line["when"]["done"]], "into": rng.choice(INTO) if line["when"]["into"] else 0}})
-        wanted = line if "goal" in line else wanted
+        steps, ends = steps_in(wanted["goal"]), ends_of(wanted)
+        some = lambda numbers, steps=steps, ends=ends: [step for n in numbers for step in steps[ends[n] : ends[n + 1]]]
+        over, by_hand = some(line.get("over", ())), [(change["file"], step) for change in line.get("back", ()) for step in change["steps"]]
+        if line["when"]["into"] and not line.get("undo") and "goal" in line:
+            # What is being done may have come to its end before the user has.
+            over += [one for one in some([line["when"]["done"]]) if any(alike(one, other) and one != other for other in steps_in(line["goal"]))]
+        when = {"steps": more + ends[line["when"]["done"]], "into": rng.choice(INTO) if line["when"]["into"] else 0}
+        out.append(line | {"when": when, "over": over, "undone": some(line["undo"]) if by_hand else [], "by_hand": by_hand})
+        wanted, more = line if "goal" in line else wanted, more + len(by_hand)
     return out
 
 
