@@ -44,6 +44,10 @@ HINTS = {
     "view.rename folder": "type the new name exactly as it is written above, character by character.",
     "view.new-folder": "type the name exactly as it is written above, character by character.",
 }
+FILES = (
+    "Never hold a key while you click, because ctrl+click and shift+click only arrive as a plain click. If several files are concerned, do one after the other. "
+    "After something has gone to the trash, wait until the notification is gone, and then look again where the files are, because the others have moved."
+)
 UNDO = (
     "In the file manager ctrl+z takes back only the very last thing that was done, and pressing it once more does nothing. Before you press it, close a menu or a dialog that is still open, "
     "but not the window. Do not use the Undo button of the notification, because it is soon gone. If it asks whether something may be deleted for good then, click Delete. "
@@ -99,7 +103,8 @@ class OnUbuntu:
 
     def __init__(self, row: dict[str, Any], worlds: Path):
         self.row, self.worlds, self.id, self.request = row, worlds, row["id"], row["request"]
-        self.hint = hint(row["functions"])
+        files = "files" in {row["app"], *(change.get("app") for change in row.get("changes", ()))}
+        self.hint = " ".join(filter(None, [FILES if files else "", hint(row["functions"])]))
         self.app: App = Ubuntu(for_training=True)
 
     def begin(self, desktop: Desktop) -> None:
