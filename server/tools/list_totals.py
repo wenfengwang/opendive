@@ -112,10 +112,10 @@ def span(bounds: Sequence[float], seconds: float) -> str:
 
 
 def ends(session: Session) -> Iterator[tuple[str, str]]:
-    """For each action, how many steps the model has taken since it last said that it was done, and whether it says so now or goes on."""
+    """For each action, how many steps the model has taken since it last said that a task was done or can't be done, and whether it says so now or goes on. An interrupt is neither of them, and it isn't a step."""
     steps = 0
     for unit in session.units:
-        if unit.reply.action:
+        if unit.reply.action and unit.reply.action != Status("interrupt"):
             done = isinstance(unit.reply.action, Status)
             yield next(name for least, name in reversed(STEPS.items()) if least <= steps), ("done" if done else "goes on") + ("" if unit.learn else ", not learned")
             steps = 0 if done else steps + 1
@@ -223,7 +223,7 @@ def report(lists: dict[str, Counter]) -> str:
         table("How many wrong places in a row the model goes to before it finds the right one", "Wrong places", places, [
             (label, lambda c, n=n: [f"{c['wrong places', n, where]:,}" for where in places]) for n, label in ((1, "1"), (2, "2"), (3, "3 or more"))
         ]),
-        table("How many steps come before the model says that it's done", "Steps", ("it says so", "share of what it learns there", "it says so, but that isn't learned"), [
+        table("How many steps come before the model says that it's done, or that it can't be done", "Steps", ("it says so", "share of what it learns there", "it says so, but that isn't learned"), [
             (f"{where}: {name}", lambda c, at=("steps", where, name): (f"{c[*at, 'done']:,}", share(c[*at, "done"], c[*at, "done"] + c[*at, "goes on"]), f"{c[*at, 'done, not learned']:,}"))
             for where in GROUPS for name in STEPS.values()
         ]),

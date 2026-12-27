@@ -90,12 +90,13 @@ def test_which_program_an_action_is_in():
 
 
 def test_how_many_steps_come_before_it_says_that_its_done():
-    acts = {k: StoredUnit(reply=reply) for k, reply in {1: CLICK, 2: FINISH, 3: CLICK, 4: CLICK}.items()} | {5: StoredUnit(reply=FINISH, learn=False), 6: StoredUnit(reply=CLICK, learn=False)}
-    counts = count(session(7, acts, said((0.2, 0.9)), PEOPLE))
+    replies = CLICK, FINISH, CLICK, Reply(action=Status("interrupt")), CLICK, FINISH, CLICK, Reply(action=Status("impossible"))
+    acts = {k: StoredUnit(reply=reply, learn=k not in (6, 7)) for k, reply in enumerate(replies, 1)}
+    counts = count(session(9, acts, said((0.2, 0.9)), PEOPLE))
     assert {key[2:]: n for key, n in counts.items() if key[0] == "steps"} == {
-        ("none", "goes on"): 2, ("1", "done"): 1, ("1", "goes on"): 1, ("2 or 3", "done, not learned"): 1, ("none", "goes on, not learned"): 1}
+        ("none", "goes on"): 2, ("1", "done"): 2, ("1", "goes on"): 1, ("2 or 3", "done, not learned"): 1, ("none", "goes on, not learned"): 1}
     text = report({"one": counts})
-    assert "| recorded by people: 1 | 1 | 50% | 0 |\n| recorded by people: 2 or 3 | 0 |  | 1 |" in text and "recorded by people: none" not in text
+    assert "| recorded by people: 1 | 2 | 67% | 0 |\n| recorded by people: 2 or 3 | 0 |  | 1 |" in text and "recorded by people: none" not in text
 
 
 def test_how_many_wrong_places_come_first():
