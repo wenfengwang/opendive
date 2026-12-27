@@ -40,6 +40,8 @@ MOST_FOUND = 5
 MOST_IN_VIEW = 20
 # So many cells further somebody goes with a key for each of them.
 MOST_KEYS = 5
+# So far apart are two lines with the end of a page between them.
+PAGE_END = 100
 HALF = (0.4, 0.6)
 TICK_PIXELS = {"swriter": 49, "simpress": 65}
 COLORS = {0xFFFF00: "Yellow", 0xFF8000: "Orange", 0xFF0000: "Red", 0x00A933: "Green", 0x2A6099: "Blue", 0x800080: "Purple", 0xFFBF00: "Gold", 0x81D41A: "Lime", 0x158466: "Teal"}
@@ -515,10 +517,12 @@ class Person:
                     return
                 if self.far(at) and (yield from at_once()):
                     return
-            yield from self.bring(corners(at), True)
+            a, b, _, d = corners(at)
+            yield from self.bring((a, b, a, b) if not attempt and d - b > MOST_KEYS and self.goes_down(at) else corners(at), True)
             if not attempt and not self.goes_down(at) and self.slips("beside"):
                 yield from self.select(at, 0, self.rng.choice((-1, 1)))
                 yield from self.one_further(*corners(at)[:2])
+                self.point_at(at)
             elif not attempt and self.far(at) and (yield from at_once()):
                 return
             if not attempt and self.goes_down(at):
@@ -975,28 +979,38 @@ class Person:
     def reach_beginning(self, n: int) -> Moves:
         """Puts the cursor in front of the first letter of a paragraph, by a click anywhere into it and the key for the beginning of a paragraph."""
         self.context = "text"
-        _, top, _, bottom = (yield from self.turn_to(n, n))[1]
-        text, page = self.eyes.place(block=n)["text"], self.eyes.place()["page"]
+        yield from self.turn_to(n, n)
+        text = self.eyes.place(block=n)["text"]
         # From in front of its first letter, the key leads to the paragraph before.
-        some = [box for k, box in self.some_letters(n, 0, len(text)).items() if k > 4 or k == len(text) - 1]
+        some = sorted((box for k, box in self.some_letters(n, 0, len(text)).items() if k > 4 or k == len(text) - 1), key=lambda box: box[1])
         if not some:
             raise Stuck("no letter of the paragraph can be seen")
-        yield from self.click_beside(n, "click into the wrong paragraph")
+        # If it goes on on the next page, what is between its lines there does not belong to it.
+        cut = max(range(1, len(some)), key=lambda k: some[k][1] - some[k - 1][1], default=0)
+        if cut and some[cut][1] - some[cut - 1][1] > PAGE_END:
+            some = max(some[:cut], some[cut:], key=len)
         left, _, right, _ = self.rng.choice(some)
-        self.target = [left, max(top, page[1]), right, min(bottom, page[3])]
+        self.target = [left, some[0][1], right, some[-1][3]]
         inside = lambda s: s["chosen"]["from"] == s["chosen"]["to"] and s["chosen"]["from"] and s["chosen"]["from"][0] == n and s["chosen"]["from"][1] > 0
         if not (yield from self.click(self.target, "click anywhere into the paragraph", inside)) or not (yield from self.press("ctrl+up", "go to the beginning of the paragraph", lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [n, 0])):
             raise Stuck("the cursor does not stand in front of the paragraph")
 
     def select_paragraphs(self, n: int, m: int) -> Moves:
-        """Selects whole paragraphs with keys. Only if it is a single one with one line, that line is what is selected."""
+        """Selects whole paragraphs with keys. Only if it is a single one with one line, that line is what is selected. The paragraph beside it, or one too many, can be seen by its color, and keys put it right."""
         text = self.eyes.place(block=m)["text"]
         whole = lambda s: [s["chosen"]["from"], s["chosen"]["to"]] == [[n, 0], [m, len(text)]]
+        before = lambda k: lambda s: s["chosen"]["from"] == s["chosen"]["to"] == [k, 0]
         if not whole(self.now):
             yield from self.turn_to(n, n, marks=(0,))
-            if "beside" in self.planned and (others := self.neighbors(n)) and self.slips("beside"):
-                yield from self.wrongly(self.select_paragraphs(*[self.rng.choice([*others])] * 2), "beside")
-            if n == m and self.one_line(n):
+            others = [*self.neighbors(n), *(k for k in self.neighbors(m) if k > m > n)] if "beside" in self.planned else []
+            other = self.rng.choice(others) if others and self.slips("beside") else None
+            too_many = other is not None and other > m > n
+            if other is not None and not too_many:
+                yield from self.wrongly(self.select_paragraphs(other, other), "beside")
+                if other > n:
+                    yield from self.press("ctrl+up", "go to the beginning of the paragraph", before(other))
+                yield from self.press("ctrl+up" if other > n else "ctrl+down", f"go one paragraph {'up' if other > n else 'down'}", before(n))
+            elif n == m and self.one_line(n):
                 yield from self.reach_first_line(n)
                 yield from self.press("shift+end", "select to the end of the line", whole)
             else:
@@ -1004,11 +1018,15 @@ class Person:
             for _ in range(2 * (m - n + 1)):
                 if whole(self.now):
                     break
-                before = self.now["chosen"]["to"]
-                yield from self.press("ctrl+shift+down", "select down to the end of the paragraph", lambda s, before=before: s["chosen"]["to"] != before)
+                last = self.now["chosen"]["to"]
+                yield from self.press("ctrl+shift+down", "select down to the end of the paragraph", lambda s, last=last: s["chosen"]["to"] != last)
+            if too_many:
+                yield from self.do(Press("ctrl+shift+down"), "take one paragraph too many", lambda s: s["chosen"]["to"] and s["chosen"]["to"][0] == other, slip="beside")
+                yield from self.press("ctrl+shift+up", "go back over the last paragraph", lambda s: s["chosen"]["to"] == [other, 0])
+                yield from self.press("shift+left", "leave out the last paragraph", whole)
             if not whole(self.now):
                 raise Stuck(f"the paragraphs are not selected: {self.now['chosen']}")
-        self.target = self.eyes.place(block=m, letters=[max(0, len(text) - 3)])["letters"][0]
+        self.target = next((box for k in range(m, n - 1, -1) for box in self.some_letters(k, 0, len(self.eyes.place(block=k)["text"])).values()), None)
 
     def reach_last_line(self, n: int) -> Moves:
         """Puts the cursor behind the last letter of a paragraph, by a click into its last line and the key for the end of a line."""

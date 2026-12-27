@@ -371,6 +371,15 @@ def test_one_row_too_many_or_too_few_is_seen_and_put_right_with_a_key(at):
     assert wrong == {"click on the cell above or below", "take one row too many" if "6" in str(at) else "click on the cell above or below the last one"} and right >= {"go one row up", "go one row down", "leave out the last row"}
 
 
+def test_the_menu_of_the_right_button_opens_on_the_right_cell_after_a_correction():
+    for seed in range(20):
+        office, moves = SmallOffice(), []
+        person = Person(office, KNOWN, random.Random(seed), ways=dict.fromkeys(("menu", "tool", "side", "keys"), 1e-9) | {"popup": 1.0})
+        person.habit, person.planned = 0, ["beside"]
+        hurry(office, person, person.task(task(step("Bold", {"cells": "C7"}))), seen=lambda move, look, right: moves.append(move))
+        assert moves[1].what in ("go one row up", "go one row down") and moves[2].action.button == "right" and marked(office, "Bold") == {"C7"}
+
+
 def test_after_a_search_keys_go_along_the_row_to_the_right_cell():
     for seed in range(12):
         office = SmallOffice(used=(3, 400))
@@ -621,10 +630,26 @@ def test_a_wrong_selection_is_seen_and_made_again_before_the_command(n, words, s
     assert seen == slips
 
 
-def test_the_wrong_paragraph_is_selected_as_a_whole_before_the_right_one():
+@pytest.mark.parametrize("at, ways", [([3, 3], {("go one paragraph down",), ("go to the beginning of the paragraph", "go one paragraph up")}), ([1, 2], {("go one paragraph down",), ("go to the beginning of the paragraph", "go one paragraph up"), ("go back over the last paragraph", "leave out the last paragraph")})])
+def test_a_wrong_paragraph_is_seen_and_put_right_with_keys(at, ways):
+    seen = set()
+    for seed in range(30):
+        writer, moves = in_writer({"paragraphs": at}, seed=seed, planned=["beside"])
+        after = what(moves)[max(k for k, (move, _) in enumerate(moves) if move.slip) + 1 :]
+        assert writer.bold() == {n: TEXT[n] for n in range(at[0], at[1] + 1)} and writer.given == ["Bold"] and all(right for move, right in moves)
+        seen.add(tuple(after[: next((k for k, name in enumerate(after) if name.startswith("select down")), 2)]))
+    assert seen == ways
+
+
+def test_a_paragraph_that_goes_on_on_the_next_page_is_clicked_on_within_one_of_its_parts(monkeypatch):
+    here, there = [[100, 700 + 18 * k, 110, 716 + 18 * k] for k in range(2)], [[100, 960 + 18 * k, 110, 976 + 18 * k] for k in range(3)]
     for seed in range(12):
-        writer, moves = in_writer({"paragraphs": [3, 3]}, seed=seed, planned=["beside"])
-        assert [move.slip for move, _ in moves][:3] == ["beside"] * 3 and not any(move.slip for move, _ in moves[4:]) and writer.bold() == {3: TEXT[3]} and writer.given == ["Bold"]
+        writer = SmallWriter(*TEXT)
+        person = Person(writer, KNOWN, random.Random(seed))
+        monkeypatch.setattr(person, "some_letters", lambda *_: dict(enumerate([*here, *there], 5)))
+        move = next(person.reach_beginning(2))
+        x, y = move.action.point
+        assert 100 <= x * 1.92 <= 111 and 960 <= y * 1.08 <= 1012
 
 
 def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():

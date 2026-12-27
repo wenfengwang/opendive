@@ -167,6 +167,8 @@ class SmallOffice:
         elif tab := next((name for name, box in self.place()["tabs"].items() if inside(box)), None):
             self.sheet, self.chosen = tab, [(0, 0, 0, 0)]
         elif (spot := self.spot(x, y)) and command["button"] == "right":
+            if not any(min(spot) < 0 or a <= spot[0] <= c and b <= spot[1] <= d for a, b, c, d in self.chosen):
+                self.choose(spot)
             self.menus = [("cell",)]
         elif spot:
             self.choose(spot)
@@ -336,12 +338,18 @@ class SmallWriter(SmallOffice):
             self.ends = [[n, i - i % IN_LINE]] * 2
         elif keys == "ctrl+up":
             self.ends = [[n if i else max(0, n - 1), 0]] * 2
+        elif keys == "ctrl+down":
+            self.ends = [[min(n + 1, len(self.text) - 1), 0]] * 2
         elif keys in ("end", "shift+end"):
             end = [n, min(i - i % IN_LINE + IN_LINE, len(self.text[n]))]
             self.ends = [self.ends[0] if keys == "shift+end" else end, end]
         elif keys == "ctrl+shift+down":
             n += i == len(self.text[n])
             self.ends = [self.ends[0], [n, len(self.text[n])]]
+        elif keys == "ctrl+shift+up":
+            self.ends = [self.ends[0], [n if i else max(0, n - 1), 0]]
+        elif keys == "shift+left":
+            self.ends = [self.ends[0], [n, i - 1] if i else [n - 1, len(self.text[n - 1])]]
         else:
             super().press(keys)
 
