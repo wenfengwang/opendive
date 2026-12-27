@@ -62,6 +62,7 @@ def record(row: Row, stage: Stage, folder: Path, clips: Sequence[Clip], codec: C
     ended: list[str] = []
     pointer = [rng.randrange(200, SIZE[0] - 200), rng.randrange(200, SIZE[1] - 200)]
     stage.begin(row)
+    stage.shuffle(row, random.Random(f"{seed}/{row['id']}/dock"))
     person = Person(eyes, rng)
 
     def work(session: episode.Session) -> None:
@@ -89,7 +90,7 @@ def record(row: Row, stage: Stage, folder: Path, clips: Sequence[Clip], codec: C
         "task": row["id"], "request": row["request"], "ended": ended[0] if ended else "limit", "problem": hands[0].problem, "missed": hands[0].missed,
         "done": stands and not lacks, "unasked": {k: v for k, v in changed.items() if k not in wanted},
         "missing": lacks, "left": stage.left,
-        "seconds": log.all("end")[0]["t"], "log": eventlog.check(log), "pointer": log.header["pointer"], "notes": hands[0].notes, "dead": person.dead, "shares": hands[0].shares, "seed": seed,
+        "seconds": log.all("end")[0]["t"], "log": eventlog.check(log), "pointer": log.header["pointer"], "notes": hands[0].notes, "dead": person.dead, "shares": hands[0].shares, "seed": seed, "dock": stage.order,
         "windows": [min(b[0] for b in person.windows), min(b[1] for b in person.windows), max(b[2] for b in person.windows), max(b[3] for b in person.windows)] if person.windows else [0, 0, *SIZE],
     }
     (folder / "result.json").write_text(json.dumps(out, ensure_ascii=False) + "\n", encoding="utf-8")

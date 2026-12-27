@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from closed_loop.apps import Ubuntu
+from desktops import dock
 from desktops.desktop import Desktop
 from desktops.voice import RATE, Clip, clip_id
 from PIL import Image
@@ -142,6 +143,35 @@ def test_a_page_that_is_open_already_is_not_clicked():
     assert clicks(page, button) == ["click on View", "click on Close page"]
     page["selected"] = False
     assert clicks(page, box) == ["click on View", "click on Wrap"]
+
+
+def test_a_program_is_clicked_where_the_dock_shows_it_now(monkeypatch):
+    shown = {"a.desktop": dock.Icon([0, 33, 70, 97], True), "b.desktop": dock.Icon([0, 169, 70, 233], True), "Trash": dock.Icon([0, 308, 70, 372], True), "Paper": dock.Icon([0, 240, 70, 304], False)}
+    monkeypatch.setattr(dock, "icons", lambda desktop: shown)
+    where = lambda name: moves(Program([]), {"steps": [{"dock": name}]})[0].action.point[1] * SIZE[1] / 1000
+    assert 169 < where("b.desktop") < 233 and 240 < where("running") < 304
+    with pytest.raises(Stuck, match="c.desktop is not in the dock"):
+        where("c.desktop")
+
+
+def test_the_dock_keeps_what_the_steps_need_and_a_closed_program_stays_out_of_it(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(dock, "icons", lambda desktop: {"a.desktop": dock.Icon([0, 33, 70, 97], True), "open.desktop": dock.Icon([0, 101, 70, 165], False)})
+    monkeypatch.setattr(dock, "programs", lambda desktop: dict.fromkeys(["a.desktop", "b.desktop", "c.desktop", "open.desktop"], ""))
+    monkeypatch.setattr(dock, "shuffle", lambda desktop, rng, keep, among, room: asked.append(({*keep}, {*among}, room)) or ["b.desktop"])
+    kept = {"kept": {"setting org/gnome/shell favorite-apps": "['b.desktop']", "wrap": 1}}
+    monkeypatch.setattr(Program, "ask", lambda program, what, **more: {"usual": {"setting org/gnome/shell favorite-apps": "['a.desktop', 'b.desktop']"}, "left": 0, "noise": []} | kept, raising=False)
+    (tmp_path / "start.json").write_text(json.dumps({"name": ""}))
+    (tmp_path / "idle.json").write_text(json.dumps({"kept": {}, "moving": []}))
+    stage = Stage(program := Program([]), program, tmp_path)
+    stage.start, stage.saves, stage.cover = {"name": ""}, (), None
+    steps = {"steps": [{"dock": "running"}], "then": [{"steps": [{"dock": "b.desktop"}]}]}
+    stage.shuffle(steps | {"view": "hidden"}, random.Random(1))
+    stage.shuffle(steps | {"view": "closed"}, random.Random(1))
+    assert asked == [({"b.desktop"}, {"a.desktop", "b.desktop", "c.desktop"}, 1), ({"b.desktop"}, {"a.desktop", "b.desktop"}, 1)]
+    assert stage.end() == {"wrap": [None, 1]}
+    kept["kept"]["setting org/gnome/shell favorite-apps"] = "['b.desktop', 'c.desktop']"
+    assert "setting org/gnome/shell favorite-apps" in stage.end()
 
 
 def test_a_number_is_clicked_on_its_digits():
@@ -370,7 +400,7 @@ def test_a_recording_becomes_a_session(ran, tmp_path, codec):  # noqa: F811
     for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
         Image.new("RGB", (64, 100), colour).save(folder / f"{number}.png")
     notes = {"1": {"what": "click beside Wrap", "slip": "missed", "learn": False}, "3": {"what": "click on Wrap", "box": [100, 100, 300, 160]}}
-    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False}))
+    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False, "dock": ["a.desktop"]}))
     row = {"id": "wrap", "clip": clip_id("Click."), "program": "mail", "kind": "set", "lang": "en", "request": "Click.", "sources": [], "says": False, "view": "front"}
     out = sessions.convert(row, folder, {row["clip"]: clips}, tmp_path, codec, "list")
     assert [(type(unit.reply.action), unit.learn) for unit in out.units if unit.reply.action] == [(Click, False), (Click, True), (Status, True)]

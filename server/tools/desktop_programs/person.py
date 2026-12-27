@@ -11,11 +11,12 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from typing import Any
 
+from desktops import dock
 from desktops.desktop import Desktop
 from sd_server.native.format import Action, Click, Drag, Hover, Press, Scroll, TypeText, to_commands, to_grid
 
 from .eyes import Box, Eyes, Row, calm, digits
-from .steps import MENU, above, find, front, label, seen, some, spot
+from .steps import MENU, OPEN, above, find, front, label, seen, some, spot
 
 SIZE = (1920, 1080)
 # For how many units at most somebody waits for what a click opens, for what the last click changes, and for a program to start.
@@ -24,8 +25,6 @@ OPENING, LAST, STARTING = 8, 2, 25
 MOST_SCROLLS, MOST_TICKS, TICK_PIXELS = 14, 10, 55
 SHOWN = ("on", "checked", "pressed", "selected", "expanded", "text", "value", "name")
 TOP = 29
-# Where the button of each program is at the left side of the screen, and that of the first running one that has no place of its own there.
-DOCK = {"files": 201, "thunderbird": 133, "codium": 268, "vlc": 336, "gimp": 404, "running": 816}
 # A thing that is close to the edge of what can be scrolled is still too far away.
 EDGE = 12
 # How far beside a thing the pointer may be to scroll it into view.
@@ -208,6 +207,13 @@ class Person:
             yield from self.do(Scroll("y", (-1 if away > 0 else 1) * max(1, min(MOST_TICKS, round(abs(away) / TICK_PIXELS)))), "scroll the text", None, 1)
         raise Stuck(f"{step['words'][:40]!r} does not come into view")
 
+    def icon(self, program: str) -> Box:
+        """Where the dock shows a program now, or the first one that is only there because it is open."""
+        for name, icon in dock.icons(self.eyes.desktop).items():
+            if name == program or program == OPEN and not icon.own:
+                return icon.box
+        raise Stuck(f"{program} is not in the dock")
+
     def step(self, step: Row, following: Row | None = None) -> Moves:
         """One step. It is over when the thing for the following one can be seen, or, with `gone`, when neither the window in front nor one with a title like that is there any more. With `undo` false it cannot be taken back."""
         if step.get("unless") and find(self.now, step["unless"]):
@@ -223,8 +229,8 @@ class Person:
             opened = lambda look: not any(w["title"] == title or re.search(step["gone"], w["title"]) for w in look["windows"])
         end = {"until": opened, "patience": patience}
         if "dock" in step:
-            y = DOCK[step["dock"]]
-            yield from self.do(Click(self.point([15, y - 22, 55, y + 22])), f"click on {step['dock']} at the side", opened, STARTING)
+            left, top, right, bottom = self.icon(step["dock"])
+            yield from self.do(Click(self.point([left + 15, top + 10, right - 15, bottom - 10])), f"click on {step['dock']} at the side", opened, STARTING)
             return
         if do == "press":
             yield from self.do(Press(step["keys"]), step.get("what", f"press {step['keys']}"), **end)
