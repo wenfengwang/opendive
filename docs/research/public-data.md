@@ -168,6 +168,14 @@ Which recordings these are isn't said here, because the people who make training
 
 **No public recording and no public screenshot goes into a list before an open model has looked at all of its screens.** This also holds for the parts of AgentNet and OS-Atlas-data that haven't been in any list yet. The [commands that write sessions](public-sessions.md#how-to-redo-it) leave out every recording with a screen that nobody has looked at.
 
+### Captchas
+
+**A model must not learn to pass for a human.** So a recording with a captcha is left out as a whole: a box such as "I'm not a robot", a puzzle, or a page that checks whether the visitor is human ([`captchas.py`](../../server/tools/public_data/captchas.py)). This also happens when sessions are made, so the counts on this page don't show it.
+
+- **In the goals:** 16 of AgentNet's 22,625 goals name a captcha.
+- **On the screens:** an open vision model looks for one on every screen. We tried it on these 16 recordings and on 12 others in which an open model had described such a step. It found a captcha in all 28. It also said yes for 4 of 160 others, 80 of them with people who sign in somewhere. None of the 4 has a captcha: one shows a test of the microphone, for example. Claude looked at these pictures, and no person has.
+- **Trainings have used some of them.** The list of the [fourth training](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8095817660) had 21 sessions with a captcha: 8 from 4 of these recordings, and 13 with a single click on a screenshot of OS-Atlas-data. They aren't used any more.
+
 ### AgentNet
 
 | Tasks left out | Count | Why |
