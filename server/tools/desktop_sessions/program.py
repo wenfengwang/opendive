@@ -27,6 +27,7 @@ import random
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from itertools import chain
 from typing import Any, Literal
 from urllib.parse import parse_qs
@@ -414,8 +415,7 @@ class Program:
             if not (self.speaking or more):
                 self.notes[self.unit] = {"held": True}
             return []
-        steps = self.steps(task, obs)
-        ways = self.best(steps, obs)
+        ways = self.best(self.steps(task, obs), obs)
         self.toward = [*task.toward] if isinstance(task, Look) else []
         if not ways:
             return []
@@ -446,7 +446,7 @@ class Program:
             name, click = aim(wanted, obs), isinstance(wanted, tasks.Click)
             if name in unseen(obs):
                 name, click = around(name, obs), False
-            at = middle(obs.rects[name]) if click or not any(isinstance(way, tasks.Scroll) for way in steps) else resting(name, obs, self.rng)
+            at = resting(name, obs, self.rng) if not click and self.scrolls(name, task, obs) else middle(obs.rects[name])
             note = {"target": name, "box": [to_grid(value, side) for value, side in zip(obs.rects[name], SCREEN * 2)]} | ({"mark": {"undo": False}} if is_final(name, obs) else {})
             fitting = [slip for slip in self.slips if click or slip == "alike" and name == GRID] if re.fullmatch(self.at, name) else []
             slips = fitting if fitting and not self.failed and self.rng.random() < SLIP_NOW else []
@@ -473,6 +473,11 @@ class Program:
 
     def steps(self, task: tasks.Task, obs: Obs) -> list[tasks.Action]:
         return task.next_actions(obs)
+
+    def scrolls(self, name: str, task: tasks.Task, obs: Obs) -> bool:
+        """Whether a scroll comes next once the pointer is there. A task may name only the move, and other moves make buttons show."""
+        there = replace(obs, state=obs.state | {"os": obs.state["os"] | {"pointer": name}})
+        return any(isinstance(way, tasks.Scroll) for way in self.steps(task, there))
 
     def pointed(self, ways: list[tasks.Action], obs: Obs) -> list[tasks.Action]:
         """Before the first scroll comes a move to what is to be scrolled, even if the pointer happens to be there."""

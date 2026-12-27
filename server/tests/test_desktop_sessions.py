@@ -675,6 +675,14 @@ def test_for_scrolling_the_pointer_goes_anywhere_on_the_list_but_not_to_a_messag
     assert resting("app.list", replace(obs, rects=rects | {"os.note": (0, 0, 1300, 700)}), random.Random(1)) == (800, 400)
 
 
+@pytest.mark.parametrize("wanted", [[tasks.Scroll(1)], [click("app.two")]])
+def test_it_asks_what_comes_after_a_move_to_know_what_the_move_is_for(codec, wanted):
+    page = Page([[tasks.MoveTo(("app.list",))]], lambda page, action: None, last=1, rects=BUTTONS | {"app.list": (300, 88, 1280, 720)})
+    page.task = replace(page.task, next_actions=lambda obs: wanted if obs.state["os"]["pointer"] == "app.list" else page.steps[0])
+    [move] = page.do(model(page, codec), 1)
+    assert isinstance(move, Hover) and (move == Hover((617, 561))) == (wanted != [tasks.Scroll(1)])
+
+
 def test_what_nobody_can_know_comes_last(codec):
     page = Page([[tasks.Key(("e",)), tasks.Scroll(1), tasks.MoveTo(("app.two",))], [tasks.Key(("a+ctrl",))], []], lambda page, action: setattr(page, "number", page.number + 1), last=2)
     first, *then = page.do(model(page, codec), 3)
