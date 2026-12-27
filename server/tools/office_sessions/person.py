@@ -2574,19 +2574,21 @@ class Person:
         self.know(line["changes"])
         self.by_hand += line["by_hand"]
         wanted, now = [*self.by_hand, *steps_in(line["goal"])], self.todo[0] if self.todo else None
+        # The same command given again takes back what it did, so both steps can look the same.
+        self.past = [one for one in self.past if one[:2] not in line["undone"]]
         done = [(file, step) for file, step, _ in self.past]
         self.todo = sorted((one for one in wanted if one not in done), key=lambda one: (one not in self.by_hand, one != now))
         self.before |= {(file, str(step["at"])): before for file, step, before in self.past if (file, step) in line["over"]}
         if over or now not in self.todo or line["by_hand"] or any(one not in [*wanted, *line["over"]] for one in done):
-            return self.instead(wanted, line["over"], line["undone"])
+            return self.instead(wanted, line["over"])
         self.past = [one for one in self.past if one[:2] in wanted]
         return None
 
-    def instead(self, wanted: Sequence[tuple[str, Row]], over: Sequence[tuple[str, Row]], undone: Sequence[tuple[str, Row]]) -> Moves:
-        """Leaves what is open, takes back what nobody wants any more, and goes on with the rest. What is written `over`, or `undone` by hand, is not taken back with a key."""
+    def instead(self, wanted: Sequence[tuple[str, Row]], over: Sequence[tuple[str, Row]]) -> Moves:
+        """Leaves what is open, takes back what nobody wants any more, and goes on with the rest. What is written `over` is not taken back with a key."""
         self.now, self.given, self.stays, self.since = self.eyes.look(), False, None, 0
         off: dict[str, int] = {}
-        gone = [(file, step) for file, step, _ in self.past if (file, step) not in [*wanted, *over, *undone]]
+        gone = [(file, step) for file, step, _ in self.past if (file, step) not in [*wanted, *over]]
         for file, step, before in self.past:
             if (file, step) in gone:
                 off.setdefault(file, before)

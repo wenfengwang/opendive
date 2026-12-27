@@ -1055,8 +1055,9 @@ def test_what_is_still_selected_gets_another_value_right_away(codec, monkeypatch
         assert office.looks["One", 1, 1, "BackgroundColor"] == "Teal" and not left and "Undo" not in office.given and not hand.problem and not hand.missed
 
 
-def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch):
-    plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [step("Italic", {"cells": "B2"}, Italic=False)]}]
+@pytest.mark.parametrize("back", [step("Italic", {"cells": "B2"}, Italic=False), step("Italic", {"cells": "B2"})])
+def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch, back):
+    plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [back]}]
     for seed in range(4):
         line = {"kind": "drop", "text": "no not the italics after all", "when": {"done": 2, "into": False}, "undo": [0], "back": plain, "changes": task(SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[SECOND]]}}
         office, _, hand, _ = talked(codec, monkeypatch, both(line), seed)
