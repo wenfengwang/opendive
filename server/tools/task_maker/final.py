@@ -5,13 +5,27 @@ Our own tests have the same kinds of changes, so make.py never picks them. They 
 click in a sentence of its own (desktop_sessions/final.py).
 """
 
+from functools import partial
 from types import SimpleNamespace
 
-from closed_loop.tasks import Click, Obs
+from closed_loop.tasks import Action, Click, Key, Obs
 from closed_loop.tasks_world import calendar as cal, chat, mail
-from closed_loop.tasks_world.core import fill
+from closed_loop.tasks_world.core import fill, focus
 
 from .operations import OPERATIONS, Operation
+
+
+def called(w, person: str) -> str:
+    """What somebody types to find a person."""
+    name = w.people[person]["name"]
+    return name.split()[0] if w.lang == "en" else name
+
+
+def sent(o: Obs, route: str, field: str, button: str) -> list[Action]:
+    """Enter sends only while the field has the focus, and a new message that arrives can take it away."""
+    if route != "enter":
+        return [Click((button,))]
+    return [Key(("enter",))] if focus(o) == field else [Click((field,))]
 
 
 class Prepared(Operation):
@@ -41,7 +55,7 @@ class Send(Write):
         return {"add": {"chat.sent": [{"to": conversation, "text": text}]}}
 
     def step(self, w, o, route, **a):
-        return super().step(w, o, route, **a) or [Click(("chat.send",))]
+        return super().step(w, o, route, **a) or sent(o, route, "chat.composer", "chat.send")
 
 
 class ThreadWrite(Prepared):
@@ -62,7 +76,7 @@ class ThreadSend(ThreadWrite):
         return OPERATIONS["chat_answer"].goal(w, message=message, text=text)
 
     def step(self, w, o, route, **a):
-        return super().step(w, o, route, **a) or [Click(("chat.th_send",))]
+        return super().step(w, o, route, **a) or sent(o, route, "chat.th_composer", "chat.th_send")
 
 
 class ReplyWrite(Prepared):
@@ -93,13 +107,38 @@ class ReplySend(ReplyWrite):
         return super().step(w, o, route, **a) or [Click(("mail.c_send",))]
 
 
+class NewWrite(Prepared):
+    app, look = "mail", True
+
+    def goal(self, w, person, subject, body):
+        return {"set": {"mail.draft.to": [w.people[person]["email"]], "mail.draft.subject": subject, "mail.draft.body": body}}
+
+    def step(self, w, o, route, person, subject, body):
+        if (nav := mail.compose_for(o, "new", None, None)) is not None:
+            return nav
+        c = mail.M(o)["compose"]
+        for left in (mail.recipient(o, w.people[person]["email"], called(w, person)), fill(o, "mail.c_subject", c["subject"], subject), fill(o, "mail.c_body", c["body"], body, exact=False)):
+            if left is not None:
+                return left
+        return []
+
+
+class NewSend(NewWrite):
+    look = False
+
+    def goal(self, w, person, subject, body):
+        return {"add": {"mail.sent": [{"kind": "new", "to": w.people[person]["email"], "subject": subject, "body": body}]}}
+
+    def step(self, w, o, route, **a):
+        return super().step(w, o, route, **a) or [Click(("mail.c_send",))]
+
+
 class Guests(Prepared):
     app, look = "calendar", True
 
     def left(self, w, o, event, people, remind=None):
         nav = cal.editor_open(o, event)
-        typed = SimpleNamespace(first=lambda person: w.people[person]["name"].split()[0] if w.lang == "en" else w.people[person]["name"])
-        return nav if nav is not None else cal.edit_fields(o, guests=tuple(people), notify=remind, lg=typed)
+        return nav if nav is not None else cal.edit_fields(o, guests=tuple(people), notify=remind, lg=SimpleNamespace(first=partial(called, w)))
 
     def holds(self, o, event, people, remind=None):
         c = o.state.get("calendar", {})
@@ -208,6 +247,8 @@ FINAL: dict[str, Operation] = {
     "thread_send": ThreadSend(),
     "mail_write": ReplyWrite(),
     "mail_send": ReplySend(),
+    "new_write": NewWrite(),
+    "new_send": NewSend(),
     "guests": Guests(),
     "invite": Invite(),
     "empty_ask": EmptyAsk(),

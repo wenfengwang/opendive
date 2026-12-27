@@ -414,6 +414,7 @@ def learn(model: Model, optimizer, parts: list[dict[str, Any]], rates: Sequence[
     """One update with the batches that this card takes in it. All cards have to call it together.
 
     Returns the counts of judge() on this card, and the length of the gradient of each group of the optimizer before it was cut to clip.
+    Each batch then has the loss of its learned tokens, too.
     """
     import torch
 
@@ -421,6 +422,7 @@ def learn(model: Model, optimizer, parts: list[dict[str, Any]], rates: Sequence[
     for part in parts:
         loss, _, added = judge(model.scores(part), part)
         objective(loss, part["weights"], tokens).backward()
+        part["loss"] = loss.detach()
         counts += added
     over_cards(model.gradient)
     norms = [torch.nn.utils.clip_grad_norm_(group["params"], clip, error_if_nonfinite=True) for group in optimizer.param_groups]

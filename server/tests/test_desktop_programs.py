@@ -5,6 +5,7 @@ import random
 import sys
 import threading
 from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -20,7 +21,7 @@ from sd_server.native.session_file import StoredUnit, check, write
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 
-from desktop_programs import checks, pace, sessions
+from desktop_programs import alone, checks, pace, sessions
 from desktop_programs.eyes import Eyes
 from desktop_programs.pace import Pace
 from desktop_programs.person import SIZE, Person, Stuck
@@ -176,6 +177,17 @@ def test_the_dock_keeps_what_the_steps_need_and_a_closed_program_stays_out_of_it
     assert stage.end() == {"wrap": [None, 1]}
     kept["kept"]["setting org/gnome/shell favorite-apps"] = "['b.desktop', 'c.desktop']"
     assert "setting org/gnome/shell favorite-apps" in stage.end()
+
+
+def test_every_try_of_a_task_has_the_same_dock(monkeypatch, tmp_path):
+    drawn = []
+    for name in ("Desktop", "Eyes"):
+        monkeypatch.setattr(alone, name, lambda *given, **more: nullcontext())
+    monkeypatch.setattr(alone, "Stage", lambda *given: SimpleNamespace(begin=lambda row: None, shuffle=lambda row, rng: drawn.append(rng.random())))
+    for row in ({}, {"dock": "1/a/dock"}, {"dock": "1/a/dock"}):
+        with alone.ready(alone.Task({"id": "a", "image": "programs"} | row, tmp_path)):
+            pass
+    assert drawn == [random.Random("1/a/dock").random()] * 2
 
 
 def test_a_number_is_clicked_on_its_digits():

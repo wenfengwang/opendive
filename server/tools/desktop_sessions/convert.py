@@ -57,6 +57,13 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
+def dock(made: Mapping[str, Any]) -> dict[str, list[str]]:
+    """The programs in the dock in their order, if the task has a dock of its own. On the web desktop it is called `bar`."""
+    start = made["start"] if isinstance(made.get("start"), dict) else {}
+    order = start["bar"].split(",") if "bar" in start else start.get("dock")
+    return {"dock": order} if order else {}
+
+
 def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
     """What the model wrote in each unit."""
     return [codec.read_reply(codec.split(codec.tokenizer.encode(step["wrote"], add_special_tokens=False))) for step in log.all("model.step")]
@@ -220,5 +227,6 @@ def convert(name: str, folder: Path, clips: Path, out: Path, codec: Codec, train
             **{name: row[name] for name in ("allowed", "useless", "handover", "from", "astray", "dead", "early") if name in row},
             **({name: made[name] for name in ("app", "functions", "begins", "pair", "look", "nothing") if name in made} if made and "functions" in made else {}),
             **({"final": made["final"]} if made and "final" in made else {}),
+            **dock(made or {}),
         },
     )

@@ -80,6 +80,24 @@ The open model wrote 4,172 sentences for all this. It then judged each one again
 
 A program that reads only the finished sessions checked that no new action comes after any "stop", and that in the other sessions every action is there as recorded.
 
+### "Stop" in any finished session
+
+The sessions above are put together from the recordings of AgentNet. [`stops.py`](../../server/tools/public_data/stops.py) lets the user say "stop" in the middle of any finished session, whatever program it was recorded in. It cuts the session between two steps and uses its own pictures and its own sound. Only what the user says is new.
+
+| The user | What the model does | Sessions |
+| --- | --- | ---: |
+| says "stop", is quiet for 2 to 6 seconds, and says "go on" | Nothing, and then the next step | 190 |
+| says "stop", and then talks to somebody else, or to themselves | Nothing | 120 |
+| says "stop", and that the rest isn't needed any more | After a second of quiet, it says that it's done. What has been done stays | 90 |
+| says "stop", and after 2 to 6 seconds what they want instead | Nothing, and then the new thing | 218 |
+| says something short and hurried that isn't for the computer, like "Be right there" | It works on | 110 |
+
+- **Why:** in our lists, most users who say "stop" say in the same breath what to do next: something else, the same without one part, or take everything back. In the list of the fifth main training, the model then holds still until they speak again in 22% of the sessions in which something is left to do. With these 728, it's 70%.
+- **The 218 were made from such sessions:** only the pause between "stop" and the rest is new.
+- **They are about** our own desktops, LibreOffice, other real programs and small applications. 371 are in Mandarin and 357 in English.
+- **The open model was asked six times about each sentence** that ends the work or isn't for the computer, three of them after thinking. It had to be right at least five times. "Never mind" and similar words are left out there, because they could also mean that something should be undone.
+- **No model has learned from them yet.** Whether they help is what a small training has to show.
+
 ## What we noticed about the recordings
 
 - **The tool that recorded AgentNet can cover the last screen.** In 53 of 4,124 tasks its own window hides the result, so a model would learn to end a task when it sees that window. These tasks are left out.
@@ -106,7 +124,12 @@ python -m public_data remarks remarks.jsonl --url $MODEL
 python -m public_data plan plan.jsonl said.jsonl --sessions $OUT/list.jsonl --speech $SPEECH --remarks remarks.jsonl --count 800
 python -m voices.speak said.jsonl said
 python -m public_data midway plan.jsonl $OUT --sessions $OUT/list.jsonl --speech $SPEECH --said said --name midway --tokenizer $TOKENIZER
+
+python -m public_data remarks orders.jsonl --kinds stop rest "go on" shout --named --url $MODEL
+python -m public_data stops orders-plan.jsonl $STOPS --sessions list.jsonl --said orders-said --name stops
 ```
+
+`stops` takes a list from before background noise is added, and a plan with a row for each new session. The docstring of `write` says what is in it. The program that wrote our plan is not in the repository.
 
 `parts --turns` takes a table of the steps that went to a [wrong place](public-sessions.md#recordings-with-a-wrong-turn). It uses only these places, and asks for what the person did right after leaving them.
 

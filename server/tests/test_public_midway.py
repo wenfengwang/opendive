@@ -224,6 +224,26 @@ def test_talk_must_not_sound_like_an_order(monkeypatch, kind, text, want):
     assert midway.judged(midway.Judge("http://model", 0), {"lang": "en", "kind": kind, "text": text}) == {"lang": "en", "kind": kind, "text": text} | want
 
 
+@pytest.mark.parametrize("kind, text, fault", [
+    ("rest", "Hey, stop, that's all", None), ("rest", "Hey, stop", "could mean something else"), ("stop", "Hey, stop", None), ("stop", "Hey, stop, that's all", "could mean something else"),
+])
+def test_only_who_says_so_leaves_the_rest(monkeypatch, kind, text, fault):
+    model = Model()
+
+    def ask(url, images, question, *more, **other):
+        return [{"answer": "that's all" in question}] * midway.VERDICTS if midway.LEAVES_THE_REST in question else model(url, images, question, *more, **other)
+
+    monkeypatch.setattr(midway.open_model, "ask", ask)
+    assert midway.judged(midway.Judge("http://model", 0), {"lang": "en", "kind": kind, "text": text})["fault"] == fault
+
+
+@pytest.mark.parametrize("lang, word", [("en", '"stop"'), ("zh", "“停”")])
+@pytest.mark.parametrize("kind, named, least, most", [("stop", True, 200, 200), ("stop", False, 20, 70), ("rest", False, 200, 200), ("shout", False, 1, 40)])
+def test_how_many_questions_demand_the_word(lang, word, kind, named, least, most):
+    questions = midway.orders(kind, lang, random.Random(1), named)
+    assert least <= sum(word in next(questions) for _ in range(200)) <= most
+
+
 def test_no_unit_ends_while_talk_sounds_like_an_order():
     plan = order("word", "word")
     plan["said"][0] |= {"text": "Stop signs are everywhere.", "sounds": "Stop", "settles": "Stop signs"}
