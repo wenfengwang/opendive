@@ -1632,7 +1632,10 @@ class Person:
         return dialogs(self.now)[-1]
 
     def length(self, hundredths: int) -> str:
-        return f"{hundredths / 1000:g} cm" if hundredths % 2540 and not hundredths % 100 else f"{hundredths / 2540:.4g}\""
+        # LibreOffice shows inches with two digits, and an earlier length is written as it was shown.
+        inches = round(hundredths / 2540, 2)
+        inches = inches if abs(inches * 2540 - hundredths) <= 1 else hundredths / 2540
+        return f"{hundredths / 1000:g} cm" if hundredths % 2540 and not hundredths % 100 else f"{inches:.4g}\""
 
     def wrongly(self, moves: Moves, slip: str) -> Moves:
         """Makes moves that nobody should learn, on the shortest ways and with nothing else going wrong."""
