@@ -30,6 +30,7 @@ OSWORLD, OFFICE, UBUNTU, UNSEEN = "OSWorld", "LibreOffice", "Ubuntu desktop", "P
 MADE_APPS = "Applications that a model wrote and no training has shown"
 NOBODY, POPUPS, TURNS = "Nobody speaks", "Nobody speaks, and something new comes up", "The user changes their mind"
 IN_TURN = "The user asks for one thing after another"
+POOL = "Our own requests, with all that the user says in between"
 LEFT_OPEN = "Something is left open, or can't be done"
 
 RULES = """Operate the desktop to complete the user request. The image shows the current screen. Use the visible result of previous actions. Return exactly ONE action, the next one, on one line, no explanation:
