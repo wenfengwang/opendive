@@ -344,7 +344,7 @@ class Settings(Turner):
         """The switches in the same window that none of these changes is about."""
         keys, names = {k for c in but for k in self.switch(c).keys}, {self.switch(c).name for c in but}
         return [s for s in switches.SWITCHES if s.app == "settings" and (s.at == "nautilus") == (like.at == "nautilus") and s.daily and not s.left_out and s.name not in switches.LAST and s.id not in self.picker.kept_out.get("settings", ())
-                and not s.keys & keys and not any({s.name, name} == switches.APART for name in names)]
+                and not s.keys & keys and not any({s.name, name} in switches.APART for name in names)]
 
     def fresh(self, keep: list[Row], here: Row, last: bool, instead: Row | None = None) -> Row:
         like = self.switch(here)
@@ -576,7 +576,7 @@ def shares(said: str, request: str) -> bool:
 def unsaid(said: str, lang: str, line: Row, first: str, early: bool | None, stop: bool | None, typed: list[Any], request: str) -> str:
     """What is wrong with the words themselves, or nothing."""
     kind, size = line["kind"], len(re.findall(r"[\u4e00-\u9fff]|[^\W_\u4e00-\u9fff]+", said))
-    if kind == "nothing" and re.match(HALT[lang], said, re.IGNORECASE):
+    if kind in ("nothing", "add") and re.match(HALT[lang], said, re.IGNORECASE):
         return "it sounds at first as if the work had to end"
     if line["how"] in ("aside", "remark") and shares(said, request):
         return "it is about the work on the screen"
