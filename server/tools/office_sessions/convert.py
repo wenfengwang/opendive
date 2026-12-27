@@ -94,6 +94,18 @@ def after_slips(stored: Sequence[StoredUnit]) -> list[StoredUnit]:
     return out
 
 
+def closed_again(stored: Sequence[StoredUnit]) -> list[StoredUnit]:
+    """It was wrong to open a menu that is closed again with nothing chosen from it."""
+    out, opened = [*stored], None
+    for n, unit in enumerate(stored):
+        if unit.reply.action:
+            what = unit.info.get("what", "")
+            if opened is not None and what.startswith("close the menu"):
+                out[opened] = replace(out[opened], learn=False)
+            opened = n if what.startswith("open the menu") else None
+    return out
+
+
 def after_failing(stored: Sequence[StoredUnit], what: str) -> list[StoredUnit]:
     """The units with what can be seen after the last step has failed, and without anything to learn until somebody has seen it."""
     out, waits = [], False
@@ -155,7 +167,7 @@ def convert(name: str, folder: Path, row: Row, clips: Sequence[tuple[Path, str]]
     waited = needless(log, stored, [max(word["end"] for word in said if word["line"] == number) for number in {word["line"] for word in said}])
     stored = prompt([replace(unit, learn=False) if n in waited else unit for n, unit in enumerate(stored)])
     useless = idle(stored, out)
-    stored = after_slips(without_waiting([replace(unit, learn=False, info=unit.info | {"idle": True}) if n in useless else unit for n, unit in enumerate(stored)]))
+    stored = after_slips(without_waiting(closed_again([replace(unit, learn=False, info=unit.info | {"idle": True}) if n in useless else unit for n, unit in enumerate(stored)])))
     if fails := row.get("fails"):
         stored = after_failing(stored, FAILED[fails["how"]])
     spoken = [read_clip(*clip) for clip in clips]

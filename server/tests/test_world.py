@@ -8,10 +8,12 @@ from pathlib import Path
 import pytest
 
 from closed_loop import policy
-from closed_loop.tasks import S2, TASKS, WORLD, Click, Key, Obs, Say, Scroll, Type
+from closed_loop.tasks import S2, TASKS, WORLD, Click, Key, MoveTo, Obs, Say, Scroll, Type
 from closed_loop.tasks_world import AskPoint, GoalVariant, WorldTask, mentions
+from closed_loop.tasks_world.chat import shown
 from closed_loop.tasks_world.core import APPS, DATA, LEVELS, Goal, fill, guarded, tok
 from closed_loop.tasks_world.cross import chain
+from closed_loop.tasks_world.docs import selected_block
 from closed_loop.tasks_world.shop import sorted_by
 from closed_loop.worker import select
 
@@ -230,6 +232,22 @@ def test_a_change_to_the_document_leaves_the_other_lines_alone(lang):
     assert done("docs_bold_title", [bold[0], *old[1:]]) and not any(done("docs_bold_title", b) for b in (old, bold, [bold[0], bold[1], *old[2:]]))
     assert done("docs_heading", change(old, 8, type="h2")) and not any(done("docs_heading", b) for b in (old, change(old, 8, 9, type="h2")))
     assert done("docs_replace", swapped) and not any(done("docs_replace", b) for b in (old, swapped[:-1], [*swapped[:-1], old[-1]]))
+
+
+def test_the_reference_scrolls_until_the_buttons_of_a_message_can_be_seen():
+    page = lambda *more: obs({"chat": {"active": "ch_general", "list": ["g2", "g3", "g4"]}}, ["chat.msg_g3", "chat.msg_g4", "chat.more_g4", *more])
+    assert shown(page(), "ch_general", "g3") == [MoveTo(("chat.msgs",)), Scroll(-1)] and shown(page("chat.more_g3"), "ch_general", "g3") is None
+
+
+def test_the_reference_selects_a_paragraph_that_takes_two_lines():
+    end = len(doc("en")[3]["text"])
+
+    def then(start, stop, block=3):
+        page = {"blocks": doc("en"), "focus": True, "sel": {"block": 3, "endBlock": block, "start": start, "end": stop, "collapsed": (start, block) == (stop, 3)}}
+        return selected_block(obs({"docs": page}, ["docs.b_3"]), 3)
+
+    assert [then(20, 20), then(0, 0), then(0, 40)] == [[Key(("home",))], [Key(("shift+end",))], [Key(("shift+down",))]]
+    assert then(0, end) is None and then(0, 0, block=4) == then(5, 40) == [Key(("home",))]
 
 
 @pytest.mark.parametrize("lang", ["en", "zh"])

@@ -192,6 +192,6 @@ def convert(row: Row, folder: Path, clips: Mapping[str, Path], out: Path, codec:
             **({"requests": requests, "tasks": [part["id"] for part in parts], "kinds": [part["kind"] for part in parts]} | taken_back(parts, heard) if len(parts) > 1 else {}),
             "timing": "recorded", "agent": "desktop_programs", "task": row["id"], "app": row["program"], "kind": row["kind"], "begins": row["view"],
             "astray": [called(step) for part in parts for place in part.get("astray", ()) for step in place["open"]],
-            "names the function": row["says"], "pointer": result["pointer"], **dead, **{name: row[name] for name in ("where", "stays open") if name in row},
+            "names the function": row["says"], "pointer": result["pointer"], "dock": result["dock"], **dead, **{name: row[name] for name in ("where", "stays open") if name in row},
         },
     )

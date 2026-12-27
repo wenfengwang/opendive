@@ -8,19 +8,23 @@ from typing import Any
 from urllib.parse import urlencode
 
 from closed_loop.apps import WebApp
-from closed_loop.tasks import Action, Obs, Task
-from closed_loop.tasks_world.core import active, guarded, to_app
+from closed_loop.tasks import Action, Key, Obs, Task
+from closed_loop.tasks_world.core import active, focus, guarded, to_app
 from task_maker.final import Prepared, known
-from task_maker.tasks import PAGE, missing, world, wrong
+from task_maker.tasks import PAGE, at_first, missing, world, wrong
 from task_pool.facts import facts
 
 QUIET_SECONDS = 1.0
 BETWEEN_SECONDS = (1.0, 12.0)
 BUTTONS = ("chat.send", "chat.th_send", "mail.c_send", "mail.empty_ok")
+# Enter sends what is written there.
+FIELDS = ("chat.composer", "chat.th_composer")
 
 
 def is_final(name: Any, obs: Obs) -> bool:
-    """Whether a click on this can't be taken back."""
+    """Whether a click on this, or this key, can't be taken back."""
+    if isinstance(name, Key):
+        return name.keys[0] == "enter" and focus(obs) in FIELDS
     if name == "calendar.ed_save":
         new = obs.state["calendar"]["editor"]
         old = next((event["guests"] for event in obs.state["calendar"]["events"] if event["id"] == new["id"]), [])
@@ -32,6 +36,7 @@ def build(row: dict[str, Any], worlds: Path) -> Task:
     """One part of a row, with only the next step of the reference."""
     folder = worlds / row["contents"]
     w, start = world(folder)
+    start = at_first(row, start)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
 
     def left(obs: Obs) -> list[dict[str, Any]]:

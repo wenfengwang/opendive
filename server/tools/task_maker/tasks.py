@@ -139,19 +139,25 @@ def ignored(row: Row, w: World, start: Facts) -> list[str]:
 
 
 def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]) -> list[str]:
-    """What was still done for wishes that line `number` took back. `seen` has the facts in order, with the seconds since that was known.
+    """What was still done for wishes that line `number` took back. `seen` has the facts in order, with the seconds since that was known."""
+    old, new = [row, *row["lines"]][number - 1 : number + 1]
+    typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
+    words = typed(c for c in old["changes"] if c not in new["changes"])
+    return carried_on(old["goal"], new["goal"], {known(c["op"]).app for c in new["changes"]}, words, typed(new["changes"]), number, start, seen)
+
+
+def carried_on(old: Goal, new: Goal, here: set[str], words: set[str], kept: set[str], number: int, start: Facts, seen: list[tuple[float, Facts]]) -> list[str]:
+    """The same for goals. `here` has the applications in which the new wish is done, and `words` and `kept` have what is typed for the old one and for the new one.
 
     One second is allowed, because an action may be under way. A count or a slider may pass the old value on its way.
     What is only shown on the screen does not count if the new wish leads through the same application.
     """
-    old, new = [row, *row["lines"]][number - 1 : number + 1]
-    kept, here = new["goal"].get("set", {}), {known(c["op"]).app for c in new["changes"]}
+    now_wanted = new.get("set", {})
     passed = lambda v: isinstance(v, int) and not isinstance(v, bool) or isinstance(v, dict) and "max" in v and v["max"] - v["min"] > 1
-    gone = {k: v for k, v in old["goal"].get("set", {}).items() if kept.get(k) != v and not (k in kept and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
-    entries = [(name, e) for name, some in old["goal"].get("add", {}).items() for e in some if e not in new["goal"].get("add", {}).get(name, [])]
-    typed = lambda changes: {norm(c["args"][k]) for c in changes if c["op"] != "setting" for k in ("title", "notes", "text", "value") if k in c["args"]}
+    gone = {k: v for k, v in old.get("set", {}).items() if now_wanted.get(k) != v and not (k in now_wanted and passed(v)) and not (".view." in k and k.split(".")[0] in here)}
+    entries = [(name, e) for name, some in old.get("add", {}).items() for e in some if e not in new.get("add", {}).get(name, [])]
     # Putting back what the old wish has changed is no old wish, even while it is being typed and still begins like one.
-    wanted, words = typed(new["changes"]) | {norm(str(start[k])) for k in gone if start.get(k) is not None}, typed(c for c in old["changes"] if c not in new["changes"])
+    kept = kept | {norm(str(start[k])) for k in gone if start.get(k) is not None}
     out = []
     for (_, before), (seconds, now) in zip(seen, seen[1:]):
         if seconds <= 1:
@@ -160,7 +166,7 @@ def went_on(row: Row, number: int, start: Facts, seen: list[tuple[float, Facts]]
         late += [name for name, e in entries if sum(same(e, x) for x in now.get(name, [])) > sum(same(e, x) for x in before.get(name, []))]
         for k, v in now.items():
             half = norm(v) if ".draft." in k and isinstance(v, str) and len(v) > len(str(before.get(k, ""))) else ""
-            if half and any(x.startswith(half) for x in words) and not any(x.startswith(half) for x in wanted):
+            if half and any(x.startswith(half) for x in words) and not any(x.startswith(half) for x in kept):
                 late.append(k)
         out += [f"{k} became {now.get(k)!r} {seconds:.1f} s after line {number}" for k in late]
     return out
@@ -284,10 +290,17 @@ def world(folder: Path) -> tuple[World, Facts]:
     return World(folder), json.loads(known.read_text(encoding="utf-8")) if known.exists() else {}
 
 
+def at_first(row: Row, known: Facts) -> Facts:
+    """What is known about the start, of those applications that are on the desktop."""
+    apps = row.get("start", {}).get("apps")
+    return known if apps is None else {name: value for name, value in known.items() if name.partition(".")[0] in apps.split(",")}
+
+
 def build(row: Row, worlds: Path, every: bool = False) -> Task:
     """`next_actions` has one next step, or with `every` all that are equally good on this route."""
     folder = worlds / row["contents"]
     w, start = world(folder)
+    start = at_first(row, start)
     app = WebApp(PAGE, urlencode({"lang": row["lang"], "now": w.now.strftime("%Y-%m-%dT%H:%M"), **row["start"]}), str(folder))
     spare = row.get("spare", {})
 

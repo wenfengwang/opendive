@@ -19,9 +19,9 @@ from task_maker import model as models
 from task_maker import spoken
 from task_maker.model import Model, Unfinished, listed, record, text
 
-from . import browsing, switches, terminal
+from . import browsing, colors, switches, terminal
 from . import home as files
-from .compare import differences, norm, same, settled
+from .compare import differences, norm, reached, same, settled
 from .contents import FORM_WORDS, LANGUAGES, LOST
 from .desk import Office, Shell, Window
 from .files import letter
@@ -161,6 +161,12 @@ ORDERS = {
 # What stands in headings and names to save room, and what people say for it. A day has to be all of the heading.
 IN_FULL = {m[:3]: m for m in spoken.MONTHS if m != "May"} | {"Sept": "September", "Qty": "quantity", "Amt": "amount", "Dept": "department", "Acct": "account", "Avg": "average", "Pct": "percent", "Mgr": "manager", "Qtr": "quarter", "Hrs": "hours", "Yrs": "years", "Mth": "month", "Pcs": "pieces"}
 DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur": "Thursday", "Thurs": "Thursday"}
+# How people read units that stand there in letters.
+UNITS_READ = {
+    "mg": "毫克|milligrams?", "μg": "微克|micrograms?", "kg": "公斤|千克|kilo(gram)?s?", "g": "克|grams?", "t": "吨|tonnes?|tons?", "ml": "毫升|millilit(er|re)s?", "mL": "毫升|millilit(er|re)s?", "L": "升|lit(er|re)s?",
+    "mm": "毫米|millimet(er|re)s?", "cm": "厘米|centimet(er|re)s?", "m": "米|met(er|re)s?", "km": "公里|千米|kilomet(er|re)s?", "m2": "平方米|square met(er|re)s?", "km2": "平方公里|平方千米|square kilomet(er|re)s?", "ha": "公顷|hectares?",
+    "s": "秒|seconds?", "h": "小时|hours?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
+}
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
 # The numbers below a hundred million as they are said in Chinese.
@@ -192,10 +198,11 @@ COUNTED_FROM_THE_TOP = {
     False: r"\b(first|second|third|fourth|fifth|last|final)\b(?= (time|mention|occurrence|instance|appearance|spot|place|one\b))|\b(first|last)\b(?= (appear|come|show|occur|mention|stand|pop))",
     True: r"(?:第([一二两三四五1-5])|(首|最后)一?|(头)一)(?:次|处|回|个(?!部分|段|章|节|标题|要点|小节))",
 }
-# How people number the paragraphs and the parts of a text.
+# How people number the paragraphs, the parts and the tables of a text.
 NUMBERED = {
     "paragraph": {False: r"\b({nth}) paragraph\b|\bparagraph (?:number )?({n})\b", True: r"第({n})个?(?:自然|小)?段"},
     "part": {False: r"\b({nth}) (?:section|part|chapter)\b|\b(?:section|part|chapter) (?:number )?({n})\b(?! (?:place|position|spot|step|line|row)\b)", True: r"第({n})个?(?:大?部分|章|节(?!课)|[大小]?标题)"},
+    "table": {False: r"\b({nth}) table\b(?! (?:row|column|cell|line|head)\w*)|\btable (?:number )?({n})\b", True: r"第({n})[个张]表格?(?![头示])"},
 }
 # How much of two requests that sound alike is the same.
 ALIKE_WORDS = 0.5
@@ -500,6 +507,8 @@ class Picker:
             raise Bad("no value")
         if f.id == "NumberFormatCurrency" and not money(file, place):
             raise Bad("these numbers are no money")
+        if f.id == "FillDown" and not one_for_all(file, place):
+            raise Bad("nobody wants the same in all of these cells")
         if f.id in PAGED and len({k.split(".")[0] for k in self.before[path] if k.startswith("page ")}) > 1:
             raise Bad("the pages are of several kinds")
         return {"function": f.id, "place": place, "value": value}
@@ -555,7 +564,7 @@ class Picker:
             tries.append(f.steps(other["at"][0], c["value"] | {"cells": other["empty"]} if "empty" in other else c["value"]))
         if f.value:
             for _ in range(8):
-                if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]):
+                if (value := f.value(self.rng, self.known, file, c["place"])) not in (None, c["value"]) and not colors.counts(value, c["value"]):
                     tries.append(f.steps(c["place"]["at"][0], value))
                     break
         if c["function"].startswith("formula"):
@@ -593,7 +602,7 @@ class Picker:
                 outcome = self.after(path, steps)
             except Bad:
                 continue
-            if outcome in good:
+            if any(reached(outcome, goal) for goal in good):
                 raise Bad(f"a wrong solution leads to the same: {c['function']}, {json.dumps(steps[-1], ensure_ascii=False)[:120]}")
             tested += 1
         if not tested:
@@ -924,7 +933,7 @@ class Picker:
             taken = {family(x["function"]) for n, x in enumerate(changes) if n not in last and x["place"]["at"] == c["place"]["at"]}
             others = [g for (a, id), g in FUNCTIONS.items() if a == app and g is not f and family(id) not in taken and c["place"]["kind"] in g.places and (g.looks or not pair) and id not in self.kept_out.get(app, ()) and close(f, g)]
             some = [(g.id, c["value"] if g.given and g.given == f.given else g.value(rng, self.known, file, c["place"]) if g.value else None) for g in others]
-            some = [(id, value) for id, value in some if value is not None or not FUNCTIONS[app, id].value]
+            some = [(id, value) for id, value in some if (value is not None or not FUNCTIONS[app, id].value) and (not id.endswith("Dialog color") or value in colors.INKS)]
         if not some:
             raise Bad("nothing is close to it")
         id, value = rng.choice(some)
@@ -1254,6 +1263,15 @@ def money(file: Row, place: Row) -> bool:
     heads = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])["headings"]
     names = [heads[c] for c in {c for _, c in cells_of(file, place["at"][0]) or ()} if c < len(heads)]
     return bool(names) and all(MONEY.search(name) and not NO_MONEY.search(name) for name in names)
+
+
+def one_for_all(file: Row, place: Row) -> bool:
+    """Whether somebody could want the same in all of these cells: the others are still empty, or it is one of a few words that come again and again in their column. Names and numbers would be lost."""
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    cells = sorted(cells_of(file, place["at"][0]))
+    here, c = [t["rows"][r - t["top"] - 1][c] for r, c in cells], cells[0][1]
+    words = [row[c] for row in t["rows"] if row[c] != ""]
+    return all(v in ("", here[0]) for v in here) or c > 0 and all(isinstance(w, str) for w in words) and 2 * len({*words}) <= len(words)
 
 
 def spills(file: Row, at: Row) -> bool:
@@ -1828,6 +1846,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{odd}” is no word"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
+    if color := next((c["value"] for c in task["changes"] if isinstance(c.get("value"), str) and c["value"] in colors.COLORS and c["value"] not in colors.said(said)), ""):
+        return f"nobody would take this for {color}"
     if (m := re.search(r"第[一二三四五六七八九十]+(?=出现)", said)) and not any(m[0] in str(c["place"].get("at")) for c in task["changes"]):
         return f"it says “{m[0]}”, but not the first or second what"
     if len(lines := {c["function"] for c in task["changes"] if re.match("Underline|Strikeout", c["function"])}) == 1 and lines <= {*OTHER_LINE} and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
@@ -2051,9 +2071,9 @@ def one_of_them(place: Row, file: Row, said: str) -> str:
 
 
 def misnumbered(task: Row, known: Row, said: str) -> str:
-    """What number a request gives to a paragraph or to a part of a text although it is another one, or nothing."""
+    """What number a request gives to a paragraph, a part or a table of a text although it is another one, or nothing."""
     places = [(c["place"], file) for c in task["changes"] if "blocks" in (file := known.get("files", {}).get(about(task, c)[1], {})) and c["place"].get("at")]
-    here, right = chinese(said), {"paragraph": {int(n) for p, _ in places for n in re.findall(r"\bparagraph (\d+)", p.get("says", ""))}, "part": set()}
+    here, right = chinese(said), {"paragraph": {int(n) for p, _ in places for n in re.findall(r"\bparagraph (\d+)", p.get("says", ""))}, "part": set(), "table": {str(p["at"][0]["table"] + 1) for p, _ in places if "table" in p["at"][0]}}
     for place, file in places:
         headings, at = [n for n, b in enumerate(file["blocks"]) if b.get("style", "").startswith("Heading")], place["at"][0]
         first = next(n for n, b in enumerate(file["blocks"]) if "table" in b) if "table" in at else at["paragraphs"][0] if "paragraphs" in at and at["paragraphs"] != "all" else -1
@@ -2194,9 +2214,10 @@ def cut_short(task: Row, known: Row, said: str) -> str:
     cut = shortened(names) if known.get("lang") == "en" else {}
     if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
         return f"“{short}” is only written like that, and people say “{cut[short]}”"
-    for name, unit in ((n, u) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u[1]):
-        if re.search(rf"{re.escape(name[: unit.start()])}\W*{re.escape(unit[1]).replace('/', r'\W*(每|per)?\W*')}(?![a-z数])", said, re.IGNORECASE):
-            return f"nobody reads out the unit behind “{name[: unit.start()]}”"
+    for name, unit in ((n[: u.start()], u["unit"]) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u["unit"]):
+        read = r"\W*(每|per)?\W*".join(f"({re.escape(part)}|{UNITS_READ.get(part, '^$')})" for part in unit.split("/"))
+        if re.search(rf"{re.escape(name)}\W*{read}(?![a-z数序])", said, re.IGNORECASE):
+            return f"nobody reads out the unit behind “{name}”"
     months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
         return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"
@@ -2270,7 +2291,7 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
         ends = {"enum": ["", *files.SORTS]}
         return "\n".join([*listing, SAY["open"], SAY["other"]]), record(change={"enum": [*terminal.BY_ID, "open", "other"]}, path=text(200), ending=ends, name=text(80), to=text(200), line=text(160), word=text(60), number={"type": "integer", "minimum": 0, "maximum": 999}), SAY["where"]["terminal"]
     apps, either = [*dict.fromkeys(about(task, c)[0] for c in task["changes"])], task.get("what") == "either"
-    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places or task.get("what") == "few words" and f.id in FEW_WORDS)])}
+    options = {called(f.id): f for app in reversed(apps) for f in ([f for f in files.ACTIONS if f.what != "several files" and not f.id.endswith(" folder") or f.id == "view.rename folder"] if app == "files" else [f for (a, _), f in FUNCTIONS.items() if a == app and not f.id.startswith("formula") and (f.id not in ONE_CELL if either else f.places or f.id in task.get("functions", ()) or task.get("what") == "few words" and f.id in FEW_WORDS)])}
     listing = "\n".join([SAY["lookup"] if f.id == "look up" else f"{name} = {f.does}" + (f" (value: {f.given})" if f.given else "") for name, f in options.items()] + ([SAY["formula"]] if "scalc" in apps else []) + [SAY["open"], SAY["other"]])
     names = [*options, *(["formula"] if "scalc" in apps else []), "open", "other"]
     office = [p for p, f in known["files"].items() if f["kind"] in APPS]

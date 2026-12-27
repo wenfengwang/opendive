@@ -24,7 +24,7 @@ from ubuntu_tasks.desk import Started, calm, inside
 
 from .commands import SIDE, Route, at_hand
 from .eyes import Eyes, Row
-from .pace import Pace, Series
+from .pace import Pace, Series, at_once
 from .person import HABIT, IN_PARTS, LETTERS, PROGRAMS, SIZE, SLIPS, WAYS, dialogs, grid, steps_in
 from .typist import somebody
 
@@ -192,6 +192,7 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
 
     With `points` in the row, the request and each line only ask for a place in the table, one after the other.
     With `as_before`, the window is dressed as it was in another recording of this task, and the user begins to speak at the same moment.
+    With `first`, somebody begins before the request is over, see `at_once`.
     """
     folder.mkdir(parents=True)
     rng = luck(row, seed)
@@ -201,6 +202,8 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
     pointer = [rng.randrange(200, SIZE[0] - 200), rng.randrange(200, SIZE[1] - 200)]
     after = rng.randint(*(LONG_AFTER if rng.random() < LONG else AFTER))
     lines, further, points, before = said_later(row, rng), [line for line in row.get("lines", ()) if "goal" in line], row.get("points"), row.get("as_before", {})
+    # What happens by chance from unit to unit does not change what the person does next.
+    pace = random.Random(rng.random())
     with Desktop(Ubuntu(for_training=True)) as desktop:
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
         with Eyes(desktop) as eyes:
@@ -220,11 +223,11 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
 
             def program(session: episode.Session) -> None:
                 if points:
-                    hands.append(Series(session, codec, rng, person, lambda who: who.point(points[0]), grid(*pointer), lines=lines, points=points))
+                    hands.append(Series(session, codec, pace, person, lambda who: who.point(points[0]), grid(*pointer), lines=lines, points=points))
                     ended.append(play(hands[0], session, pictures, after=after))
                     return
                 moves = lambda who: who.find(row) if "effect" in row else who.talk(row) if lines else who.task(row)
-                hands.append(Pace(session, codec, rng, person, moves, grid(*pointer), rng.random() < MOVED_BEFORE and not row.get("look"), rng.randint(1, after - 1) if not lines and rng.random() < MOVED_AFTER else 0, lines))
+                hands.append(Pace(session, codec, pace, person, moves, grid(*pointer), rng.random() < MOVED_BEFORE and not row.get("look"), rng.randint(1, after - 1) if not lines and rng.random() < MOVED_AFTER else 0, lines, at_once(row)))
                 ended.append(play(hands[0], session, pictures, after=after))
 
             desktop.act({"type": "computer.move", "at": pointer})

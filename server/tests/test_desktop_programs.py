@@ -1,12 +1,18 @@
+import importlib
 import json
+import os
 import random
+import sys
+import threading
 from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from closed_loop.apps import Ubuntu
+from desktops import dock
 from desktops.desktop import Desktop
 from desktops.voice import RATE, Clip, clip_id
 from PIL import Image
@@ -15,12 +21,12 @@ from sd_server.native.session_file import StoredUnit, check, write
 from test_desktop_sessions import ran  # noqa: F401
 from test_native_format import ByteTokenizer
 
-from desktop_programs import checks, pace, sessions
+from desktop_programs import alone, checks, pace, sessions
 from desktop_programs.eyes import Eyes
 from desktop_programs.pace import Pace
 from desktop_programs.person import SIZE, Person, Stuck
 from desktop_programs.record import record
-from desktop_programs.stage import Stage, differ, idle, place
+from desktop_programs.stage import Stage, added, differ, idle, place
 from desktop_programs.steps import find, front, seen
 
 FINISH = Status("finish")
@@ -142,6 +148,46 @@ def test_a_page_that_is_open_already_is_not_clicked():
     assert clicks(page, button) == ["click on View", "click on Close page"]
     page["selected"] = False
     assert clicks(page, box) == ["click on View", "click on Wrap"]
+
+
+def test_a_program_is_clicked_where_the_dock_shows_it_now(monkeypatch):
+    shown = {"a.desktop": dock.Icon([0, 33, 70, 97], True), "b.desktop": dock.Icon([0, 169, 70, 233], True), "Trash": dock.Icon([0, 308, 70, 372], True), "Paper": dock.Icon([0, 240, 70, 304], False)}
+    monkeypatch.setattr(dock, "icons", lambda desktop: shown)
+    where = lambda name: moves(Program([]), {"steps": [{"dock": name}]})[0].action.point[1] * SIZE[1] / 1000
+    assert 169 < where("b.desktop") < 233 and 240 < where("running") < 304
+    with pytest.raises(Stuck, match="c.desktop is not in the dock"):
+        where("c.desktop")
+
+
+def test_the_dock_keeps_what_the_steps_need_and_a_closed_program_stays_out_of_it(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(dock, "icons", lambda desktop: {"a.desktop": dock.Icon([0, 33, 70, 97], True), "open.desktop": dock.Icon([0, 101, 70, 165], False)})
+    monkeypatch.setattr(dock, "programs", lambda desktop: dict.fromkeys(["a.desktop", "b.desktop", "c.desktop", "open.desktop"], ""))
+    monkeypatch.setattr(dock, "shuffle", lambda desktop, rng, keep, among, room: asked.append(({*keep}, {*among}, room)) or ["b.desktop"])
+    kept = {"kept": {"setting org/gnome/shell favorite-apps": "['b.desktop']", "wrap": 1}}
+    monkeypatch.setattr(Program, "ask", lambda program, what, **more: {"usual": {"setting org/gnome/shell favorite-apps": "['a.desktop', 'b.desktop']"}, "left": 0, "noise": []} | kept, raising=False)
+    (tmp_path / "start.json").write_text(json.dumps({"name": ""}))
+    (tmp_path / "idle.json").write_text(json.dumps({"kept": {}, "moving": []}))
+    stage = Stage(program := Program([]), program, tmp_path)
+    stage.start, stage.saves, stage.cover = {"name": ""}, (), None
+    steps = {"steps": [{"dock": "running"}], "then": [{"steps": [{"dock": "b.desktop"}]}]}
+    stage.shuffle(steps | {"view": "hidden"}, random.Random(1))
+    stage.shuffle(steps | {"view": "closed"}, random.Random(1))
+    assert asked == [({"b.desktop"}, {"a.desktop", "b.desktop", "c.desktop"}, 1), ({"b.desktop"}, {"a.desktop", "b.desktop"}, 1)]
+    assert stage.end() == {"wrap": [None, 1]}
+    kept["kept"]["setting org/gnome/shell favorite-apps"] = "['b.desktop', 'c.desktop']"
+    assert "setting org/gnome/shell favorite-apps" in stage.end()
+
+
+def test_every_try_of_a_task_has_the_same_dock(monkeypatch, tmp_path):
+    drawn = []
+    for name in ("Desktop", "Eyes"):
+        monkeypatch.setattr(alone, name, lambda *given, **more: nullcontext())
+    monkeypatch.setattr(alone, "Stage", lambda *given: SimpleNamespace(begin=lambda row: None, shuffle=lambda row, rng: drawn.append(rng.random())))
+    for row in ({}, {"dock": "1/a/dock"}, {"dock": "1/a/dock"}):
+        with alone.ready(alone.Task({"id": "a", "image": "programs"} | row, tmp_path)):
+            pass
+    assert drawn == [random.Random("1/a/dock").random()] * 2
 
 
 def test_a_number_is_clicked_on_its_digits():
@@ -311,6 +357,33 @@ def test_a_recording_counts_if_nothing_else_has_changed():
     assert not sessions.right(row, RIGHT | {"unasked": {"font": ["a", "b"]}}) and not sessions.right(row, RIGHT | {"done": False}) and not sessions.right(row, RIGHT | {"ended": "limit"})
 
 
+def test_a_window_has_opened_although_a_small_one_has_closed():
+    def window(app, title, box, role="frame"):
+        return {"app": app, "role": role, "title": title, "box": box}
+
+    player, tip, words = window("player", "Songs", [100, 100, 900, 700]), window("player", "", [300, 200, 420, 230], "window"), window("words", "Letter", [0, 0, 800, 600])
+    assert not added([player], [player | {"title": "Songs (2)"}]) and not added([player], [player | {"box": [0, 0, 1920, 1080]}])
+    assert not added([player], [player, window("player", "Plays the song", [300, 200, 420, 230], "tool tip")]) and not added([player, tip], [player])
+    assert added([player, tip], [player, words]) == [words] and added([tip], [player]) == [player] and added([words], [words, words]) == [words]
+
+
+def test_only_what_is_a_file_is_read(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "gi", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "gi.repository", SimpleNamespace(Gio=None))
+    monkeypatch.delitem(sys.modules, "desktop_programs.kept", raising=False)
+    kept = importlib.import_module("desktop_programs.kept")
+    monkeypatch.delitem(sys.modules, "desktop_programs.kept")
+    monkeypatch.setattr(kept, "HOME", tmp_path)
+    (tmp_path / "Music").mkdir()
+    os.mkfifo(tmp_path / "Music" / "control")
+    (tmp_path / "Music" / "list.txt").write_text("one\n")
+    found = []
+    reading = threading.Thread(target=lambda: found.append([name for name in kept.files() if name.startswith("file ")]), daemon=True)
+    reading.start()
+    reading.join(20)
+    assert found == [["file Music/list.txt"]]
+
+
 def test_what_changes_whatever_is_done_comes_from_the_program():
     rows = [{"id": str(number), "program": "notes", "changed": {f"option {'abc'[number]}": ["off", "on"]}} for number in range(3)]
     results = {row["id"]: RIGHT | {"unasked": {f"opened {number}": [1, 2], "option a": [1, 2]}} for number, row in enumerate(rows)}
@@ -370,7 +443,7 @@ def test_a_recording_becomes_a_session(ran, tmp_path, codec):  # noqa: F811
     for number, colour in ((1, "white"), (2, "gray"), (3, "gray")):
         Image.new("RGB", (64, 100), colour).save(folder / f"{number}.png")
     notes = {"1": {"what": "click beside Wrap", "slip": "missed", "learn": False}, "3": {"what": "click on Wrap", "box": [100, 100, 300, 160]}}
-    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False}))
+    (folder / "result.json").write_text(json.dumps({"notes": notes, "shares": [], "pointer": False, "dock": ["a.desktop"]}))
     row = {"id": "wrap", "clip": clip_id("Click."), "program": "mail", "kind": "set", "lang": "en", "request": "Click.", "sources": [], "says": False, "view": "front"}
     out = sessions.convert(row, folder, {row["clip"]: clips}, tmp_path, codec, "list")
     assert [(type(unit.reply.action), unit.learn) for unit in out.units if unit.reply.action] == [(Click, False), (Click, True), (Status, True)]

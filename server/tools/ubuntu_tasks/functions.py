@@ -15,11 +15,13 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import PurePath
 from typing import Any
 
 from task_maker import spoken
 
+from .colors import COLORS, INKS
 from .files import letter
 
 Row = dict[str, Any]
@@ -27,7 +29,6 @@ Place = dict[str, Any]
 Steps = list[Row]
 Value = Callable[[random.Random, Row, Row, Place], Any]
 
-COLORS = {"yellow": 0xFFFF00, "orange": 0xFF8000, "red": 0xFF0000, "green": 0x00A933, "blue": 0x2A6099, "purple": 0x800080, "gold": 0xFFBF00, "lime": 0x81D41A, "teal": 0x158466}
 # The others have no Chinese letters, so a Chinese text would stay as it is.
 FONTS = {"en": ("Liberation Serif", "Liberation Mono", "DejaVu Sans", "Ubuntu"), "zh": ("Noto Serif CJK SC", "Noto Sans Mono CJK SC")}
 PAGES = {"landscape": {"landscape": True}, "all four margins 1 cm": {"margins": 1000}, "all four margins 3 cm": {"margins": 3000}, "paper size A5": {"width": 14800, "height": 21000}, "paper size A4": {"width": 21000, "height": 29700}}
@@ -164,7 +165,7 @@ def letters(app: str, dialog: str, places: tuple[str, ...], weight: float) -> li
     return [
         Function(app, f"{dialog} size", places, lambda at, v: [{"at": at, "command": "FontHeight", "args": {"FontHeight.Height": float(v)}}], "the letters have the size {value}", size_of, "the number of points", 2, weight, looks=True),
         Function(app, f"{dialog} font", places, lambda at, v: [{"at": at, "command": "CharFontName", "args": {"CharFontName.FamilyName": v}}], "the font is {value}", lambda rng, known, file, place: rng.choice(FONTS[known["lang"]]), f"one of {', '.join(f for some in FONTS.values() for f in some)}", 2, weight * 0.7, looks=True),
-        Function(app, f"{dialog} color", places, lambda at, v: [{"at": at, "command": "Color", "args": {"Color": COLORS[v]}}], "the letters are {value}", among(*COLORS), f"one of {', '.join(COLORS)}", 2, weight, looks=True),
+        Function(app, f"{dialog} color", places, lambda at, v: [{"at": at, "command": "Color", "args": {"Color": COLORS[v]}}], "the letters are {value}", among(*INKS), f"one of {', '.join(COLORS)}", 2, weight, looks=True),
     ]
 
 
@@ -389,6 +390,24 @@ IMPRESS = [
     Function("simpress", "SearchDialog", ("all slides",), lambda at, v: [{"at": at, "name": "replace", "args": v}], "everywhere on the slides “{find}” is replaced by “{replace}”", replaced, "such as “old word -> new word”", 6, 1.5),
 ]
 
+
+def another(rng: random.Random, known: Row, file: Row, place: Place) -> Row | None:
+    """What somebody may write over what stands in a table: a number of about that size, another word of the column, or a day not far from that one."""
+    t = next(t for t in file["tabs"] if t["name"] == place["at"][0]["sheet"])
+    letters, row = re.match(r"([A-Z]+)(\d+)", place["at"][0]["cells"]).groups()
+    there = {letter(c): [r[c] for r in t["rows"]] for c in range(len(t["headings"]))}.get(letters, [])
+    n = int(row) - t["top"] - 1
+    now = there[n] if 0 <= n < len(there) else ""
+    if isinstance(now, int | float):
+        some = [v for v in (round(now * rng.uniform(0.45, 1.7), len(str(now).partition(".")[2]) or None) for _ in range(20)) if v not in there]
+        return {"value": some[0], "named": f"the number {some[0]}"} if some else None
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", now):
+        day = str(date.fromisoformat(now) + timedelta(days=rng.choice((-1, 1)) * rng.randint(3, 25)))
+        return {"value": day, "named": f"the date {day}", "day": True}
+    words = sorted({w for w in there if isinstance(w, str) and re.match(r"[^\d\s].{0,23}$", w)} - {now}) if now else []
+    return {"value": (word := rng.choice(words)), "named": f"“{word}”"} if words else None
+
+
 # To take away what something looks like, and to write into a cell that may hold something already. They have no places, because only the pairs of either.py ask for them.
 AWAY = [
     *(Function(app, f"no {id}", (), run(command, **args), so, looks=True) for app in ("scalc", "swriter", "simpress") for id, command, args, so in (
@@ -401,7 +420,7 @@ AWAY = [
     Function("swriter", "no CommonAlignHorizontalCenter", (), run("CommonAlignLeft"), "it is at the left edge of the page", looks=True),
     Function("scalc", "no FormatCellDialog background", (), run("BackgroundColor", BackgroundColor=-1), "the cells have no color behind them any more", looks=True),
     *letters("swriter", "FontDialog", (), 1),
-    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", given="the number or the words that stand there afterwards", clicks=3),
+    Function("scalc", "write", (), lambda at, v: [{"at": at, "name": "typed", "args": {"words": v["value"]}} if v.get("day") else {"at": at, "name": "value", "args": {"value": v["value"]}}], "it holds {named}", another, "the number or the words that stand there afterwards", 3),
 ]
 
 def does(function: Function, value: Any) -> str:
@@ -434,14 +453,18 @@ def sayable(text: Any) -> bool:
     return len(text) < 50 and bool(re.fullmatch(r"(19|20)\d\d|[A-Za-z][A-Za-z'’&-]+( ([A-Za-z'’&-]+|\d{1,2})){0,6}", text)) and not re.search(r"[a-z][A-Z]", text)
 
 
-# What stands in brackets behind the name of a column, such as （元/千克）. Nobody reads it out.
-UNIT = re.compile(r"\s*[（(\[【]([^（()）\[\]【】]*)[)）\]】]\s*$")
+# What stands in brackets behind the name of a column, such as （元/千克）, or a unit without them, such as the g in 称重g. Nobody reads it out.
+UNIT = re.compile(r"(?:(?P<open>\s*[（(\[【])|(?<=[\u4e00-\u9fff])(?=(?:[mkμ]?g|m[lL]|[ckm]?m[23²³]?|ha)$)|(?<=[a-z])\s(?=(?:[ckm]m|kg|ml)$))(?P<unit>[^（()）\[\]【】]*)(?(open)[)）\]】]\s*)$")
+
+
+# These say that something stands in a column, but not what.
+SAYS_NOTHING = re.compile(r"(values?|data|figures?|numbers?|results?|数值|数据|值|指标值|结果)", re.IGNORECASE)
 
 
 def heard(headings: list[Any]) -> list[bool]:
-    """Which columns of a file from elsewhere have a name that can be said, without its unit, and means no other one."""
+    """Which columns of a file from elsewhere have a name that can be said, without its unit, tells what is in it, and means no other one."""
     plain = [UNIT.sub("", str(h)) for h in headings]
-    return [sayable(h) and plain.count(h) == 1 for h in plain]
+    return [sayable(h) and not SAYS_NOTHING.fullmatch(h) and plain.count(h) == 1 for h in plain]
 
 
 def without_number(heading: str) -> str:
@@ -465,8 +488,8 @@ def spread(some: list[int], most: int) -> list[int]:
 
 # The headings of numbers that count nothing.
 ONLY_NAMES = re.compile(
-    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|round|block)$"
-    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
+    r"\b(date|year|extension|ext|phone|id|code|zip|rank|serial|latitude|longitude|lat|lon|direction|bearing|azimuth|sorting|type|flag)\b|\b(number|no)\.?$|^(quarter|month|week|day|hour|time|round|block)$|\b[uv][- ]?(wind|component)\b"
+    r"|日期|年份|年度|编号|电话|分机|号码|工号|单号|页码|邮编|经度|纬度|坐标|风向|[uv]风|方位|代码|编码|排名|类型|号\d*$|^([年月日时旬]|月份|季度|周次|区组)$",
     re.IGNORECASE,
 )
 
@@ -651,9 +674,14 @@ def month(words: Any) -> int:
     return next((n for n in range(1, 13) if m and calendar.month_name[n].casefold().startswith(m[1])), 0)
 
 
+def year(words: Any) -> int:
+    """The year that is all of a label, such as 2027 or “2027年”, and 0 for anything else."""
+    return int(m[1]) if (m := re.fullmatch(r"\s*((?:19|20)\d\d)年?\s*", str(words))) else 0
+
+
 def in_time(labels: list[Any]) -> bool:
     """Whether each row is the month or the year after the one before, so that people compare them."""
-    months, years = [month(x) for x in labels], [int(m[1]) if (m := re.fullmatch(r"((?:19|20)\d\d)年?", str(x))) else 0 for x in labels]
+    months, years = [*map(month, labels)], [*map(year, labels)]
     steps = lambda some: {b - a for a, b in zip(some, some[1:])}
     return all(months) and {n % 12 for n in steps(months)} == {1} or all(years) and steps(years) == {1}
 

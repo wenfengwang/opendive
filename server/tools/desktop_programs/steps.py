@@ -24,6 +24,7 @@ And these say what is done with it:
     to      another step. The thing is dragged to the thing of that one.
     among   the kind of the rows of a long list that has it further down, where it cannot be found before
     unless  another step. If the thing of that one can be seen already, this step is left out.
+    dock    a program that is opened from the dock, by the name of its desktop file, or "running" for the one that is open and has no place of its own there
     gone    the step is over when the window is no longer there, nor any other whose title fits this pattern
     undo    with false the step cannot be taken back, such as a click that sends a letter
     what    how the thing is called in the notes, if its own name says too little
@@ -31,14 +32,22 @@ And these say what is done with it:
 
 import re
 from collections.abc import Iterable
+from typing import Any
 
 from .eyes import Box, Row
 
 # Less of a thing than this cannot be hit.
 SMALLEST = 6
+OPEN = "running"
 # These lie above their windows and take the clicks.
 POPUPS = ("popup menu", "menu", "window", "list", "list box", "unknown")
 MENU = ("menu", "menu item", "check menu item", "radio menu item", "separator")
+
+
+def docked(row: Any) -> set[str]:
+    """What all steps in here click on in the dock."""
+    parts = row.values() if isinstance(row, dict) else row if isinstance(row, list | tuple) else ()
+    return {row["dock"]}.union(*map(docked, parts)) if isinstance(row, dict) and "dock" in row else set().union(*map(docked, parts))
 
 
 def front(look: Row) -> tuple[Row | None, list[Row]]:

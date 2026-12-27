@@ -7,6 +7,7 @@ Sometimes it is late without any reason, and those units are not to be learned.
 
 import math
 import random
+import re
 import time
 from collections.abc import Callable, Sequence
 from itertools import chain
@@ -20,12 +21,14 @@ from sd_server.native.format import Action, Click, Codec, Drag, Hover, Point, Pr
 from sd_server.native.stream import Step
 
 from .eyes import Row
-from .person import SIZE, Move, Moves, Person, Stuck
+from .person import SIZE, Move, Moves, Person, Stuck, steps_in
 
 # How long an action of a trained model left after the end of its unit (desktop_sessions/program.py).
 DELAY = (0.18, 0.44)
 QUIET_SECONDS = 0.15
 CARET_PIXELS, CARET_WIDTH, CARET_HEIGHT, DARK = 80, 6, 8, 100
+# The label with the name of the thing under the pointer has white letters on black. It is drawn this far below the pointer, and in a side bar more to the left than to the right.
+LABEL_BELOW, LABEL_ASIDE, LABEL_WIDTH, LABEL_DARK, LABEL_LIGHT = (24, 60), 150, 30, 90, 200
 SMALL = 8000
 # What still moves after so many units blinks for ever.
 LONGEST = 6
@@ -40,10 +43,20 @@ EMPTY_UNITS, AROUND = 8, (70, 14)
 STIR = (2, 5)
 # Keys after which the picture is the same, although they have done something.
 SILENT = {"f8", "shift+f8", "home", "end"}
+# What is hard to take back, so it waits until everything has been said.
+FOR_GOOD = re.compile("(?i)move|sort|paste|cut|merge|replace|protect|delete|clear|close|save")
 # How long somebody waits before asking for the next thing.
 NEXT_SECONDS = (1.0, 6.0)
 # How long after the last effect somebody goes on speaking, and at which part of a second that is over.
 AMID_SECONDS, INTO_SECONDS, PHASE = (0.0, 1.5), (0.0, 0.8), (0.1, 0.85)
+
+
+def at_once(row: Row) -> list[Row]:
+    """The parts of a request after which the work can begin, see `Pace`. The first step that is hard to take back and all after it wait for the whole request."""
+    steps = [step for _, step in steps_in(row["goal"])]
+    most = next((n for n, step in enumerate(steps) if FOR_GOOD.search(f"{step.get('command')} {step.get('name')}")), len(steps))
+    parts = [part | {"steps": min(part["steps"], most)} for part in row.get("first", ())]
+    return [part for part in parts if part["asks"] or part["steps"]]
 
 
 def changes(before: np.ndarray, after: np.ndarray) -> np.ndarray:
@@ -72,6 +85,14 @@ def lit(picture: np.ndarray, box: Sequence[float]) -> bool:
     return bool((dark.sum(axis=0) >= CARET_HEIGHT).any())
 
 
+def named(before: np.ndarray, picture: np.ndarray, point: Point) -> bool:
+    """Whether a label has come up below a point that says what is there."""
+    x, y = to_pixel(point[0], picture.shape[1]), to_pixel(point[1], picture.shape[0])
+    old, new = (image[y + LABEL_BELOW[0] : y + LABEL_BELOW[1], max(0, x - LABEL_ASIDE) : x + LABEL_ASIDE] for image in (before, picture))
+    columns = np.nonzero(((new.max(axis=2) < LABEL_DARK) & (old != new).any(axis=2)).mean(axis=0) > 0.5)[0]
+    return len(columns) > LABEL_WIDTH and bool((new[:, columns[0] : columns[-1]].min(axis=2) > LABEL_LIGHT).any())
+
+
 def same(before: Row, after: Row) -> bool:
     """Whether LibreOffice is as it was: the cursor, what is selected, the menus and the dialogs."""
     return all(before[k] == after[k] for k in ("title", "chosen", "undo")) and all(len(before[k]) == len(after[k]) for k in ("menus", "windows"))
@@ -96,13 +117,16 @@ class Pace:
 
     With `before` the user turns the wheel before asking for anything, and with `after` that many units after the end. Nobody should do anything then.
 
+    With `first`, the work begins before the request is over. Each part of it says after how many `words` somebody has asked for what is in `asks`: files and
+    tabs that are to come up, and "close" for a dialog. The first `steps` can be done then too. All else waits until more has been said.
+
     `lines` are what the user says after the request. Each has its `text`, the `goal` that is wanted from then on, and `when` it is said: after so many
     `steps`, or if it says `into`, in the middle of the next one. From the word that tells that something is off until the end of the line nothing is done.
     """
 
-    def __init__(self, session: Session, codec: Codec, rng: random.Random, person: Person, moves: Callable[[Person], Moves], at: tuple[int, int], before: bool = False, after: int = 0, lines: Sequence[Row] = ()):
+    def __init__(self, session: Session, codec: Codec, rng: random.Random, person: Person, moves: Callable[[Person], Moves], at: tuple[int, int], before: bool = False, after: int = 0, lines: Sequence[Row] = (), first: Sequence[Row] = ()):
         self.session, self.codec, self.settings, self.rng, self.person, self.make, self.at = session, codec, codec.settings, rng, person, moves, at
-        self.before, self.after, self.lines = before, after, lines
+        self.before, self.after, self.lines, self.first = before, after, lines, first
         self.notes: dict[int, Row] = {}
         self.missed: list[str] = []
         self.problem: str | None = None
@@ -112,13 +136,14 @@ class Pace:
         self.moves: Moves | None = None
         self.move: Move | None = None
         self.left: list[Action] = []
-        self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0
+        self.whole, self.part = False, None
+        self.late, self.waits, self.moving, self.waited, self.quiet, self.held, self.unlit, self.unnamed = self.lateness(LATE_AT_FIRST), 0, 0, 0, 0, 0, 0, 0
         self.moves_at = self.blinks_at = np.False_
         self.heard, self.called, self.clear = 0, 0, math.inf
         self.speaking, self.off, self.through, self.leaves = False, False, False, math.inf
 
     def lateness(self, share: float) -> int:
-        return self.rng.randint(*LATE_UNITS) if not self.lines and self.rng.random() < share else 0
+        return self.rng.randint(*LATE_UNITS) if not self.lines and (self.whole or not self.first) and self.rng.random() < share else 0
 
     def step(self, sound: np.ndarray, screen: Image.Image | None, result: Result | None, send: Callable[[Action], bool]) -> Step:
         begun = time.monotonic()
@@ -132,7 +157,8 @@ class Pace:
         if self.unit >= self.leaves:
             # What was said last was not for the model, so it has nothing more to say.
             self.session.over.set()
-        action = None if self.open or self.over or self.off or not self.asked() else self.next()
+        self.whole, self.part = self.asked(), self.told()
+        action = None if self.open or self.over or self.off or not self.whole and not self.part else self.next()
         if self.before and self.unit == 0 or self.after and self.over and self.unit == self.ended + self.after:
             ticks = self.rng.randint(*STIR) * self.rng.choice((1, -1) if self.unit else (-1,))
             for command in to_commands(Scroll("y", ticks), (screen.size if screen else (1, 1))):
@@ -144,7 +170,7 @@ class Pace:
             send(Hover(self.at) if self.notes.get(self.unit, {}).get("slip") == "ignored" else action)
             self.at = action.point if isinstance(action, Click | Hover) else action.end if isinstance(action, Drag) else self.at
             self.over, self.open, self.shown = isinstance(action, Status), not isinstance(action, Status), self.screen
-            self.moving, self.waited, self.held, self.unlit, self.ended = 0, 0, 0, 0, self.unit
+            self.moving, self.waited, self.held, self.unlit, self.unnamed, self.ended = 0, 0, 0, 0, 0, self.unit
             self.waits, self.late = self.rng.choices([*WAITS], [*WAITS.values()])[0], self.lateness(LATE_LATER)
             if isinstance(action, Hover) or isinstance(action, Press) and action.keys in SILENT:
                 self.waits = 0
@@ -191,6 +217,11 @@ class Pace:
         quiet, until = self.session.user.quiet_since, self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds
         return bool(quiet) and quiet + QUIET_SECONDS <= until
 
+    def told(self) -> Row | None:
+        """What can be done by the end of this unit although the request goes on."""
+        until = self.session.voice.zero + (self.unit + 1) * self.settings.unit_seconds - QUIET_SECONDS
+        return next((part for part in reversed(self.first) if self.session.user.words(until) >= part["words"]), None)
+
     def still(self) -> bool:
         """Whether nothing large moves any more. The frame of a text on a slide blinks for ever, always at the same points."""
         now = changes(self.screen, self.session.desktop.screen().pixels)
@@ -232,6 +263,11 @@ class Pace:
                 self.unlit, self.late = self.unlit + 1, 0
                 self.notes[self.unit] = {"late": True, "learn": False}
                 return None
+            if self.move.named and not named(self.shown, self.screen, self.move.action.point):
+                if self.unnamed < LONGEST:
+                    self.unnamed += 1
+                    return None
+                self.missed.append(self.move.what)
             if not right and not self.move.slip and self.move.what not in self.missed:
                 self.missed.append(self.move.what)
             if isinstance(self.move.action, Click) and not changed.any() and same(self.person.now, look):
@@ -240,7 +276,8 @@ class Pace:
             self.late -= 1
             self.notes[self.unit] = {"late": True, "learn": False}
             return None
-        if not self.left:
+        came = not self.left
+        if came:
             before = self.move and self.move.slip in IN_VAIN
             try:
                 if self.moves is None:
@@ -257,10 +294,12 @@ class Pace:
                 return Status("impossible")
             self.let_speak()
             self.left = self.codec.cut_text(self.move.action.text, spare=SPARE) if isinstance(self.move.action, TypeText) else [self.move.action]
-            if self.move.slip in IN_VAIN and look and not before:
-                # What the last action has done has to be over, so that it is clear that this one does nothing.
-                self.notes[self.unit] = {"late": True, "learn": False}
-                return None
+        if not self.whole and self.person.stage not in self.part["asks"] and self.person.done >= self.part["steps"]:
+            return None
+        if came and self.move.slip in IN_VAIN and look and not before:
+            # What the last action has done has to be over, so that it is clear that this one does nothing.
+            self.notes[self.unit] = {"late": True, "learn": False}
+            return None
         if self.move.drawn and self.held < EMPTY_UNITS and empty(self.screen, self.move.action.point):
             self.held += 1
             return None

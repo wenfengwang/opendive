@@ -125,7 +125,8 @@ class Move:
 
     `patience` is for how many units at most nobody does anything else before it has done that. With `drawn` it waits until there is something to see at
     its place: a list can say what is in it before it shows that. `box` is all of the thing that is clicked on, or both ends of a drag.
-    `caret` tells the place of an empty line in which the picture has to show the cursor before anything else is done.
+    `caret` tells the place of an empty line in which the picture has to show the cursor before anything else is done. With `named` that is the name of
+    the thing under the pointer, which comes after a moment.
     """
 
     action: Action
@@ -136,6 +137,7 @@ class Move:
     drawn: bool = False
     box: Box | tuple[Box, Box] | None = None
     caret: Callable[[], Box | None] | None = None
+    named: bool = False
 
 
 def grid(x: float, y: float) -> tuple[int, int]:
@@ -321,12 +323,14 @@ class Person:
         self.past: list[tuple[str, Row, int]] = []
         self.begun: tuple[str, Row, int] | None = None
         self.since = 0
+        # The file, the tab or the dialog that the next move is about, as long as it does nothing else, and how many steps of a task are done.
+        self.stage, self.done = "", 0
 
-    def do(self, action: Action, what: str, until: Until | None = None, slip: str = "", patience: int = 0, drawn: bool = False, box: Box | tuple[Box, Box] | None = None, caret: Callable[[], Box | None] | None = None) -> Moves:
+    def do(self, action: Action, what: str, until: Until | None = None, slip: str = "", patience: int = 0, drawn: bool = False, box: Box | tuple[Box, Box] | None = None, caret: Callable[[], Box | None] | None = None, named: bool = False) -> Moves:
         if self.repeats(action):
             raise Stuck(f"a second click at the same place to {what}")
         self.last, self.since = action, self.since + 1
-        self.now = yield Move(action, what, until, slip, patience, drawn, box, caret)
+        self.now = yield Move(action, what, until, slip, patience, drawn, box, caret, named)
         if isinstance(action, Click | Hover):
             self.pointer = action.point
         elif isinstance(action, Drag):
@@ -380,7 +384,16 @@ class Person:
         """About half of what so many ticks would move away."""
         return max(1, round(ticks * self.rng.uniform(*HALF)))
 
+    def during(self, stage: str, moves: Moves) -> Moves:
+        before, self.stage = self.stage, self.stage or stage
+        out = yield from moves
+        self.stage = before
+        return out
+
     def clear(self) -> Moves:
+        yield from self.during("close", self.close_all())
+
+    def close_all(self) -> Moves:
         """Closes the menus and dialogs that are in the way, and confirms nothing. A message that only has one button is read and closed with it."""
         tried = ""
         for _ in range(6):
@@ -478,16 +491,19 @@ class Person:
         if not (yield from self.click(self.target, "click into the comment", lambda s: s["chosen"]["page"] is None)):
             raise Stuck("the cursor is not in the comment")
 
-    def reach_cells(self, at: Row, name: str) -> Moves:
+    def to_tab(self, sheet: str) -> Moves:
         for _ in range(3):
-            if self.now["chosen"]["sheet"] == at["sheet"]:
-                break
-            tab = self.eyes.place()["tabs"].get(at["sheet"])
+            if self.now["chosen"]["sheet"] == sheet:
+                return
+            tab = self.eyes.place()["tabs"].get(sheet)
             if not tab:
                 raise Stuck("the tab is not on the screen")
-            if others := [b for name, b in self.eyes.place()["tabs"].items() if name != at["sheet"] and name != self.now["chosen"]["sheet"]] if self.slips("beside") else []:
+            if others := [b for name, b in self.eyes.place()["tabs"].items() if name != sheet and name != self.now["chosen"]["sheet"]] if self.slips("beside") else []:
                 yield from self.click(self.rng.choice(others), "go to the wrong tab", slip="beside")
-            yield from self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == at["sheet"])
+            yield from self.during(sheet, self.click(tab, "go to the tab", lambda s: s["chosen"]["sheet"] == sheet))
+
+    def reach_cells(self, at: Row, name: str) -> Moves:
+        yield from self.to_tab(at["sheet"])
         self.target = self.eyes.place()["tabs"].get(at["sheet"])
         self.context = "sheettab"
         if not {"cells", "columns", "rows"} & {*at}:
@@ -1165,7 +1181,7 @@ class Person:
             yield from self.reach_slide_cell(at)
             return
         lines = [line for line in shape["lines"] if line["text"].strip()]
-        spot = self.rng.choice(lines)["box"] if lines else shape["box"]
+        spot = self.rng.choice([line for line in lines if self.eyes.written(line["box"])] or lines[:1])["box"] if lines else shape["box"]
         whole = at.get("whole") or name == "fill"
         page = place["page"]
         for _ in range(6):
@@ -1189,13 +1205,8 @@ class Person:
         if chosen(self.now) and (whole or "words" not in at and self.offers(name) and not (name.startswith("ChangeCase") or name in LETTERS and any(ord(c) > 0x2E80 for line in lines for c in line["text"]))):
             self.context = "draw"
             return
+        # The edge of a box cannot be seen before the box is selected, so the way goes through its text.
         writing = self.now["chosen"]["writing"]
-        if whole and self.rng.random() < 0.6:
-            left, top, right, bottom = shape["box"]
-            self.target = self.rng.choice(([left - 2, top + (bottom - top) * 0.2, left + 2, bottom - (bottom - top) * 0.2], [left + (right - left) * 0.1, bottom - 2, right - (right - left) * 0.6, bottom + 2]))
-            self.context = "draw"
-            yield from self.click(self.target, "click on the edge of the box", chosen)
-            return
         if not writing or self.now["chosen"]["shapes"] != [at["shape"]]:
             left, top, right, bottom = spot
             # Right after something was written on another slide, this only selects the box.
@@ -1605,11 +1616,34 @@ class Person:
 
     def from_list(self, arrow: Box, name: str, what: str, until: Until | None = None) -> Moves:
         """Opens a list of colors and picks one."""
-        there = lambda s: next((i for w in s["windows"] if w["role"] not in ("frame", "dialog") for i in w["items"] if i["name"] == name and i["role"] != "label"), None)
+        listed = lambda s: [i for w in s["windows"] if w["role"] not in ("frame", "dialog") for i in w.get("items", ())]
+        there = lambda s: next((i for i in listed(s) if i["name"] == name and i["role"] != "label"), None)
         yield from self.click(arrow, what, there)
         if not (entry := there(self.now)):
             raise Stuck("the colors do not open")
+        if entry["role"] == "list item":
+            yield from self.read_names(entry, listed(self.now))
         yield from self.click(entry["box"], f"pick {name}", until or (lambda s: not there(s)))
+
+    def read_names(self, entry: Row, listed: list[Row]) -> Moves:
+        """Rests on the square of a color until the screen shows its name, as nobody can tell so small a square from the ones beside it. Half of the time it rests on one of those first.
+
+        A name that is on the screen goes away on the next square, but the name of that one only comes after the pointer has moved once more. What happens here depends on the words
+        alone, so that all else stays the same if a session is made again.
+        """
+        rng = random.Random(f"{self.request} {entry['name']}")
+        row = sorted((i for i in listed if i["role"] == "list item" and abs(i["box"][1] - entry["box"][1]) < 4), key=lambda i: i["box"][0])
+        at = row.index(entry)
+        spot = lambda i: grid(*(rng.uniform(a + (b - a) / 3, b - (b - a) / 3) for a, b in ((i["box"][0], i["box"][2]), (i["box"][1], i["box"][3]))))
+        beside = [i for i in row[max(0, at - 3) : at + 4] if i is not entry]
+        if not beside or rng.random() < 0.5:
+            yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
+            return
+        wrong = rng.choice(beside)
+        yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, beside {entry['name']}", slip="color", box=wrong["box"], named=True)
+        x, y = spot(entry)
+        yield from self.do(Hover((x, y)), f"go on to {entry['name']}", box=entry["box"])
+        yield from self.do(Hover((x + rng.choice((-1, 1)), y + rng.choice((-2, 2)))), f"move a little on {entry['name']}, so that its name comes", box=entry["box"], named=True)
 
     def fill(self, name: str) -> Moves:
         """A box without a filling stays empty when a color is picked on the tool bar, so this takes the dialog."""
@@ -1622,9 +1656,10 @@ class Person:
         there = lambda s: item(dialogs(s)[-1], name, roles=("list item",))
         if not there(self.now):
             yield from self.click(item(window, "Color", roles=("toggle button", "push button"))["box"], "choose a plain color", there)
-        if not there(self.now):
+        if not (entry := there(self.now)):
             raise Stuck(f"no colors: {[(i['role'], i['name']) for i in dialogs(self.now)[-1]['items']][:40]}")
-        yield from self.click(there(self.now)["box"], f"pick {name}")
+        yield from self.read_names(entry, dialogs(self.now)[-1]["items"])
+        yield from self.click(entry["box"], f"pick {name}")
         yield from self.confirm()
 
     def fill_in(self, window: Row, values: dict[str, str]) -> Moves:
@@ -1788,7 +1823,7 @@ class Person:
         if name == "StyleApply":
             return step | {"args": args | {"Style": self.rng.choice([s for s in STYLES if s != args["Style"]])}} if args["Style"] in STYLES else None
         if name == "value":
-            other = self.mistaken(step["at"], name) if self.rng.random() < 0.6 else None
+            other = self.mistaken(step["at"]) if self.rng.random() < 0.6 else None
             return step | ({"at": other} if other else {"args": {"value": mistyped(args["value"], self.rng)}})
         if name == "formula":
             return step | {"args": {"formula": misspelled(args["formula"], self.rng)}}
@@ -1806,7 +1841,7 @@ class Person:
         """Changes something else than what was asked for, sees that, and takes it back."""
         yield from self.clear()
         yield from self.show(step["at"])
-        if not (other := self.mistaken(step["at"], step.get("command") or step["name"])):
+        if not (other := self.mistaken(step["at"])):
             return
         count = self.now["undo"][-1]
         yield from self.wrongly(self.step(step | {"at": other}), "undone")
@@ -1867,15 +1902,15 @@ class Person:
         elif "slide" in at:
             yield from self.reach_slide({"slide": at["slide"]}, "")
 
-    def mistaken(self, at: Row, name: str) -> Row | None:
-        """What stands beside something and could be taken for it, or cells with their heading."""
+    def mistaken(self, at: Row) -> Row | None:
+        """What stands beside something and could be taken for it. The words can leave open whether a column is meant with its heading, but not which column."""
         if "sheet" in at and {"cells", "columns", "rows"} & {*at} and at.get("cells") != EVERYTHING:
             a, b, c, d = corners(at)
-            place = self.eyes.place()
-            if a >= 0 and b > 0 and d > b + 1 and not name.startswith("NumberFormat") and self.shown(place, a, b - 1) and self.shown(place, c, d) and self.rng.random() < 0.6:
-                return {"sheet": at["sheet"], "cells": f"{letter(a)}{b}:{letter(c)}{d + 1}"}
             by = self.rng.choice((-1, 1))
-            if b < 0:
+            if beside := [n for n in (-1, 1) if a + n >= 0 and self.filled(a - 1 if n < 0 else c + 1, b, d) > (d - b) / 2] if a >= 0 and d > b else []:
+                by = self.rng.choice(beside)
+                a, c = a + by, c + by
+            elif b < 0:
                 a, c = (a + by, c + by) if a + by >= 0 else (a + 1, c + 1)
             else:
                 b, d = (b + by, d + by) if b + by >= 1 else (b + 1, d + 1)
@@ -2332,6 +2367,9 @@ class Person:
         yield from self.confirm()
 
     def front(self, file: str) -> Moves:
+        yield from self.during(file, self.to_window(file))
+
+    def to_window(self, file: str) -> Moves:
         """Brings the window of a file to the front, or opens the file if nobody has done that yet."""
         title = file.rpartition("/")[2]
         behind = self.now["manager"] and self.now["manager"]["front"]
@@ -2506,13 +2544,18 @@ class Person:
         left = sum(len(part["ways"][0]) for part in parts)
         every = [step for part in parts for step in part["ways"][0]]
         sought, hard = every[row["looks_at"]] if row.get("looks") else None, every[row["dead_at"]] if row.get("dead") else None
+        early = {name for part in row.get("first", ()) for name in part["asks"]}
+        if "close" in early:
+            yield from self.clear()
         for part in parts:
             todo = [*part["ways"][0]]
             while todo:
                 known = todo
                 if first := wanted.get(str(todo[0]["at"])):
-                    if self.now["manager"] and self.now["manager"]["front"] and self.listed(part["file"].rpartition("/")[2]) and not self.listed(first["value"]["path"].rpartition("/")[2]):
-                        yield from self.open(part["file"])
+                    if part["file"] in early or self.now["manager"] and self.now["manager"]["front"] and self.listed(part["file"].rpartition("/")[2]) and not self.listed(first["value"]["path"].rpartition("/")[2]):
+                        yield from self.front(part["file"])
+                        if (sheet := todo[0]["at"].get("sheet")) in early:
+                            yield from self.to_tab(sheet)
                     yield from self.front(first["value"]["path"])
                     yield from self.look_up(first["value"], first["place"]["says"])
                     known = [step for step in todo if (one := wanted.get(str(step["at"]))) and self.readable(one)]
@@ -2532,6 +2575,7 @@ class Person:
                         yield from self.fail(now, fails["how"], fails["then"])
                     else:
                         yield from self.step(now)
+                    self.done += 2 if both else 1
         if len(parts) == 1 and not wanted and every:
             yield from self.check_on(every[-1])
 

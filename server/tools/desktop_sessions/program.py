@@ -435,6 +435,8 @@ class Program:
         if isinstance(wanted, tasks.Type):
             return [Reply(action=action) for action in self.codec.cut_text(wanted.text, spare=SPARE)]
         if isinstance(wanted, tasks.Key):
+            if is_final(wanted, obs):
+                self.notes[self.unit] = {"mark": {"undo": False}}
             return [Reply(action=press(wanted.keys[0]))]
         if isinstance(wanted, tasks.Scroll):
             return [Reply(action=Scroll("y", -wanted.sign * max(1, round(wanted.pixels / SCROLL_PIXELS_PER_TICK))))]

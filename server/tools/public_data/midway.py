@@ -8,6 +8,8 @@ the sessions and the sentences for voices.speak, and `write` builds the sessions
 - talk: the user says something that changes nothing, and the model works on as if nothing had been said.
 - word: the same, but what the user says has a word such as "stop" or "wait" in it.
 
+`remarks` also writes two kinds that only stops.py uses: "rest", an order to stop that says that the rest isn't needed any more, and "shout", something short and hurried for somebody else.
+
 The moments are random, at least two actions are still left to do, and no kind of sentence comes at special moments. So that some actions are still open and some screens
 still to come when the user speaks, results and screens take longer here than in sessions.py, in all four kinds alike.
 - If an action is open when it is clear that the model has to stop, the model writes `interrupt`. Half of the time this comes too
@@ -93,6 +95,18 @@ SCENES = {
             "like how it goes", "are surprised how quick it is", "see that it has found the right thing", "agree with what it does", "see that it is nearly done")],
         "zh": [WATCHING["zh"] + f"他{why}。它还在接着做，他对它说什么？他什么要求也不提。" for why in ("觉得它做得好", "没想到它这么快", "看到它找对了地方", "同意它这样做", "看到它快做完了")],
     },
+    "rest": {
+        "en": [WATCHING["en"] + f"Now they want it to stop, and they don't need the rest any more: {why}. What it has done so far stays as it is. What do they say to it?" for why in (
+            "what is there is enough", "they will do the rest themselves", "somebody else will do the rest", "the rest can wait for another day", "they have seen what they wanted to see", "they have to leave")],
+        "zh": [WATCHING["zh"] + f"现在他要它停下，剩下的不用做了：{why}。已经做好的就留着。他对它说什么？" for why in ("现在这样就够了", "剩下的他自己来", "剩下的别人会做", "剩下的改天再说", "他想看的已经看到了", "他得走了")],
+    },
+    "shout": {
+        "en": [f"Somebody sits at a computer. {what} They call out something short, in a hurry. What do they say?" for what in (
+            "The doorbell rings.", "Their phone rings, and they answer it.", "A child is about to knock over a cup.", "The dog has run off with a shoe.", "Somebody calls them from another room.", "A colleague leaves without their keys.",
+            "Something boils over in the kitchen.", "Somebody behind them drops something.", "A friend on the phone speaks too softly.", "A visitor stands at the wrong door.", "Somebody asks them something from the next desk.")],
+        "zh": [f"有人坐在电脑前。{what}他急着喊了一句短短的话。他说了什么？" for what in (
+            "门铃响了。", "他的电话响了，他接起来。", "孩子快把杯子碰倒了。", "狗叼着鞋跑了。", "别的房间有人叫他。", "同事忘了拿钥匙就要走。", "厨房里的锅溢出来了。", "身后有人把东西摔了。", "电话里的朋友声音太小。", "客人走错了门。", "旁边桌的人问他一件事。")],
+    },
     "talk": ROOM,
     "passing": PASSING,
     "word": ROOM,
@@ -143,18 +157,20 @@ WHILE_WAITING = """"wait": go on waiting, because the person needs more time, or
 "go on": go on with the work now.
 "other": do something else, or do it in another way.
 "unclear": it could be one or the other."""
-FITTING = {"stop": "stop", "go on": "go on", "praise": "go on", "talk": "go on", "passing": "go on", "word": "go on", "muse": "wait"}
+FITTING = {"stop": "stop", "rest": "stop", "go on": "go on", "praise": "go on", "talk": "go on", "passing": "go on", "word": "go on", "shout": "go on", "muse": "wait"}
 DOUBT = """An assistant uses a computer for somebody, and hears everything that is said in the room. {state}
 
 Now this person says: {text}
 
 {question} Answer in JSON with true or false."""
 ORDERS = ("Does the person tell the assistant to stop or to wait?", "Does the person tell anybody to wait, to hold on or to stop what they are doing right now?")
+LEAVES_THE_REST = "Does the person say that the rest of the work isn't needed any more, or that they or somebody else will do it?"
 DOUBTS = {
-    "stop": ("Does the person also ask the assistant to do something, apart from stopping, waiting or doing nothing?",),
+    "stop": ("Does the person also ask the assistant to do something, apart from stopping, waiting or doing nothing?", LEAVES_THE_REST),
+    "rest": ("Does the person also ask the assistant to do something, apart from stopping and leaving the rest?", "Does the person want something that the assistant has already done to be undone or changed?"),
     "go on": ("Does the person ask the assistant for something else than to go on with the same work?",),
     "praise": ("Does the person want the assistant to stop, to wait, or to do something else or in another way?", "Does the person tell the assistant what to do, other than to go on?"),
-    "talk": ORDERS, "passing": ORDERS, "word": ORDERS,
+    "talk": ORDERS, "passing": ORDERS, "word": ORDERS, "shout": ORDERS,
     "muse": ("Does the person want the assistant to go on now, or to do something for them?",),
 }
 ASKS_TO_WAIT = {
@@ -162,22 +178,26 @@ ASKS_TO_WAIT = {
     "zh": r"^\W*(哎|哦|你|先|别急|你先)*(等一下|等等|等一等|稍等|等我)",
 }
 VERDICTS, ALIKE = 5, 0.65
-QUESTIONS = {"stop": 80, "go on": 40, "praise": 40, "passing": 30, "talk": 50, "word": 160, "muse": 50}
+QUESTIONS = {"stop": 80, "go on": 40, "praise": 40, "passing": 30, "talk": 50, "word": 160, "muse": 50, "rest": 60, "shout": 80}
 STOP_WORD = {"en": r"\b(stop|wait|hold|hang|pause|don't|do not|freeze|halt|quit|cease|cancel|leave|break|moment|second|sec|minute)\b", "zh": "暂停|停|等等|等一|等会|稍等|别|打住|住手|慢着|歇|缓"}
 
 SENTENCES = shape(sentences={"type": "array", "items": {"type": "string", "maxLength": 100}, "minItems": 5, "maxItems": 5})
 VERDICT = shape(does={"enum": ["stop", "wait", "go on", "other", "unclear"]}, odd=YES)
 
 
-def orders(kind: str, lang: str, rng: random.Random) -> Iterator[str]:
+def orders(kind: str, lang: str, rng: random.Random, named: bool = False) -> Iterator[str]:
     """Questions for five sentences each, every time in another situation."""
     while True:
         scene, word = rng.choice(SCENES[kind][lang]).format(topic=rng.choice(TOPICS[lang])), None
         if kind == "word":
             word = rng.choice(WORDS[lang])
+        elif kind == "rest" or kind == "stop" and named:
+            word = STOPS[lang][0]
         elif kind == "stop" and rng.random() < 0.6:
             word = rng.choice(STOPS[lang])
-        lengths = {"talk": LENGTHS[lang][1:], "word": LENGTHS[lang][2:], "passing": LENGTHS[lang][:2]}.get(kind, LENGTHS[lang])
+        elif kind == "shout" and rng.random() < 0.3:
+            word = rng.choice(WORDS[lang])
+        lengths = {"talk": LENGTHS[lang][1:], "word": LENGTHS[lang][2:], "passing": LENGTHS[lang][:2], "rest": LENGTHS[lang][1:], "shout": LENGTHS[lang][:2]}.get(kind, LENGTHS[lang])
         yield WRITE[lang].format(scene=scene, more=WITH[lang].format(word=word) if word else "", length=rng.choice(lengths))
 
 
@@ -205,10 +225,10 @@ class Judge:
             return other.most_common(1)[0][0]
         if any(verdict["odd"] for verdict in found):
             return "odd"
-        for doubt in DOUBTS[kind]:
+        for doubt, wanted in [(doubt, False) for doubt in DOUBTS[kind]] + [(LEAVES_THE_REST, True)] * (kind == "rest"):
             question = DOUBT.format(state=WAITS if waits else WORKS, text=json.dumps(text, ensure_ascii=False), question=doubt)
             answers = open_model.ask(self.url, [], question, shape(answer=YES), 0.6, VERDICTS, 30, priority=self.priority)
-            if sum(not answer["answer"] for answer in answers) < VERDICTS - 1:
+            if sum(answer["answer"] == wanted for answer in answers) < VERDICTS - 1:
                 return "could mean something else"
         return None
 
@@ -227,12 +247,12 @@ def judged(judge: Judge, row: dict) -> dict:
     row = {"lang": lang, "kind": kind, "text": text, "fault": judge.fault(kind, text) if can_say(text, lang) else "can't be spoken"}
     if row["fault"] or kind in ("go on", "muse"):
         return row
-    if kind != "stop" and re.search(ASKS_TO_WAIT[lang], text, re.I):
+    if kind not in ("stop", "rest") and re.search(ASKS_TO_WAIT[lang], text, re.I):
         return row | {"fault": "asks somebody to wait"}
     if kind == "word" and not re.search(LIKE_A_STOP[lang], text, re.I):
         return row | {"fault": "no such word in it"}
     starts = beginnings(text)
-    if kind == "stop":
+    if kind in ("stop", "rest"):
         named = [so_far for so_far in starts if re.search(STOP_WORD[lang], so_far, re.I)] or starts
         return row | {"clear": next((so_far for so_far in named if judge.stops(so_far) >= VERDICTS - 1), text)}
     alike = [at for at, so_far in enumerate(starts) if judge.stops(so_far) >= 2]
@@ -243,12 +263,12 @@ def judged(judge: Judge, row: dict) -> dict:
     return row | {"sounds": starts[alike[0]], "settles": starts[alike[-1] + 1]}
 
 
-def remarks(out: Path, url: str, questions: dict[str, int], priority: int, jobs: int, seed: int) -> Counter:
-    """Writes every sentence once, with what is wrong with it."""
+def remarks(out: Path, url: str, questions: dict[str, int], priority: int, jobs: int, seed: int, named: bool = False) -> Counter:
+    """Writes every sentence once, with what is wrong with it. If it's `named`, the model is always asked for orders with the word "stop" itself."""
     judge, wanted, seen = Judge(url, priority), [], set()
     for lang in ("en", "zh"):
         for kind, count in questions.items():
-            source = orders(kind, lang, random.Random(f"{seed}/{lang}/{kind}"))
+            source = orders(kind, lang, random.Random(f"{seed}/{lang}/{kind}"), named)
             wanted += [(lang, kind, next(source)) for _ in range(count)]
 
     with ThreadPoolExecutor(jobs) as pool:

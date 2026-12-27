@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sd_server.native.session_file import Source
@@ -15,10 +16,10 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
 from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
-from task_maker.final import FINAL  # noqa: E402
+from task_maker.final import FINAL, sent  # noqa: E402
 from task_maker.kinds import apart, held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
-from task_maker.tasks import APPS, after, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
+from task_maker.tasks import APPS, after, at_first, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
 from task_maker.world import World  # noqa: E402
 from task_pool.facts import facts  # noqa: E402
 
@@ -74,9 +75,11 @@ def test_the_check_wants_exactly_what_was_asked_for(world):
 def test_the_last_click_is_a_task_of_its_own(world):
     chat, thread = next(c for c in world.convs if c.startswith("dm_")), next(m for m in world.messages if world.messages[m]["conv"].startswith("ch_"))
     letter, gone = (next(m for m in world.mails if world.mails[m]["folder"] == folder) for folder in ("inbox", "trash"))
+    somebody = next(p for p in world.people if p != "me")
     assert not FINAL.keys() & OPERATIONS.keys()
     for prepare, last, args in (
         ("chat_write", "chat_send", {"conversation": chat, "text": "On my way"}), ("thread_write", "thread_send", {"message": thread, "text": "On my way"}), ("mail_write", "mail_send", {"mail": letter, "body": "On my way"}),
+        ("new_write", "new_send", {"person": somebody, "subject": "Tonight", "body": "On my way"}),
         ("guests", "invite", {"event": world.timed[0], "people": [p for p in world.people if p != "me"][:2]}), ("empty_ask", "empty", {"folder": "trash"}), ("tick_gone", "delete_gone", {"mail": gone}),
     ):
         first, goal = (FINAL[name].goal(world, **args) for name in (prepare, last))
@@ -463,6 +466,16 @@ def test_a_task_shows_every_next_step_that_is_equally_good_if_asked_to(world, mo
     monkeypatch.setattr("task_maker.tasks.step", lambda *_: ways)
     row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {}}
     assert [build(row, world.folder.parent, every).next_actions(store(world, ["search_btn"])) for every in (False, True)] == [ways[:1], ways]
+
+
+def test_enter_sends_only_from_the_field():
+    ways = [sent(SimpleNamespace(state={"os": {"focus": at}}), route, "chat.composer", "chat.send") for at, route in (("chat.composer", "enter"), (None, "enter"), (None, "button"))]
+    assert ways == [[Key(("enter",))], [Click(("chat.composer",))], [Click(("chat.send",))]]
+
+
+def test_only_the_applications_on_the_desktop_have_facts():
+    known = {"mail.view.folder": "inbox", "shop.view.page": "home"}
+    assert [at_first({"start": start}, known) for start in ({"apps": "mail,chat"}, {})] == [{"mail.view.folder": "inbox"}, known]
 
 
 def test_what_arrives_by_itself_is_left_to_whoever_runs_the_task(world):

@@ -115,12 +115,14 @@ Use these names where they fit:
 | Session | `request` | What the user says, as text |
 | Session | `words` | The words of the user, without those of other people, with seconds from the start of the recording: `[{"t": 0.2, "end": 0.45, "text": "Click"}]` |
 | Session | `requests` | Start, end and text of each request: `[{"starts": 0.2, "ends": 1.2, "text": "Click page 5."}]`. Needed if there is more than one, or if the user goes on to talk to somebody else |
+| Session | `midway` | What else the user says while the model works: `{"said": [{"starts": 7.1, "ends": 7.5, "text": "Wait."}]}` |
 | Session | `kind` | `remark` if the user says something and asks for nothing, `unfinished` if the request never gets complete |
 | Session | `app` | The program, such as `scalc`. If each request has its own, it goes into `requests` |
 | Session | `first` | What the first step needs in a made application, such as `scroll` |
 | Session | `wrong_places` | How many wrong places in a row the model goes to before it finds the right one |
 | Unit | `box` | Target of the click: `[left, top, right, bottom]`, each from 0 to 1000 |
 | Unit | `target` | Name of the control that the action is for |
+| Unit | `what` or `about` | What the step is, in words, if there is no `target` |
 | Unit | `mark` | From when on the step is [clear](clear-moments.md). `{"word": 3}` counts `words` from 0. With `"pause": true` the step goes out in the pause after that word, and with `"hold": true` once the user has finished. `"undo": false` says that it can't be taken back, also without a `word` |
 | Unit | `amount unknown` | `true` if the recording shows in which direction something was scrolled, but not how far. The number in the action is an estimate then, and shouldn't be learned |
 
@@ -179,6 +181,20 @@ This prints the same tables for both lists, with the numbers next to each other:
 - how long the user has been quiet before a step that can't be taken back
 
 It needs the extra fields `requests`, `kind`, `app`, `first`, `wrong_places`, `target` and `mark`.
+
+Then look for changes that nobody has thought of:
+
+```bash
+python tools/list_signals.py last.jsonl next.jsonl
+```
+
+It counts what a list teaches right after each word that the user says and after each kind of step, and prints
+
+- after which words the next list teaches something else than the last one, such as going on instead of waiting. The words for which this changes the most sessions come first
+- the same for steps
+- after which steps the model nearly always says that it's done, or nearly always goes on
+
+It can't show what both lists teach wrong, what depends on when somebody speaks, or a new word with fewer than 40 sessions. It needs the extra fields `requests`, `midway`, `app`, `target` and `what`.
 
 Turn a session into tokens:
 

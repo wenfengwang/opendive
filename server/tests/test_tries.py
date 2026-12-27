@@ -3,11 +3,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from realtime_cost.__main__ import show
+from sd_server import eventlog
 from sd_server.native.format import Click, Reply, Settings, Status
 from sd_server.native.realtime import Sampling
 from sd_server.native.session_file import Source, check, read_audio, write
 from sd_server.native.stream import Step
 from test_desktop_sessions import codec, ran  # noqa: F401
+from test_realtime_cost import figures
 
 from desktop_sessions import tries
 from desktop_sessions.tries import Try, Way, session, summary
@@ -50,7 +53,7 @@ class Model:
 
 def try_it(monkeypatch, run, clips, out, way=Way("t1", 1)):
     """The run of the other tests, as if this model had made it."""
-    row = {"id": "made-1", "request": "Click.", "lang": "en", "app": "scalc", "functions": ["Bold"], "begins": "shown", "sources": {}}
+    row = {"id": "made-1", "request": "Click.", "lang": "en", "app": "scalc", "functions": ["Bold"], "begins": "shown", "sources": {}, "start": {"dock": ["a.desktop"]}}
 
     def trained(task, limits, engine, said, folder, agent, turn):
         engine.start()
@@ -82,7 +85,7 @@ def test_a_try_becomes_a_session_with_all_that_the_model_wrote_and_nobody_learns
     # What went out counts, whatever the model wrote.
     assert [unit.reply for unit in out.units] == [step.reply for step in Model.steps]
     assert [(unit.info["wrote"], unit.info.get("problem"), unit.info.get("odds")) for unit in out.units[1:4]] == [("click", None, [-0.5, -0.25]), ("clic", "no action", None), ("click", "too much", [-1.12346])]
-    assert out.info | {"way": "t1", "try": 0, "done": False, "end": "finish", "missing": ["bold"], "taken back": None, "pointer": False} == out.info and MODEL in out.sources
+    assert out.info | {"way": "t1", "try": 0, "done": False, "end": "finish", "missing": ["bold"], "taken back": None, "pointer": False, "dock": ["a.desktop"]} == out.info and MODEL in out.sources
     write(tmp_path / "alone.jsonl", [out])
     assert check([tmp_path / "alone.jsonl"], codec) == []
     assert [round(float(part.mean()), 2) for part in read_audio(out, tmp_path)] == [number / 100 for number in range(7)]
@@ -101,3 +104,30 @@ def test_a_try_that_breaks_off_leaves_no_result(ran, tmp_path, monkeypatch):  # 
     monkeypatch.setattr(tries, "trained", trained)
     row = tries.attempt(Try({"id": "made-1", "request": "Click."}, Way("greedy", 1), 0), Model(), None, tmp_path / "tries", Path(), ran[1], 1)
     assert "the desktop is gone" in row["error"] and not (tmp_path / "tries/made-1--greedy-0/result.json").exists()
+
+
+def test_the_first_choices_of_two_models_can_be_compared_in_the_table_of_the_exams(tmp_path, monkeypatch, capsys):
+    right = {"success": True, "stop": "finish", "actions": 1, "missing": [], "unasked": [], "changed": ["files a.txt"], "lost": [], "taken back": []}
+    wrong = right | {"success": False, "missing": ["files a.txt"], "changed": []}
+    rows = [{"id": name, "request": name, "lang": lang, "app": app, "steps": steps, "sources": {}} for name, lang, app, steps in [("one", "en", "files", 1), ("two", "zh", "browser", 3), ("three", "en", "several", 9)]]
+    monkeypatch.setattr(tries, "spoken", lambda row, clips: ({"words": [{"t": 0, "end": 1, "text": row["request"]}]}, np.zeros(UNIT, "<i2")))
+    monkeypatch.setattr(tries, "later", lambda clip, dice: clip)
+    for model, ends in (("first", [right, wrong, wrong]), ("second", [right, right, wrong])):
+        for row, end in zip(rows, ends):
+            for way in (Way("greedy", 1), Way("t1", 1)):
+                def trained(task, limits, engine, said, folder, agent, turn, end=end, way=way):
+                    engine.start()
+                    engine.step(np.zeros(UNIT, np.float32), None, None, None)
+                    log = eventlog.Recorder(folder / f"{folder.name}.jsonl", episode="1", task=task.id, agent=agent, err=0.01)
+                    log.write("end", 1.0, reason="finished")
+                    log.close()
+                    return end if way.name == "greedy" else wrong
+
+                monkeypatch.setattr(tries, "trained", trained)
+                tries.attempt(Try(row, way, 0), Model(), None, tmp_path / model, Path(), Path(), 1)
+    show([tmp_path / "first", tmp_path / "second"])
+    text, change = capsys.readouterr().out.strip().split("\n\n")
+    found = figures(text)
+    assert (found["Ubuntu desktop"], found["Tasks"]) == (["first", "second"], ["3", "3"])
+    assert [found[name] for name in ("File manager", "Settings of the web browser", "Two programs", "Mandarin")] == [["1 of 1"] * 2, ["0 of 1", "1 of 1"], ["0 of 1"] * 2, ["0 of 1", "1 of 1"]]
+    assert found["Says it has finished when it hasn't"] == ["2", "1"] and change.splitlines()[-1].startswith("| first | second | 3 | +33.3 points")

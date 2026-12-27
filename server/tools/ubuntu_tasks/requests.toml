@@ -30,7 +30,7 @@ in_full = "Some words are only written in short, and the person says them in ful
 looked_up = "The person does not know by heart what belongs there. The request says in which file it stands, with words of its name, which is “{name}”."
 in_file = "in the file “{name}”, "
 no_people = "Nobody whose name stands in the file is named."
-no_units = "Nobody reads out what stands in brackets behind the heading of a column, such as （元/千克） or (kg)."
+no_units = "Nobody reads out what stands in brackets behind the heading of a column, such as （元/千克） or (kg), or a unit without them, such as the g in 称重g."
 formula_said = "The person wants a formula, so that the result changes when the table does."
 here = " It goes into the selected cell or cells, so they say that it goes here."
 every_row = " Every row of the table gets one, and the request says so."
@@ -356,6 +356,8 @@ Go by these words alone, as somebody would who has to go on with the work now. S
 - off = it is not finished yet, and is not to be done any more
 - other = it is wanted in another way or in another place, whether it is finished or not
 - unclear = these words leave open which of these is meant"""
+back_to = "`back_to` is where something goes back to, or which name it gets again, just as these words name it. It is empty if they only say that it goes back or how it was, or if nothing goes back."
+again = "`again_` and the number of a thing is the choice that it gets again, if these words name one: turned back on = on, turned back off = off. It is “not named” if they only say that it goes back or how it was, or if it does not go back."
 
 # With which first words the writing model thinks that people begin, and how the reading model takes them.
 [turn.openings]
@@ -392,6 +394,8 @@ switch_one = "One part of the request is not wanted any more, namely this:\n{old
 switch_one_back = "One part of the request is not wanted after all, namely this:\n{old}\nIt is done already and has to be put back the way it was. Instead of this part the person wants something else. How things are once that is done:\n{new}\nThe person says all three: which part is off, that it has to be put back, and what to do instead. Everything else still holds, and they do not mention it."
 correct = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
 correct_back = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person corrects just this detail. They say what is right, and also which one was wrong or that the first one was wrong, so that nobody takes it for one thing more."
+correct_unsaid = "One detail was wrong. This was asked for, and the computer has done it already:\n{old}\nThis is meant instead:\n{new}\nThe person only says which one is right, in one short sentence, and lets hear that the first one was not. They do not say what is to become of the first one, and not that something has to be put back."
+correct_only = "One detail was wrong. This was asked for:\n{old}\nThis is meant instead:\n{new}\nThere is only room for one of them, so the person just says the right one, in a few words, with no more of the rest than it takes to know what it is for. They do not mention the first one, and not that something was wrong. It does not begin with stop, no, wait, actually, sorry or never mind."
 cancel = "All of the request is off, and nothing else is wanted. The person says so."
 cancel_back = "All of the request is off, and nothing else is wanted. What is finished of it has to be put back the way it was, and the person says that too."
 add = "The request still holds. On top of it the person wants one more thing. How things are once that is done:\n{new}"
