@@ -29,6 +29,7 @@ from desktops.voice import RATE, Clip, clip_id
 from native_eval.link import Remote
 from PIL import Image
 from realtime_cost import office
+from realtime_cost.ask import UBUNTU
 from realtime_cost.episodes import OSWORLD_LIMITS, trained
 from sd_server import eventlog
 from sd_server.native.format import Action, Reply, Result, action_from_json, action_to_json
@@ -101,6 +102,12 @@ def task_of(row: Row, worlds: Path) -> office.Task | alone.Task:
     return alone.Task(row, worlds / "starts", json.loads((worlds / "usual.json").read_text(encoding="utf-8")).get(row["program"], {}))
 
 
+def scored(each: Try) -> Row:
+    """What `python -m realtime_cost score` has to know to compare the first choices of two models. What was drawn at random is never a score."""
+    row = each.row
+    return {} if each.way.sampling or "program" in row else {"suite": UBUNTU, "condition": "live-trained", "language": row["lang"], "app": row["app"], "length": row["steps"]}
+
+
 def spoken(row: Row, clips: Path) -> tuple[Row, np.ndarray]:
     """What the user says in this task. A row can name the `clip` and the folder that has it (`clips`)."""
     return read_clip(clips / row.get("clips", ""), row.get("clip") or clip_id(row["request"]))
@@ -123,7 +130,7 @@ def attempt(each: Try, engine: Remote, turn: AbstractContextManager, out: Path, 
         file.setparams((1, 2, RATE, 0, "NONE", ""))
         file.writeframes(np.clip(np.round(np.concatenate(model.heard) * 32768), -32768, 32767).astype("<i2").tobytes())
     (folder / "said.json").write_text(json.dumps(model.said(), ensure_ascii=False), encoding="utf-8")
-    row = {"run": each.name, "task": task.id, "way": each.way.name, "number": each.number, "request": task.utterance, "model": engine.name} | row
+    row = {"run": each.name, "task": task.id, "way": each.way.name, "number": each.number, "request": task.utterance, "model": engine.name, **scored(each)} | row
     (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     return row
 
