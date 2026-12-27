@@ -22,7 +22,7 @@ from office_sessions import helper, pace
 from office_sessions import person as person_module
 from office_sessions.commands import Route, at_hand, routes
 from office_sessions.convert import after_failing, after_slips, closed_again, convert, idle, in_vain, prompt, said_midway, say, without_waiting
-from office_sessions.eyes import Eyes
+from office_sessions.eyes import FRAME, WRITING, Eyes
 from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
@@ -190,6 +190,14 @@ def test_the_wrong_place_is_the_column_beside_and_never_the_same_column_with_its
     assert taken == {("B2:B5", "A2:A5"), ("B2:B5", "C2:C5"), ("C2:C5", "B2:B5"), ("C2:C5", "D2:D5")}
 
 
+def test_a_table_is_only_sorted_wrongly_by_another_column():
+    wrong = lambda office, seed: Person(office, KNOWN, random.Random(seed)).mistaken({"sheet": "One", "cells": "B3"}, across=True)
+    assert {wrong(SmallOffice(), seed)["cells"] for seed in range(20)} == {"A3", "C3"}
+    alone = SmallOffice()
+    alone.words = {place: text for place, text in alone.words.items() if place[1] == 1}
+    assert not any(wrong(alone, seed) for seed in range(20))
+
+
 def test_it_points_anywhere_at_the_sheet_before_it_turns_the_wheel_and_goes_about_half_as_far_as_it_sees():
     places = set()
     for seed in range(10):
@@ -273,6 +281,11 @@ def test_what_is_written_stays_as_it_is_unless_it_is_meant_to_become_a_number_or
     office.words["One", 7, 8] = "7月"
     moves = [move.action for move, _ in work(office, task({"at": {"sheet": "One", "cells": cell}, "name": name, "args": args}))]
     assert [a.text if isinstance(a, TypeText) else a.keys for a in moves[-1 - len(keys) :]] == [*keys, "enter"]
+
+
+def test_only_what_can_be_seen_to_have_been_added_is_taken_away():
+    row = task({"at": {"sheet": "One", "cells": "B12"}, "name": "value", "args": {"value": "B1"}})
+    assert ["take away what LibreOffice has added" in what(work(SmallOffice(adds=adds), row)) for adds in (True, False)] == [True, False]
 
 
 def typed(name, value, cells):
@@ -715,6 +728,10 @@ def test_it_writes_over_what_stands_in_a_field():
         office.height = ""
         moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
+        moves = work(SmallOffice(), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed)
+        assert all(move.action.point[0] * 1.92 < 830 for move, _ in moves if "field" in move.what and isinstance(move.action, Click))
+        ready = what(work(SmallOffice(ready=True), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
+        assert ready[ready.index("write the new value") - 1].endswith("Height...")
 
 
 class Begun:
@@ -854,11 +871,11 @@ def on_time(monkeypatch):
         monkeypatch.setattr(pace, name, value)
 
 
-def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None):
+def perform(office, codec, moves, units, quiet_since=0.5, seed=1, slow=0, row=None, **more):
     """What is done in each unit, and what is noted about it. The result comes one unit after an action, and the screen `slow` units later. The user says one word in each unit, up to its end."""
     session = SimpleNamespace(desktop=office, voice=SimpleNamespace(zero=0), user=SimpleNamespace(quiet_since=quiet_since, words=int))
     person = somebody(row or {}, office, KNOWN, random.Random(seed))
-    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()))
+    hand = pace.Pace(session, codec, random.Random(seed), person, moves or (lambda who: who.task(row)), (0, 0), first=(row or {}).get("first", ()), **more)
     hand.start()
     wrote, shown, waiting = [], None, []
 
@@ -913,6 +930,22 @@ def test_when_it_is_late_without_a_reason_nobody_learns_these_seconds(codec, mon
     wrote, hand = perform(SmallOffice(), codec, italic, 9)
     late = next(n for n, action in enumerate(wrote) if action)
     assert 1 <= late <= 3 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(late))
+
+
+@pytest.mark.parametrize("front", [True, False])
+def test_when_the_user_turns_the_wheel_the_pointer_is_above_the_document_and_not_above_a_field(codec, monkeypatch, front):
+    office, sent = SmallOffice(), []
+    act, look = office.act, office.look
+    left, top, right, bottom = office.place()["grid"]
+    monkeypatch.setattr(office, "act", lambda command: (sent.append(command), act(command)))
+    wrote, hand = perform(office, codec, italic, 5, after=3)
+    monkeypatch.setattr(office, "look", lambda **more: look(**more) | {"front": front})
+    count = len(sent)
+    hand.over, hand.unit = True, hand.ended + 2
+    hand.step(None, None, None, None)
+    *moved, turned = sent[count:]
+    assert turned["type"] == "computer.scroll" and [c["type"] for c in moved] == ["computer.move"] * front
+    assert all(left < c["x"]["absolute"] < right and top < c["y"]["absolute"] < bottom for c in moved)
 
 
 def test_it_waits_for_what_the_last_action_was_for_if_that_can_take_long(codec):
@@ -1021,6 +1054,21 @@ def test_letters_are_only_where_the_picture_shows_them():
     eyes = Eyes.__new__(Eyes)
     eyes.desktop = SimpleNamespace(screen=lambda: SimpleNamespace(pixels=np.asarray(page)))
     assert eyes.written([300, 200, 780, 245]) and not eyes.written([300, 250, 780, 295]) and not eyes.written([20, 200, 200, 245])
+
+
+def test_selected_text_and_the_entry_under_the_pointer_can_be_seen():
+    page = Image.new("RGB", (1920, 1080), "white")
+    draw = ImageDraw.Draw(page)
+    draw.rectangle([300, 200, 500, 224], outline=FRAME, width=2)
+    draw.rectangle([310, 305, 360, 320], fill=FRAME)
+    draw.text((310, 410), "HILL 11", fill="black", font=ImageFont.load_default(14))
+    draw.rectangle([400, 405, 440, 422], fill=WRITING)
+    draw.rectangle([600, 225, 900, 249], fill=(228, 228, 228))
+    eyes = Eyes.__new__(Eyes)
+    eyes.desktop = SimpleNamespace(screen=lambda: SimpleNamespace(pixels=np.asarray(page)))
+    assert eyes.marked([300, 300, 500, 324]) and not eyes.marked([300, 200, 500, 224]) and not eyes.marked([300, 300, 500, 324], WRITING)
+    assert eyes.marked([300, 402, 600, 424], WRITING) and not eyes.marked([300, 402, 390, 424], WRITING)
+    assert eyes.raised([600, 225, 900, 250], [600, 200, 900, 225]) and not eyes.raised([600, 250, 900, 275], [600, 200, 900, 225])
 
 
 def test_it_waits_for_the_name_of_what_is_under_the_pointer(codec, monkeypatch):
@@ -1439,6 +1487,16 @@ def find(n, command="Italic", kind="cell", at=None, **more):
     at = {"sheet": "One", "cells": "B2"} if at is None else at
     return {"id": f"find-{n}", "app": "scalc", "command": f".uno:{command}", "path": ["Format", command], "effect": "undo", "title": None, "place": {"kind": kind, "at": [at], "says": "", "holds": ""}, "begins": "shown",
             "start": {"open": [{"file": "Table.xlsx", "at": {"sheet": "One"}}]}, "goal": {"file": "Table.xlsx", "ways": [[]]}} | more
+
+
+def test_somebody_rests_on_an_entry_with_a_name_like_the_next_one_before_the_click():
+    for rests in (True, False):
+        office, moves = SmallOffice(), []
+        person = Person(office, KNOWN, random.Random(1))
+        hurry(office, person, person.find(find(1, "Strikeout", request="", rests=rests)), seen=lambda move, look, right: moves.append((move, right)))
+        *before, last = what(moves)
+        assert last == "menu: Format > Text > Strikeout" and marked(office, "Strikeout") == {"B2"} and before[-1] == ("rest on Strikeout" if rests else "open Text")
+        assert not rests or moves[-2][1] and isinstance(moves[-2][0].action, Hover)
 
 
 def test_no_wrong_place_comes_up_in_more_than_a_quarter_of_the_cases():

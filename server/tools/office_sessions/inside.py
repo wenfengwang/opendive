@@ -85,6 +85,16 @@ def words(node):
         return None
 
 
+def all_chosen(node):
+    """Whether the whole text of a field is selected."""
+    try:
+        end = Atspi.Text.get_character_count(node)
+        some = Atspi.Text.get_selection(node, 0) if end and Atspi.Text.get_n_selections(node) else None
+        return bool(some) and sorted((some.start_offset, some.end_offset)) == [0, end]
+    except Exception:
+        return False
+
+
 def caret(node):
     """Whether the cursor stands in this line."""
     try:
@@ -260,6 +270,8 @@ def widgets(node, down=0, under="", out=None, depth=0, within=None):
                 one["cut"] = True
             if role in ("text", "spin button", "password text"):
                 one["text"] = words(child)
+                if all_chosen(child):
+                    one["all"] = True
             if role in FIELDS and not one["name"]:
                 one["name"] = beside(out, where)
             out.append(one)
