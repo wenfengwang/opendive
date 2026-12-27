@@ -137,6 +137,7 @@ def practice(args: argparse.Namespace) -> None:
         shutil.copytree(args.checkpoint, first / "final.part", dirs_exist_ok=True)
         (first / "final.part").rename(first / "final")
     with at_work(args.root):
+        print(f"at work in {args.root}", flush=True)
         past = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
         while len(past) < args.steps and not (past and past[-1]["stop"]):
             past.append(step(len(past) + 1, tasks, before, past, args))

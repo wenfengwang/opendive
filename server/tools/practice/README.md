@@ -18,10 +18,10 @@ Lets a trained model practice on live desktops. In each step it does some tasks 
 
 ## Run it
 
-Three programs share the folder `ROOT`. The loop needs podman for the desktops. The other two run the code that comes with the base model, so they can be in a container without a network that has only this folder and the base model.
+Three programs share the folder `ROOT`. The loop needs podman for the desktops. The other two run the code that comes with the base model, so they can be in containers without a network that have only this folder, the base model and our code.
 
 ```bash
-# First the loop. The other two end when it does.
+# First the loop. Once it says that it is at work, start the other two. They end when it does.
 python -m practice loop ROOT tasks.jsonl --checkpoint runs/first/final --before BEFORE --worlds worlds --clips CLIPS \
     --sockets ROOT/a ROOT/b ROOT/c ROOT/d --source '{"name": ..., "version": ..., "license": ...}' --steps 50
 # The real-time service, in another terminal and on one GPU.
@@ -30,7 +30,7 @@ CUDA_VISIBLE_DEVICES=0 python -m practice serve ROOT "$MODEL_DIR" ROOT/a ROOT/b 
 CUDA_VISIBLE_DEVICES=1 python -m practice learn ROOT "$MODEL_DIR"
 ```
 
-- To do the tasks on more GPUs, start `serve` once for each of them, every time with other sockets. To learn on more, start `learn` with `python -m torch.distributed.run --standalone --nproc-per-node 2 -m practice learn ...`.
+- To do the tasks on more GPUs, start `serve` once for each of them, every time with other sockets. The loop gets all of these sockets. To learn on more, start `learn` with `python -m torch.distributed.run --standalone --nproc-per-node 2 -m practice learn ...`.
 - The same commands go on where they were stopped, even in the middle of a step.
 - `--help` lists how many tasks and tries a step has, how many desktops take turns with a session of the model, and how long to wait for something that hangs.
 
@@ -61,12 +61,12 @@ The practice ends by itself with a step in which
 The next training can learn from good tries, too, next to its other sessions. This makes a list of them from what [`try` and `keep`](../../README.md#sessions-recorded-on-desktops) have written:
 
 ```bash
-python -m practice pick SESSIONS/alone.jsonl right --most 1
+python -m practice pick SESSIONS/alone.jsonl right
 ```
 
-It takes only right tries, and only of tasks that the model did sometimes and sometimes not. It leaves out a try with three clicks on the same spot in a row. Seconds in which the model wrote something in a wrong form are not learned.
+It takes only right tries, at most two of a task, and only of tasks that the model did sometimes and sometimes not. It leaves out a try with three clicks on the same spot in a row, and with `--without` all tries of the tasks that a file names. Seconds in which the model wrote something in a wrong form are not learned.
 
-In [our trial](https://github.com/wenfengwang/opendive/issues/53#issuecomment-8112952431), a short training with such tries and older sessions did 72.0% of 796 new tasks. The same training with only older sessions did 68.2%. The difference is 3.8 points, with a 95% interval from 1.0 to 6.6. The model before both did 70.0%, so a training of its own didn't pay. To learn each try once did as well on new tasks as three times.
+In [our trial](https://github.com/wenfengwang/opendive/issues/53#issuecomment-8112952431), a short training with such tries and older sessions did 72.0% of 796 new tasks. The same training with only older sessions did 68.2%. The difference is 3.8 points, with a 95% interval from 1.0 to 6.6. The model before both did 70.0%, so a training of its own didn't pay. On new tasks, we couldn't tell learning each try three times from learning it once.
 
 ## Measured so far
 
