@@ -54,6 +54,13 @@ def test_done_means_that_everything_is_as_asked_and_nothing_else_has_changed(tmp
     assert apps.judged(row, state(shelf(b1={"state": "done"}, b3=None), tab="done")) == {"success": False, "missing": [], "unasked": ["shelf.id b3"]}
 
 
+def test_a_new_entry_counts_whatever_number_the_application_gives_it(tmp_path):
+    copy = {"name": "Milk (Copy)", "state": "open"}
+    row = task(tmp_path, [*SHELF, {"id": "b4"} | copy]).row
+    assert apps.judged(row, state([*shelf(b2=None), {"id": "b3"} | copy])) == {"success": False, "missing": [], "unasked": ["shelf.id b2"]}
+    assert apps.judged(row, state([*shelf(b2=None), {"id": "b3"} | copy | {"name": "Bread (Copy)"}])) == {"success": False, "missing": ["shelf.id b4"], "unasked": ["shelf.id b2", "shelf.id b3 again"]}
+
+
 @pytest.mark.parametrize(("entries", "gone"), [
     (shelf(b1={"state": "done"}), []),
     (shelf(b1={"state": "late"}, b2={"state": "late"}, b3={"state": "late"}), []),

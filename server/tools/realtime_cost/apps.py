@@ -55,13 +55,25 @@ def load(path: Path) -> dict[str, Task]:
 
 
 def by_id(value: Any) -> Any:
-    """Entries that have an id are found by it, so that all others stay the same when one is deleted."""
+    """Entries that have an id are found by it, so that all others stay the same when one is deleted. If two have the same, the later one is "again"."""
     if isinstance(value, dict):
         return {key: by_id(each) for key, each in value.items()}
     if isinstance(value, list):
         ids = [each.get("id") if isinstance(each, dict) else None for each in value]
-        return {f"id {key}": by_id(each) for key, each in zip(ids, value)} if None not in ids and len({*ids}) == len(ids) else {str(n): by_id(each) for n, each in enumerate(value)}
+        return {str(n) if None in ids else f"id {ids[n]}" + " again" * ids[:n].count(ids[n]): by_id(each) for n, each in enumerate(value)}
     return value
+
+
+def renumbered(start: Any, wanted: Any, now: Any) -> Any:
+    """Some applications number a new entry by how many there are, so the right one has another id than expected if one was deleted before. Here it gets the expected id."""
+    if not all(isinstance(each, dict) for each in (start, wanted, now)):
+        return now
+    now = {key: renumbered(start.get(key), wanted.get(key), each) for key, each in now.items()}
+    for key in wanted.keys() - start.keys() - now.keys():
+        same = [name for name in now.keys() - start.keys() - wanted.keys() if isinstance(now[name], dict) and now[name] | {"id": None} == wanted[key] | {"id": None}]
+        if same:
+            now[key] = now.pop(same[0]) | {"id": wanted[key]["id"]}
+    return now
 
 
 def at(value: Any, path: Sequence[str]) -> Any:
@@ -95,6 +107,7 @@ def judged(row: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
     """What is still missing in the state of the application, and what is different although nobody asked for it. `typed` in the row are long texts that the user says."""
     state = state | {"data": meant(state["data"], row.get("typed", ()))}
     start, wanted, now = (by_id(data) for data in (row["start"]["data"], row["wanted"]["data"], state["data"]))
+    now = renumbered(start, wanted, now)
     shown = [path for path, value in row["wanted"]["seen"].items() if at(state["ui"], path.split(".")) != value]
     missing = [".".join(path) for path in changes(start, wanted) if at(now, path) != at(wanted, path)]
     unasked = [".".join(path) for path in changes(start, now) if at(start, path) == at(wanted, path)]
