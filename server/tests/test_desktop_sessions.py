@@ -921,10 +921,11 @@ def test_only_tasks_from_the_training_list_become_training_data(ran, tmp_path, c
 
 
 def test_a_session_says_where_the_page_was(ran, tmp_path, codec):
-    row = {"task": "made-1", "lines": ["Click."], "start": {"bar": "chat,mail", "window": "60,12,1120,540,0.97"}}
-    (ran[0] / "result.json").write_text(json.dumps(row))
-    info = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [], "start": {"apps": "mail,chat"}}}).info
-    assert (info["dock"], info["window"]) == (["chat", "mail"], [60, 12, 1120, 540, 0.97])
+    for window, zoom in (("60,12,1120,540,0.97", 0.97), ("60,12,1120,540", 1)):
+        row = {"task": "made-1", "lines": ["Click."], "start": {"bar": "chat,mail", "window": window}}
+        (ran[0] / "result.json").write_text(json.dumps(row))
+        info = convert("a-1", *ran, tmp_path, codec, {"made-1": {"request": "Click.", "sources": [], "start": {"apps": "mail,chat"}}}).info
+        assert (info["dock"], info["window"]) == (["chat", "mail"], {"box": [60, 99, 1120, 540], "zoom": zoom})
 
 
 def test_a_session_in_real_software_says_which_other_one_it_is_a_pair_with(ran, tmp_path, codec):

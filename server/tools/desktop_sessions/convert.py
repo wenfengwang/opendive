@@ -21,6 +21,7 @@ from sd_server import eventlog
 from sd_server.native.format import Codec, Reply, Result, to_result
 from sd_server.native.session_file import SAMPLE_RATE, Session, Source, StoredUnit
 
+from .desk import TOP
 from .made import ADDING, turning
 from .program import FINISH, LOOK_SECONDS, STUCK
 from .program import spoken as by_second
@@ -57,11 +58,15 @@ def save_screen(picture: Image.Image, out: Path) -> str:
     return name
 
 
-def desk(start: Any) -> dict[str, list[Any]]:
-    """The programs in the dock in their order, and on the web desktop, where the dock is called `bar`, the window of the page as well. Desktops without a desk of their own have neither."""
-    start = start if isinstance(start, dict) else {}
-    order = start["bar"].split(",") if "bar" in start else start.get("dock")
-    return {**({"dock": order} if order else {}), **({"window": json.loads(f"[{start['window']}]")} if "window" in start else {})}
+def desk(start: Any) -> dict[str, Any]:
+    """The programs in the dock in their order, and on the web desktop, where the dock is called `bar`, where the page is on the screen. Desktops without a desk of their own have neither."""
+    start, out = start if isinstance(start, dict) else {}, {}
+    if order := start["bar"].split(",") if "bar" in start else start.get("dock"):
+        out["dock"] = order
+    if "window" in start:
+        left, top, *size = json.loads(f"[{start['window']}]")
+        out["window"] = {"box": [left, TOP + top, *size[:2]], "zoom": (*size, 1)[2]}
+    return out
 
 
 def written(log: eventlog.Episode, codec: Codec) -> list[Reply]:
