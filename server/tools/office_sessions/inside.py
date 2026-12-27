@@ -347,15 +347,14 @@ def chosen(doc, kind):
         cursor = getattr(view, "ViewCursor", None)
         now = doc.CurrentSelection
         if things := drawn(now):
-            return {"from": None, "to": None, "words": "", "several": [], "page": None, "cells": "", "things": things}
+            return {"from": None, "to": None, "words": "", "page": None, "cells": "", "things": things}
         parts = [now.getByIndex(i) for i in range(now.Count)] if now is not None and hasattr(now, "getByIndex") else []
         parts = [part for part in parts if hasattr(part, "String")]
         words = parts[0].String if parts else ""
-        several = [part.String for part in parts if part.String] if len(parts) > 1 else []
         try:
-            return {"from": spot(doc, cursor.Start), "to": spot(doc, cursor.End), "words": words, "several": several, "page": cursor.getPage(), "cells": now.getRangeName() if hasattr(now, "getRangeName") else "", "things": []}
+            return {"from": spot(doc, cursor.Start), "to": spot(doc, cursor.End), "words": words, "page": cursor.getPage(), "cells": now.getRangeName() if hasattr(now, "getRangeName") else "", "things": []}
         except Exception:
-            return {"from": None, "to": None, "words": words, "several": several, "page": None, "cells": "", "things": []}
+            return {"from": None, "to": None, "words": words, "page": None, "cells": "", "things": []}
     now = doc.CurrentSelection
     try:
         page = view.CurrentPage

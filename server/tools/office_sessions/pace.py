@@ -39,7 +39,7 @@ SPARE = 0
 EMPTY_UNITS, AROUND = 8, (70, 14)
 STIR = (2, 5)
 # Keys after which the picture is the same, although they have done something.
-SILENT = {"f8", "shift+f8"}
+SILENT = {"f8", "shift+f8", "home", "end"}
 # How long somebody waits before asking for the next thing.
 NEXT_SECONDS = (1.0, 6.0)
 # How long after the last effect somebody goes on speaking, and at which part of a second that is over.
