@@ -1,6 +1,5 @@
 """Makes tasks for real programs: a program picks what is asked for and how the screen looks at the start, one model says it, another has to understand it."""
 
-import html
 import json
 import random
 import re
@@ -1617,10 +1616,9 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
 
 
 def formula_in(got: str) -> str:
-    """The formula in an answer. In JSON models write texts in single quotes, in the ones of their language or as &quot;, and leave them out around a condition such as >3 and around @."""
-    plain = re.sub("&(?:quot|apos|amp|lt|gt);", lambda sign: html.unescape(sign[0]), got)
-    formula = re.sub(r"'([^'!]*)'(?!!)", r'"\1"', re.search("=.+", re.sub("[“”„‘’]", "'", plain))[0])
-    return re.sub(r"(?<=[,;(])\s*((?:[<>]=?|<>)\s*-?\d+(?:\.\d+)?|@)\s*(?=[,;)])", r'"\1"', formula)
+    """The formula in an answer. In JSON models write texts in single quotes, or in the ones of their language."""
+    formula = re.search("=.+", re.sub("[“”„‘’]", "'", got))[0]
+    return re.sub(r"'([^'!]*)'(?!!)", r'"\1"', formula)
 
 
 def at_said(request: str) -> str:
@@ -2320,7 +2318,8 @@ def answers(task: Row, known: Row) -> tuple[str, Row, str]:
     but = any(c["place"].get("but") for c in task["changes"])
     if but:
         more["except"] = text(60)
-    one = record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), **more, value=text(200))
+    # A text with a longest length cannot hold quotation marks, and formulas need them.
+    one = record(change={"enum": names}, **source, file=text(200) if "files" in apps else {"enum": office}, tab={"enum": ["", *dict.fromkeys(tabs)]}, where=text(120), **more, value=text())
     return listing, one, " ".join(SAY["where"][x] for x in (*apps, *(["all_but"] if but else [])))
 
 

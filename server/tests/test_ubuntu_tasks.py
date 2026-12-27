@@ -308,9 +308,10 @@ def test_a_training_task_never_needs_a_command_that_is_only_for_testing_and_half
     assert all(t["use"] == "exam" and t["app"] in KEPT_OUT for t in exam)
 
 
-def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower():
+@pytest.mark.parametrize("at", [{"columns": ["E", "E"]}, {"cells": "E2:E66"}])
+def test_a_column_that_fits_its_text_may_be_a_little_wider_or_narrower(at):
     fits, other = "a.xlsx: sheet Machines.E.Width", "a.xlsx: sheet Machines.F.Width"
-    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines", "columns": ["E", "E"]}, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
+    wanted = desk.fitted("a.xlsx", [{"at": {"sheet": "Machines"} | at, "name": "optimal width", "args": {}}], {fits: 1259, other: 2000})
     assert compare.same(fits, 1379, wanted[fits]) and not compare.same(fits, 1760, wanted[fits]) and not compare.same(other, 2100, wanted[other])
 
 
@@ -1009,6 +1010,7 @@ def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(per
     assert {c["value"] for t in tasks for c in t["changes"] if c["function"] in notes} <= {*notes.values()}
     named = lambda what, *some: "FontDialog color = " in make.answers(tasks[0] | {"what": what, "functions": [*some]}, p.known)[0]
     assert named("few words") and named("", "FontDialog color") and not named("", "Bold")
+    assert make.answers(tasks[0], p.known)[1]["properties"]["value"] == {"type": "string"}
 
 
 def test_what_a_model_would_mark_stands_in_the_text_and_its_notes_can_be_said():
@@ -2013,9 +2015,6 @@ def test_nobody_says_the_at_sign_as_it_is_written(written, said):
 
 def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
-    assert make.formula_in("=TEXT(D2, &quot;mmmm yyyy&quot;)") == '=TEXT(D2, "mmmm yyyy")' and make.formula_in("=A2&B2&GT2") == "=A2&B2&GT2"
-    assert make.formula_in("=LEFT(D2,FIND(@,D2)-1)") == '=LEFT(D2,FIND("@",D2)-1)' and make.formula_in("=LEFT(D2,FIND('@',D2)-1)") == '=LEFT(D2,FIND("@",D2)-1)'
-    assert make.formula_in("=AVERAGEIFS(C2:C9,F2:F9,&quot;late&quot;,D2:D9,&gt;3)") == '=AVERAGEIFS(C2:C9,F2:F9,"late",D2:D9,">3")' and make.formula_in("=IF(C2>=1.5,1,0)") == "=IF(C2>=1.5,1,0)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
     assert make.same_value(f, {"formula": "=SUM(B2:B9)"}, "=B2+B3") and not make.same_value(f, {"formula": "=SUM(B2:B9)"}, "the sum")
 
