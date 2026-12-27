@@ -232,7 +232,7 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
         # What the desktop is set to is compared with this at the end, so the dock is filled first.
         fill_dock(desktop, row, seed)
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
-        order = [program for program, icon in dock.icons(desktop).items() if icon.own]
+        order = [program for program, icon in dock.icons(desktop).items() if icon.own and program.endswith(".desktop")]
         with Eyes(desktop) as eyes:
             app = eyes.look()["app"]
             clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app and "commands" not in row else {}
