@@ -17,7 +17,10 @@ LANGUAGES = {"en": "English", "zh": "Chinese (Simplified)"}
 SHEETS = ("sheet_long", "sheet_short")
 TRIES = 4
 # What a model writes when it has lost its way in the form: pieces of the form, or numbers without end.
-LOST = re.compile(r"[\[\]{}<>|]|(?:\b\d+ ){6}")
+LOST = re.compile(r"[\[\]{}<>|]|(?:\b\d+ ){6}|\brows?\s*:", re.IGNORECASE)
+
+# Words of the form that it puts above a column by mistake.
+FORM_WORDS = re.compile(r"((data|number of) )?(rows?|columns?|headings?|entries|cells|values?|tab)\b(?! (of|in|per|for)\b).*", re.IGNORECASE)
 
 World = dict[str, Any]
 
@@ -99,6 +102,13 @@ def tidy(sheet: World) -> World:
     return sheet
 
 
+def name_of_file(words: str) -> str:
+    name = " ".join(re.sub(r"\.(xlsx?|docx?|pptx?|ods|odt|odp|pdf|csv)$|[/\\:*?\"<>|.]", " ", words).split())
+    if len(name) < 2:
+        raise Bad("the file has no name")
+    return name
+
+
 def checked(got: World, rng: random.Random) -> World:
     """What the form of the answer cannot say. Columns of all kinds are mixed, and names of files lose what they cannot have."""
     got = plain(got)
@@ -111,16 +121,15 @@ def checked(got: World, rng: random.Random) -> World:
             raise Bad("two tabs have the same name")
         if alike([got["heading"], *(c["heading"] for c in got["columns"])]) or any(alike(got[t]["headings"]) for t in ("second", "third")):
             raise Bad("two columns have the same heading")
+        if any(FORM_WORDS.fullmatch(str(h)) for t in ("second", "third") for h in got[t]["headings"]):
+            raise Bad("a heading is a word from this form")
         if any(c["highest"] <= c["lowest"] for c in got["columns"] if c["kind"] == "number"):
             raise Bad("the highest value has to be more than the lowest")
     if any(LOST.search(t) for t in words(got)) or any(re.search("[,，]", str(h)) for h in got.get("table", [[]])[0]):
         raise Bad("a text has signs such as [ or | in it, or a cell holds several")
     if alike([p["heading"] for p in got.get("parts", [])]) or alike([s["title"] for s in got.get("slides", [])]):
         raise Bad("two headings are the same")
-    got["file"] = " ".join(re.sub(r"\.(xlsx?|docx?|pptx?|ods|odt|odp|pdf|csv)$|[/\\:*?\"<>|.]", " ", got["file"]).split())
-    if len(got["file"]) < 2:
-        raise Bad("the file has no name")
-    return got
+    return got | {"file": name_of_file(got["file"])}
 
 
 def usable(got: World, lang: str) -> World:
@@ -174,6 +183,24 @@ def labelled(done: World, got: World) -> World:
     return out
 
 
+def coded(got: World, taken: list[str]) -> World:
+    """A list with numbers and words that a spreadsheet program changes when they are typed. `places` are pairs of words of which one is the beginning of the other."""
+    got = plain(got)
+    headings = [str(got[k]) for k in ("heading", "zeros", "parts", "version", "month", "count", "place") if k in got]
+    if alike(headings) or any(re.search(r"[^\w\s'’&-]|\d", h) for h in headings):
+        raise Bad("the headings have to be different and without signs and numbers")
+    got["entries"] = [*{str(e).casefold(): str(e) for e in got["entries"] if not LOST.search(str(e)) and not re.search(r"\d", str(e))}.values()]
+    pairs = {str(p["short"]).strip(): str(p["long"]).strip() for p in got["places"]}
+    begins = lambda long, short: long.casefold().startswith(short.casefold())
+    got["places"] = {short: long for short, long in pairs.items() if begins(long, short) and len(long) > len(short) + 1 and sum(begins(other, short) for some in pairs.items() for other in some) == 2}
+    if len(got["entries"]) < 12 or len(got["places"]) < 4:
+        raise Bad("there are not enough different things, or not enough places whose longer name begins with the shorter one")
+    got["file"] = name_of_file(got["file"])
+    if alike([*taken, got["file"]]):
+        raise Bad("there is a file with this name already")
+    return got
+
+
 def asked(model: Model, system: str, prompt: str, form: World, seed: int, check: Any, tokens: int) -> World:
     problems: list[str] = []
     for n in range(TRIES):
@@ -211,6 +238,12 @@ def write_one(folder: Path, out: Path, model: Model) -> str:
         if "labels" not in done:
             said, form = columns_for_formulas(done)
             done["labels"] = asked(model, system, person(folder) + "\n" + PROMPTS["labels"].format(columns=said), form, seed + 100, lambda got: labelled(done, got), 2000)
+        if "codes" not in done:
+            rows, parts, word, taken = rng.randint(14, 20), rng.choice([*PROMPTS["parts"]]), text(20, 2), [done[k]["file"] for k in done if "file" in done[k]]
+            months = {"month": word} if world["lang"] == "en" else {}
+            form = record(file=text(36, 3), tab=text(24, 2), heading=text(20, 1), entries=listed(text(32, 2), rows - 1, rows + 3), zeros=word, parts=word, version=word, **months, count=word, place=word, places=listed(record(short=text(16, 1), long=text(28, 2)), 5, 7))
+            prompt = PROMPTS["codes"].format(rows=rows, things=rng.choice(PROMPTS["things"]["some"]), parts=PROMPTS["parts"][parts], month=PROMPTS["month"] if months else "")
+            done["codes"] = asked(model, system, person(folder, f"Files they already have: {', '.join(taken)}.") + "\n" + prompt, form, seed + 110, lambda got: coded(got, taken), 2000) | {"sizes": parts}
     except Bad as problem:
         return f"{folder.name}: {problem}"
     out.write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")

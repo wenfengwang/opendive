@@ -6,7 +6,7 @@ from pathlib import Path
 
 from task_maker.model import Model
 
-from . import contents, files, keep, make, turns
+from . import contents, either, files, keep, make, turns
 
 parser = argparse.ArgumentParser(prog="python -m ubuntu_tasks", description=__doc__)
 commands = parser.add_subparsers(required=True)
@@ -29,6 +29,10 @@ def commands_in(path: Path) -> dict[str, set[str]]:
     return {app: {c.removeprefix(".uno:") for c in some} for app, some in json.loads(path.read_text(encoding="utf-8"))["commands"].items()}
 
 
+def names_in(path: Path) -> set[str]:
+    return {line.split()[0] for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+
+
 t = commands.add_parser("tasks", help="pick changes for every home folder and have the requests written")
 t.add_argument("homes", type=Path)
 t.add_argument("out", type=Path)
@@ -36,11 +40,23 @@ t.add_argument("--each", type=int, default=20, help="tasks for each person")
 t.add_argument("--seed", type=int, default=1)
 t.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
 t.add_argument("--kept-out", type=Path, required=True, help='the commands of LibreOffice that are only for an exam: {"commands": {"scalc": [".uno:Name"]}}')
+t.add_argument("--kept-homes", type=Path, required=True, help="the homes that nothing for training is made from: one name at the beginning of each line, and the name of a person stands for all of their contents")
 t.add_argument("--use", choices=("training", "exam"), default="training", help="half of the tasks for an exam use these commands")
 t.add_argument("--what", nargs="*", choices=[*make.KINDS], default=[], help="only tasks of these kinds, in turn")
-t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.use, a.at_once, tuple(a.what)))
+t.set_defaults(run=lambda a: make.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.use, a.at_once, tuple(a.what)))
 
-u = commands.add_parser("turns", help="add what somebody says while a request in LibreOffice is still being carried out")
+e = commands.add_parser("pairs", help="make pairs of tasks with the same request that only the screen tells apart")
+e.add_argument("homes", type=Path)
+e.add_argument("out", type=Path, help="a new folder for the list and the contents")
+e.add_argument("--each", type=int, default=5, help="pairs for each person")
+e.add_argument("--seed", type=int, default=1)
+e.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
+e.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
+e.add_argument("--kept-homes", type=Path, required=True, help="as for `tasks`")
+e.add_argument("--use", choices=("training", "exam"), default="training")
+e.set_defaults(run=lambda a: either.write(a.homes, a.out, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.use, a.at_once))
+
+u = commands.add_parser("turns", help="add what somebody says while a request is still being carried out")
 u.add_argument("homes", type=Path)
 u.add_argument("out", type=Path)
 u.add_argument("--tasks", type=Path, nargs="+", required=True, help="lists that `tasks` has made")
@@ -48,9 +64,10 @@ u.add_argument("--each", type=int, default=10, help="lines for each person")
 u.add_argument("--seed", type=int, default=1)
 u.add_argument("--reader", required=True, help="unix socket of the server with the model that checks")
 u.add_argument("--kept-out", type=Path, required=True, help="as for `tasks`")
-u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), a.at_once))
+u.add_argument("--kept-homes", type=Path, required=True, help="as for `tasks`")
+u.set_defaults(run=lambda a: turns.write(a.homes, a.out, a.tasks, a.each, a.seed, Model(a.writer), Model(a.reader), commands_in(a.kept_out), names_in(a.kept_homes), a.at_once))
 
-for p in (c, t, u):
+for p in (c, t, e, u):
     p.add_argument("--writer", required=True, help="unix socket of the server with the model that writes")
     p.add_argument("--at-once", type=int, default=8)
 
