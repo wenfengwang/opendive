@@ -6,6 +6,7 @@ import os
 from collections import Counter
 from collections.abc import Iterable
 from functools import partial
+from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +15,8 @@ from moved_icons.lists import lines_of, spread
 from moved_icons.session import action_of, spots, with_picture
 from PIL import Image
 
-from .page import DESK, EMPTY, GRAY, HIGH, LOW, NAME, SIZE, TOP, WIDE, name_in
-from .session import Row, move, pixels
+from .page import DESK, EMPTY, GRAY, HIGH, LOW, NAME, SIZE, TOP, WIDE, is_dark, name_in
+from .session import Row, changes_look, move, owner, pixels
 
 MOVED = "moved-page"
 # Half the width and height of what is compared around a click, and by how many pixels it may be beside its old place, because places are whole thousandths.
@@ -35,8 +36,8 @@ def paths(session: Row) -> list[str]:
     return list(dict.fromkeys(unit["screen"] for unit in session["units"] if unit.get("screen")))
 
 
-def save(picture: np.ndarray, old: Path, note: Row, out: Path) -> tuple[str, int]:
-    name = hashlib.sha256(json.dumps(["page 1", os.path.realpath(old), note]).encode()).hexdigest()[:24]
+def save(picture: np.ndarray, out: Path) -> tuple[str, int]:
+    name = hashlib.sha256(picture.tobytes()).hexdigest()[:24]
     path = out / MOVED / name[:2] / f"{name}.webp"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +47,25 @@ def save(picture: np.ndarray, old: Path, note: Row, out: Path) -> tuple[str, int
     return str(path.relative_to(out)), path.stat().st_size
 
 
-def change(line: str, root: Path, out: Path) -> tuple[str | None, Row]:
+def begins(line: str, root: Path) -> tuple[str, bool | None]:
+    """Whose desktop it is, and whether it's dark at the beginning, as far as the pictures before anybody changes the look tell."""
+    session = json.loads(line)
+    for path in paths(session | {"units": [*takewhile(lambda unit: not changes_look(unit), session["units"])]}):
+        with Image.open(root / path) as image:
+            if image.size != SIZE:
+                break
+        if (dark := is_dark(read(root / path))) is not None:
+            return owner(session), dark
+    return owner(session), None
+
+
+def with_dark(found: Iterable[tuple[str, bool | None]]) -> set[str]:
+    """Those whose desktop is dark in most of their sessions. A single one can begin with a photo."""
+    votes = Counter(found)
+    return {who for who, dark in votes if dark and votes[who, True] > votes[who, False]}
+
+
+def change(line: str, root: Path, out: Path, dark: set[str]) -> tuple[str | None, Row]:
     """The new line, or None if the session stays, and a note."""
     session = json.loads(line)
     note = {"id": session["id"]}
@@ -54,10 +73,10 @@ def change(line: str, root: Path, out: Path) -> tuple[str | None, Row]:
     try:
         if screens and Image.open(root / screens[0]).size != SIZE:
             raise Stay("not on the web desktop")
-        units, pictures, drawn = move(session, {path: read(root / path) for path in screens})
+        units, pictures, drawn = move(session, {path: read(root / path) for path in screens}, owner(session) in dark)
     except Stay as why:
         return None, note | {"stays": str(why)}
-    saved = {path: save(picture, root / path, drawn, out) for path, picture in pictures.items()}
+    saved = {path: save(picture, out) for path, picture in pictures.items()}
     for unit in units:
         if unit.get("screen") in saved:
             unit["screen"] = saved[unit["screen"]][0]
@@ -73,7 +92,8 @@ def make(old: Path, new: Path, workers: int) -> list[Row]:
     for folder in sorted(folders) if out != root else ():
         if not (out / folder).is_symlink():
             (out / folder).symlink_to((root / folder).resolve())
-    results = list(spread(partial(change, root=root, out=out), lines, workers))
+    dark = with_dark(spread(partial(begins, root=root), lines, workers))
+    results = list(spread(partial(change, root=root, out=out, dark=dark), lines, workers))
     notes = [note for _, note in results]
     new.write_text("".join((changed or line) + "\n" for line, (changed, _) in zip(lines, results)), encoding="utf-8")
     notes_of(new).write_text("".join(json.dumps(note, ensure_ascii=False) + "\n" for note in notes), encoding="utf-8")
@@ -94,6 +114,13 @@ def compare(task: tuple[str, str, Row], root: Path, out: Path) -> list[str]:
         return ["the pictures are in other units"]
     before, after = ({path: read(where / path) for path in paths(session)} for session, where in ((old, root), (new, out)))
     wrong = [problem for path, path2 in dict.fromkeys((u["screen"], v["screen"]) for u, v in zip(old["units"], new["units"]) if u.get("screen")) for problem in different(before[path], after[path2], note)]
+    dark, asked = note.get("dark", False), False
+    for k, unit in enumerate(new["units"]):
+        if path := unit.get("screen"):
+            if (now := dark_around(after[path], note)) != dark and not asked:
+                wrong.append(f"{k}: another color around the page")
+            dark, asked = now, False
+        asked = asked or changes_look(unit)
     for (k, unit, path), (_, unit2, path2) in zip(with_picture(old["units"]), with_picture(new["units"]), strict=True):
         action, action2 = action_of(unit), action_of(unit2)
         box, box2 = ((u.get("info") or {}).get("box") for u in (unit, unit2))
@@ -137,6 +164,19 @@ def looks_alike(old: np.ndarray, new: np.ndarray, here: tuple[float, float], the
         for dx in range(-OFF, OFF + 1) for dy in range(-OFF, OFF + 1))
 
 
+def around_page(new: np.ndarray, note: Row) -> np.ndarray:
+    """Which part of a new picture is beside the page, above the bar."""
+    right, below = note["page"]
+    beside = np.zeros(new.shape[:2], bool)
+    beside[TOP : new.shape[0] - (HIGH - LOW)] = True
+    beside[TOP + below : LOW + below, right : right + WIDE] = False
+    return beside
+
+
+def dark_around(new: np.ndarray, note: Row) -> bool:
+    return bool(np.median(new[around_page(new, note)]) < 128)
+
+
 def different(old: np.ndarray, new: np.ndarray, note: Row) -> list[str]:
     """What is wrong with a new picture."""
     (wide, high), (right, below) = note["screen"], note["page"]
@@ -146,9 +186,8 @@ def different(old: np.ndarray, new: np.ndarray, note: Row) -> list[str]:
     for part, part2 in ((old[:TOP], new[:TOP]), (old[LOW:], new[low:])):
         if not (np.array_equal(part[:, :EMPTY], part2[:, :EMPTY]) and np.array_equal(part[:, EMPTY:], part2[:, EMPTY + more :]) and (part2[:, EMPTY : EMPTY + more] == part2[:, EMPTY - 1 : EMPTY]).all()):
             wrong.append("the frame or the bar has changed")
-    page, beside = np.zeros((2, *new.shape[:2]), bool)
+    page, beside = np.zeros(new.shape[:2], bool), around_page(new, note)
     page[TOP + below : LOW + below, right : right + WIDE] = True
-    beside[TOP:low] = ~page[TOP:low]
     expected = new.copy()
     expected[page] = old[TOP:LOW].reshape(-1, 3)
     # The lower left corner of the new screen has the same bar as the old one, and names in the same place.

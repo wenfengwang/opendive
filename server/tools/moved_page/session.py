@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -13,6 +14,8 @@ from .page import SIZE, Place, is_dark, is_desktop, moved, name_in, under_name
 
 # A screen grows by so many times 16×9 pixels. Up to 1456×819, the model still gets it in six tiles. One in ten stays as it is, because a page often does fill the screen.
 STEPS = 0, *range(3, 12)
+# A click on one of the looks in the settings.
+LOOK = re.compile(r"settings\.ap_")
 Row = dict[str, Any]
 
 
@@ -33,8 +36,30 @@ def pixels(spot: Sequence[float]) -> tuple[float, float]:
     return spot[0] * SIZE[0] / 1000, spot[1] * SIZE[1] / 1000
 
 
-def move(session: Row, pictures: Mapping[str, np.ndarray]) -> tuple[list[Row], dict[str, np.ndarray], Row]:
-    """The session's units and pictures on a larger screen, and a note about it. `pictures` are in the order in which they're shown."""
+def owner(session: Row) -> str:
+    """Whose desktop it is. All sessions with the same one begin in the same look."""
+    found = re.search(r"(?:en|zh)\d{3}b?(?=-)", session["id"])
+    return found[0] if found else session["id"]
+
+
+def looks(units: Sequence[Row], pictures: Mapping[str, np.ndarray], dark: bool) -> dict[str, bool]:
+    """Whether the desktop is dark in each picture. Only a click on another look changes that, and the next picture shows it. Other pictures don't count, because a photo or a shade can cover the page."""
+    out, asked = {}, False
+    for unit in units:
+        if path := unit.get("screen"):
+            now = is_dark(pictures[path]) if asked else None
+            dark = out.setdefault(path, dark if now is None else now)
+            asked = False
+        asked = asked or changes_look(unit)
+    return out
+
+
+def changes_look(unit: Row) -> bool:
+    return bool(LOOK.match(str((unit.get("info") or {}).get("target"))))
+
+
+def move(session: Row, pictures: Mapping[str, np.ndarray], dark: bool = False) -> tuple[list[Row], dict[str, np.ndarray], Row]:
+    """The session's units and pictures on a larger screen, and a note about it. `pictures` are in the order in which they're shown, and `dark` is how the desktop looks at the beginning."""
     if "window" in session["info"]:
         raise Stay("recorded with a window of its own")
     if not pictures:
@@ -48,11 +73,8 @@ def move(session: Row, pictures: Mapping[str, np.ndarray]) -> tuple[list[Row], d
     if not any(place.more):
         raise Stay("drawn to stay")
 
-    dark, last = {}, next((known for picture in pictures.values() if (known := is_dark(picture)) is not None), False)
-    for path, picture in pictures.items():
-        known = is_dark(picture)
-        dark[path] = last = last if known is None else known
-    new = {path: moved(picture, place, dark[path], None if attached else names[path], under.get(path)) for path, picture in pictures.items()}
+    look = looks(session["units"], pictures, dark)
+    new = {path: moved(picture, place, look[path], None if attached else names[path], under.get(path)) for path, picture in pictures.items()}
 
     units = json.loads(json.dumps(session["units"]))
     for unit in units:
@@ -63,4 +85,4 @@ def move(session: Row, pictures: Mapping[str, np.ndarray]) -> tuple[list[Row], d
         if box := (unit.get("info") or {}).get("box"):
             by = place.by(*pixels([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]))
             box[:] = on_new(place, box[:2], by) + on_new(place, box[2:], by)
-    return units, new, {"screen": [old + more for old, more in zip(SIZE, place.more)], "page": [*place.page], **({"attached": True} if attached else {})}
+    return units, new, {"screen": [old + more for old, more in zip(SIZE, place.more)], "page": [*place.page], **({"dark": True} if dark else {}), **({"attached": True} if attached else {})}

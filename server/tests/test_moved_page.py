@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 from moved_icons.bar import Stay
-from moved_page.lists import check, make, notes_of
+from moved_page.lists import around_page, check, make, notes_of, with_dark
 from moved_page.page import AROUND, BAR, DESK, EMPTY, GRAY, HIGH, LOW, NAME, PANELS, TOP, WIDE, Place, is_dark, moved, name_in
 from moved_page.session import STEPS, draw, move
 from PIL import Image
@@ -47,6 +47,11 @@ def thousandths(x, y, size=(WIDE, HIGH)):
     return [round(value * 1000 / whole) for value, whole in zip((x, y), size)]
 
 
+def showing(pictures):
+    """A session that shows these pictures one after the other."""
+    return session(*({"screen": path} for path in pictures))
+
+
 def drawn(attached=False, stays=False):
     """An id that gets another place, or none."""
     return next(name for k in range(1000) if any((place := draw(name := f"s/{k}", attached)).more) != stays and (stays or attached or min(place.page) > 30))
@@ -66,6 +71,17 @@ def test_the_page_moves_and_stays_the_same():
 def test_dark_and_light():
     assert is_dark(picture(dark=True)) is True
     assert is_dark(picture()) is False
+
+
+def test_the_desktop_around_the_page_is_dark_until_somebody_changes_that():
+    # In dark mode, a photo that covers the page looks like a light page.
+    pictures = {"page": picture(dark=True), "photo": picture(), "later": picture(dark=True)}
+    looks_light = {"info": {"target": "settings.ap_light"}}
+    for click, expected in (({}, [True, True, True]), (looks_light, [True, False, False])):
+        units = [{"screen": "page"} | click, {"screen": "photo"}, {"screen": "later"}, {"screen": "photo"}]
+        _, new, note = move(session(*units) | {"id": drawn()}, pictures, dark=True)
+        assert note["dark"] and [bool((new[path][around_page(new[path], note)].max(1) < 40).any()) for path in pictures] == expected
+    assert with_dark([("one", True), ("one", False), ("one", True), ("one", None), ("two", False), ("two", None), ("two", None), ("three", True)]) == {"one", "three"}
 
 
 def test_everything_that_is_clicked_moves_along():
@@ -104,18 +120,18 @@ def test_a_name_stays_above_its_button_and_the_page_shows_what_it_hid():
 def test_what_a_name_hides_comes_from_another_picture():
     name = drawn()
     with_name, later, other = picture(name=2), picture(), picture(seed=5)
-    _, pictures, note = move(session() | {"id": name}, {"a": with_name, "b": other, "c": later})
+    _, pictures, note = move(showing("abc") | {"id": name}, {"a": with_name, "b": other, "c": later})
     (right, below), up = note["page"], note["screen"][1] - HIGH
     if up - below > 25:
         assert (pictures["a"][TOP + below : LOW + below, right : right + WIDE] == later[TOP:LOW]).all()
     assert "attached" not in note
-    _, pictures, note = move(session() | {"id": name}, {"a": picture(name=2, under=(250, 250, 250))})
+    _, pictures, note = move(showing("a") | {"id": name}, {"a": picture(name=2, under=(250, 250, 250))})
     assert "attached" not in note and (pictures["a"][NAME.start + below : NAME.stop + below, right + 140 : right + 200] == 250).all()
 
 
 def test_if_nothing_says_what_a_name_hides_the_page_stays_right_above_the_bar():
     with_name = picture(name=2)
-    _, pictures, note = move(session() | {"id": drawn(attached=True)}, {"a": with_name, "b": picture(seed=5)})
+    _, pictures, note = move(showing("ab") | {"id": drawn(attached=True)}, {"a": with_name, "b": picture(seed=5)})
     up = note["screen"][1] - HIGH
     assert note["attached"] and note["page"] == [0, up]
     assert (pictures["a"][TOP + up : LOW + up, :WIDE] == with_name[TOP:LOW]).all()
@@ -126,7 +142,7 @@ def test_some_sessions_stay_as_they_are():
     for pictures, info, name, why in (
         ({"a": photo}, {}, drawn(), "not on the web desktop"),
         ({"a": web, "b": photo}, {}, drawn(), "something else"),
-        ({"a": web}, {"window": [10, 10, 1100, 500, 1]}, drawn(), "a window of its own"),
+        ({"a": web}, {"window": {"box": [10, 97, 1100, 500], "zoom": 1}}, drawn(), "a window of its own"),
         ({"a": web}, {}, drawn(stays=True), "drawn to stay"),
         ({}, {}, drawn(), "no pictures"),
     ):
@@ -176,6 +192,13 @@ def test_a_whole_list_is_moved_and_checked(tmp_path):
     def same_picture_twice(units):
         units[2]["screen"] = units[0]["screen"]
 
+    def another_color(units):
+        some = np.array(Image.open(new / units[2]["screen"]))
+        some[around_page(some, notes[0])] = DESK[True]
+        Image.fromarray(some).save(new / "dark.webp", lossless=True)
+        units[2]["screen"] = "dark.webp"
+
     assert any("where the action goes" in problem for problem in wrong(click_elsewhere))
+    assert any("another color" in problem for problem in wrong(another_color))
     assert any("something else in it has changed" in problem for problem in wrong(say_something))
     assert any("name above the bar" in problem for problem in wrong(same_picture_twice))
