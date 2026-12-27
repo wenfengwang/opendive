@@ -96,7 +96,10 @@ NEEDS = {
     "InsertGraphic": r"(?=.*(\b(picture|photo|image|pic)|图|照片|相片|[这那一]张(?!幻灯片|PPT)))(?=.*(\b(insert|add|put|place|drop|include|paste|attach|set|show|want|need|have)|[插加放贴添摆配]))",
     "SpacePara115": r"one point one five|一点一五",
     "SpacePara15": r"one and a half|one point five|half|一点五|[倍行]半",
+    **dict.fromkeys(("FontDialog font", "FormatCellDialog font"), r"\b(font|type ?face|lettering)s?\b|字体|字型|[宋黑楷]体"),
     "SpacePara2": r"\bdoubl|\btwo\b|\btwice\b|双倍|[两二]倍|[两双]行",
+    "DeleteCell": r"\bup(ward\w*)?\b|\bclos(e|es|ed|ing) (the|up)\b|上[移挪]|[往向朝]上|[补顶]上",
+    "InsertCell": r"^(?!.*(\bat the (very )?top\b|最上|顶部)).*(\b(down(ward\w*)?|below|make (some )?room)\b|下[移挪推]|[往向朝]下|[空腾]出|顺延)",
     "DefinePrintArea": r"\bprint(ing|able)? (area|range|region)\b|打印(区域|范围)|^(?!.*(\b(select|export)\b|选中(?!的)|导出)).*(\b(only|just|nothing (else|but))\b|只|仅|其[他它余].{0,6}[不别])",
 }
 # How a line through some words and a line under them are never described.

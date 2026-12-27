@@ -633,6 +633,10 @@ def test_a_request_says_as_much_as_is_checked():
     for said in ("select the visits table so i can print just that", "print the whole visits table", "把就诊那张表打印出来"):
         assert "not clear" in make.slip(task(table), known, said)
     assert not any(make.slip(task(table), known, said) for said in ("when i print the visits tab, only the table should come out", "set the print area to the visits table", "选中就诊那张表，把它设成打印区域", "打印的时候只要就诊那张表"))
+    cell = {"place": {"kind": "cell", "at": [{"sheet": "Visits", "cells": "B2"}], "says": "cell B2, column “Fee” of the row “Mina Falk”, in the tab “Visits”", "holds": "12"}, "value": None}
+    for function, short, said in (("DeleteCell", "take the fee of mina falk out", "take the fee of mina falk out so the ones below move up"), ("InsertCell", "for mina falk, put an empty cell at the top of the fee column and push the rest down", "put an empty cell where the fee of mina falk is and push the rest down"),
+                                  ("FormatCellDialog font", "make the fee of mina falk ubuntu", "put the fee of mina falk in the ubuntu font")):
+        assert "not clear" in make.slip(task(cell | {"function": function}), known, short) and not make.slip(task(cell | {"function": function}), known, said)
     packed = {"function": "view.move-to-trash", "place": {"kind": "file", "path": "Pictures/a.png", "says": "what is in the zip file now, but where it was before,"}, "value": None}
     pack = {"app": "files", "functions": ["view.move-to-trash"], "goal": {}, "changes": [packed], "start": {}}
     assert "not the zip file" in make.slip(pack, known, "zip the picture and throw the original zip file away") and not make.slip(pack, known, "zip the picture and throw the original away")
