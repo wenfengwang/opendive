@@ -655,7 +655,7 @@ scalc	TRUNC	Insert > Function	Truncates the decimal places of a number.	not made
 scalc	LOG	Insert > Function	Calculates the logarithm to any specified base.	not made yet
 scalc	POWER	Insert > Function	Returns a^b, base a raised to the power of exponent b.	not made yet
 scalc	MOD	Insert > Function	Calculates the remainder of a division.	not made yet
-scalc	SUMPRODUCT	Insert > Function	(Inner products) Returns the sum of the products of array arguments.	not made yet
+scalc	SUMPRODUCT	Insert > Function	(Inner products) Returns the sum of the products of array arguments.	
 scalc	DATE	Insert > Function	Provides an internal number for the date given.	not made yet
 scalc	TIME	Insert > Function	Determines a time value from the details for hour, minute and second.	not made yet
 scalc	DAYS	Insert > Function	Calculates the number of days between two dates.	not made yet
@@ -673,11 +673,12 @@ scalc	ROW	Insert > Function	Defines the internal row number of a reference.	it i
 scalc	FV	Insert > Function	Future value. Returns the future value of an investment based on regular payments and a constant interest rate.	not made yet
 scalc	SUBTOTAL	Insert > Function	Calculates subtotals in a spreadsheet.	not made yet
 scalc	INDIRECT	Insert > Function	Returns the contents of a cell that is referenced in text form.	it is about the file and not about what is in it
-scalc	COUNTBLANK	Insert > Function	Counts the blank cells in a specified range.	not made yet
+scalc	COUNTBLANK	Insert > Function	Counts the blank cells in a specified range.	
 scalc	COUNTIF	Insert > Function	Counts the arguments which meet the set conditions.	
 scalc	SUMIF	Insert > Function	Totals the arguments that meet the condition.	
 scalc	VLOOKUP	Insert > Function	Vertical search and reference to indicated cells.	
-scalc	INDEX	Insert > Function	Returns a reference to a cell from a defined range.	not made yet
+scalc	INDEX	Insert > Function	Returns a reference to a cell from a defined range.	
+scalc	MATCH	Insert > Function	Defines a position in an array after comparing values.	
 scalc	DOLLAR	Insert > Function	Converts a number to text in currency format.	not made yet
 scalc	FIXED	Insert > Function	Formats a number with a fixed number of places after the decimal point and thousands separator.	not made yet
 scalc	FIND	Insert > Function	Looks for a string of text within another (case sensitive)	not made yet
@@ -695,7 +696,7 @@ scalc	MEDIAN	Insert > Function	Returns the median of a given sample.
 scalc	MODE	Insert > Function	Returns the most common value in a sample.	not made yet
 scalc	RANK	Insert > Function	Returns the ranking of a value in a sample.	
 scalc	LARGE	Insert > Function	Returns the k-th largest value of a sample.	
-scalc	SMALL	Insert > Function	Returns the k-th smallest value of a sample.	not made yet
+scalc	SMALL	Insert > Function	Returns the k-th smallest value of a sample.	
 scalc	WEEKNUM	Insert > Function	Calculates the calendar week corresponding to the given date.	not made yet
 scalc	WEEKDAY	Insert > Function	Returns the day of the week for the date value as an integer.	not made yet
 scalc	SHEET	Insert > Function	Returns the internal sheet number of a reference or a string.	it is about the file and not about what is in it
