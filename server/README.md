@@ -155,6 +155,8 @@ With `further` finished requests stay as they are, and what they are about is mo
 python -m ubuntu_tasks contents worlds plans --writer WRITER.sock
 # The files, in home folders.
 python -m ubuntu_tasks homes plans worlds homes
+# Only for spreadsheets from elsewhere, and for homes that were made before `homes` did this itself: store every text in one piece.
+python -m ubuntu_tasks whole-texts homes
 # What the web browser of everybody remembers, and plain text files to work on in the terminal. Without them there are no such tasks.
 python -m ubuntu_tasks web homes --writer WRITER.sock
 python -m ubuntu_tasks texts homes --writer WRITER.sock
@@ -174,6 +176,7 @@ python -m ubuntu_tasks docks tasks.jsonl for-recording.jsonl
 
 - [`functions.tsv`](tools/ubuntu_tasks/functions.tsv) and [`switches.json`](tools/ubuntu_tasks/switches.json) list what people use from day to day. A program collected everything that is in the menus and on the pages of the settings, and open-weight models picked from it. What has no tasks has a reason there.
 - LibreOffice decides what is right. It carries out the change without a screen in every way that a person could mean, saves the file and lists everything in it. The file on the desktop has to be the same in the end, whether it has been saved or not. A formula counts by what it gives.
+- LibreOffice saves a cell that mixes Chinese with Latin letters or digits, such as "7月", in several pieces. A new color for the whole cell can then leave some letters as they were, and LibreOffice takes that for done. So every text is stored in one piece before anybody works with the file. Recorded sessions stay as they are.
 - A task is dropped if a plausible mistake would pass: the same change in another place, another value, or something else in the same place.
 - A task is dropped as well if nobody would want it: if a new header, name or comment has nothing to do with its file, or if a formula adds up what cannot be added up. For that, one of the two models has to say so. If one of them sees no sense in the whole request, the other one has to agree.
 - What nobody could see or hear does not count: capitals of a word that was only spoken, how a blank looks, which red was meant, or a third of a millimetre.
