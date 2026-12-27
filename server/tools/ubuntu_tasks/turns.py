@@ -241,7 +241,8 @@ class Turner:
             here = [c | {"function": f"formula {n}", "value": value | {"formula": value["formula"].replace(f"{name}(", f"{n}("), "words": value["words"].replace(OVER[name], OVER[n])}} for n in OVER if n != name]
         if c["function"] in (*SORTS, "SearchDialog", "look up", "fill the empty cells") or calculated and name not in OVER:
             raise Bad("no other detail")
-        same = lambda p: p["kind"] == place["kind"] and p["at"][0] != place["at"][0] and p["at"][0].get("sheet") == place["at"][0].get("sheet") and all(o["file"] != c["file"] or not overlap(file, o["place"], p) for o in others)
+        column = lambda p: p["at"][0]["cells"].rstrip("0123456789") if c["function"] == "write" else ""
+        same = lambda p: p["kind"] == place["kind"] and p["at"][0] != place["at"][0] and p["at"][0].get("sheet") == place["at"][0].get("sheet") and column(p) == column(place) and all(o["file"] != c["file"] or not overlap(file, o["place"], p) for o in others)
         near = []
         for p in sorted((p for p in self.picker.places[c["file"]] if same(p)), key=lambda p: distance(file, place, p))[:4]:
             v = f.value(rng, self.known, file, p) if calculated else value

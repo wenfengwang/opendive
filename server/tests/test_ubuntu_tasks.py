@@ -1482,6 +1482,7 @@ def test_something_else_can_be_written_into_the_same_cell(person, monkeypatch):
             with contextlib.suppress(make.Bad):
                 line = t.turn("correct", "back")
                 (right,) = line["changes"]
+                assert right["place"]["at"][0]["cells"].rstrip("0123456789") == files.letter(c)
                 if right["place"] == at(c, r):
                     assert line["over"] == [0] and not line["undo"] and right["value"]["value"] not in (first["value"], now) and not t.passes(line["goal"], t.old)
                     seen[kind] += 1
