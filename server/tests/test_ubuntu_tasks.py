@@ -1495,6 +1495,25 @@ def test_another_value_at_the_same_place_comes_over_the_first_one(person):
     assert seen["begun", False] > 5 and seen["back", False] > 5
 
 
+def test_a_color_is_not_corrected_to_one_that_counts_as_the_same(person, monkeypatch):
+    class Colored(Document):
+        def after(self, path, steps):
+            shown = {json.dumps([step["at"], "Color"], sort_keys=True): colors.tone(step["args"]["Color"]) for step in steps if step.get("command") == "Color"}
+            return super().after(path, steps) | shown
+
+    monkeypatch.setattr(turns, "VALUE", 1)
+    p = picker(person, office=Colored())
+    path, place = next((path, x) for path, places in p.places.items() for x in places if x["kind"] == "cell" and "cells" in x["at"][0])
+    of = lambda value: {"app": "scalc", "file": path, "function": "FormatCellDialog color", "place": place, "value": value}
+    turner = lambda value: turns.turner(p, {"id": "x", "app": "scalc", "goal": {"file": path}, "start": {}, "request": "x", "changes": [{k: v for k, v in of(value).items() if k not in ("app", "file")}]})
+    for value in ("indigo", "purple", "red", "dark green"):
+        t = turner(value)
+        meant = {c["value"] for c in (t.corrected(t.old[0], []) for _ in range(80)) if c["place"] == place}
+        assert len(meant) > 5 and not any(colors.counts(value, other) or colors.counts(other, value) for other in meant), (value, meant)
+    t = turner("indigo")
+    assert [t.passes(t.goal(t.old, [of(wanted)]), t.old) for wanted in ("purple", "red", "indigo")] == [True, False, True]
+
+
 def test_something_else_can_be_written_into_the_same_cell(person, monkeypatch):
     monkeypatch.setattr(turns, "VALUE", 1)
     p, seen = picker(person, office=Document()), Counter()
