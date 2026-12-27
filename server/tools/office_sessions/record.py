@@ -84,13 +84,17 @@ def ends_of(wanted: Row) -> list[int]:
 
 
 def said_later(row: Row, rng: random.Random) -> list[Row]:
-    """What the user says after the request, and after how many steps of what is wanted until then."""
+    """What the user says after the request, and after how many steps of what is wanted until then. The steps `over` get another value, and those that are `undone` have steps `by_hand` that undo them, as something that stays has been done since."""
     if row.get("points"):
         return [*row["lines"]]
-    out, wanted = [], row
+    out, wanted, more = [], row, 0
     for line in row.get("lines", ()):
-        out.append(line | {"when": {"steps": ends_of(wanted)[line["when"]["done"]], "into": rng.choice(INTO) if line["when"]["into"] else 0}})
-        wanted = line if "goal" in line else wanted
+        steps, ends = steps_in(wanted["goal"]), ends_of(wanted)
+        some = lambda numbers, steps=steps, ends=ends: [step for n in numbers for step in steps[ends[n] : ends[n + 1]]]
+        by_hand = [(change["file"], step) for change in line.get("back", ()) for step in change["steps"]]
+        when = {"steps": more + ends[line["when"]["done"]], "into": rng.choice(INTO) if line["when"]["into"] else 0}
+        out.append(line | {"when": when, "over": some(line.get("over", ())), "undone": some(line["undo"]) if by_hand else [], "by_hand": by_hand})
+        wanted, more = line if "goal" in line else wanted, more + len(by_hand)
     return out
 
 

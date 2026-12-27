@@ -313,6 +313,9 @@ class Person:
         self.past: list[tuple[str, Row, int]] = []
         self.begun: tuple[str, Row, int] | None = None
         self.since = 0
+        # What is written over an earlier value is taken back together with it.
+        self.before: dict[tuple[str, str], int] = {}
+        self.by_hand: list[tuple[str, Row]] = []
         # The file, the tab or the dialog that the next move is about, as long as it does nothing else, and how many steps of a task are done.
         self.stage, self.done = "", 0
 
@@ -2511,7 +2514,7 @@ class Person:
                 yield from self.look_up(source["value"], source["place"]["says"])
                 del self.elsewhere[at]
             yield from self.front(file)
-            self.begun, self.final = (file, step, self.now["undo"][-1]), len(self.todo) == 1
+            self.begun, self.final = (file, step, self.before.pop((file, at), self.now["undo"][-1])), len(self.todo) == 1
             self.coming = next((after for other, after in self.todo[1:2] if other == file), None)
             yield from self.step(step)
             self.past.append(self.begun)
@@ -2526,29 +2529,42 @@ class Person:
         """After somebody has said that they want something else, or more. Gives back what to do instead of what was going on, or nothing if that simply goes on."""
         self.request += f" {line['text']}"
         self.know(line["changes"])
-        wanted, now = steps_in(line["goal"]), self.todo[0] if self.todo else None
+        self.by_hand += line["by_hand"]
+        wanted, now = [*self.by_hand, *steps_in(line["goal"])], self.todo[0] if self.todo else None
         done = [(file, step) for file, step, _ in self.past]
-        self.todo = sorted((one for one in wanted if one not in done), key=lambda one: one != now)
-        if over or now not in self.todo or any(one not in wanted for one in done):
-            return self.instead(wanted)
+        self.todo = sorted((one for one in wanted if one not in done), key=lambda one: (one not in self.by_hand, one != now))
+        if over or now not in self.todo or line["by_hand"] or any(one not in wanted for one in done):
+            return self.instead(wanted, line["over"], line["undone"])
         return None
 
-    def instead(self, wanted: Sequence[tuple[str, Row]]) -> Moves:
-        """Leaves what is open, takes back what nobody wants any more, and goes on with the rest."""
+    def instead(self, wanted: Sequence[tuple[str, Row]], over: Sequence[tuple[str, Row]], undone: Sequence[tuple[str, Row]]) -> Moves:
+        """Leaves what is open, takes back what nobody wants any more, and goes on with the rest. What is written `over`, or `undone` by hand, is not taken back with a key."""
         self.now, self.given, self.stays, self.since = self.eyes.look(), False, None, 0
         off: dict[str, int] = {}
+        gone = [(file, step) for file, step, _ in self.past if (file, step) not in [*wanted, *over, *undone]]
         for file, step, before in self.past:
-            if (file, step) not in wanted:
+            if (file, step) in over:
+                self.before[file, str(step["at"])] = before
+            elif (file, step) in gone:
                 off.setdefault(file, before)
-            elif file in off:
-                raise Stuck("something that stays would be taken back too")
-        if self.begun and self.now["title"].startswith(self.begun[0].rpartition("/")[2]) and self.now["undo"][-1] > self.begun[2]:
-            off.setdefault(self.begun[0], self.begun[2])
+        if self.begun and self.now["title"].startswith(self.begun[0].rpartition("/")[2]) and (more := self.now["undo"][-1] - self.begun[2]) > 0:
+            file, step, before = self.begun
+            if (file, step) in wanted and file not in off and more == 1 and IN_PARTS.match(step.get("command", "")):
+                # It has just been done, and stays.
+                self.past.append(self.begun)
+                self.todo.remove((file, step))
+            else:
+                off[file] = min(before, off.get(file, before))
         self.past, self.begun = [one for one in self.past if one[:2] in wanted], None
+        if any(before >= off.get(file, before + 1) for file, _, before in self.past):
+            raise Stuck("something that stays would be taken back too")
         yield from self.back()
         for file in sorted(off, key=lambda file: not self.now["title"].startswith(file.rpartition("/")[2])):
             yield from self.front(file)
             yield from self.take_back(off[file])
+            for other, step in gone:
+                if other == file:
+                    yield from self.check_on(step)
         yield from self.work()
 
     def check_on(self, step: Row) -> Moves:

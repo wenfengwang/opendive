@@ -986,6 +986,33 @@ def talked(codec, monkeypatch, row, seed, units=40):
     return office, wrote, hand, user
 
 
+def value(at, words):
+    return {"at": {"sheet": "One", "cells": at}, "name": "value", "args": {"value": words}}
+
+
+def test_another_value_is_written_over_the_first_one_without_taking_that_back(codec, monkeypatch):
+    for seed in range(4):
+        line = {"kind": "correct", "text": "wait make that twelve", "when": {"done": 1, "into": False}, "undo": [], "over": [0], "changes": task(value("B2", "twelve"), SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve"), SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"), SECOND)), seed)
+        assert office.words["One", 1, 1] == "twelve" and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # Both values belong to the same wish, so both are gone if it is dropped.
+        line |= {"changes": line["changes"][:1], "goal": {"file": "Table.xlsx", "ways": [[value("B2", "twelve")]]}}
+        drop = {"kind": "cancel", "text": "no leave that cell as it was", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"file": "Table.xlsx", "ways": [[]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line, (value("B2", "ten"),)) | {"lines": [line, drop]}, seed, 60)
+        assert office.words["One", 1, 1] == "B2" and office.given.count("Undo") == 2 and not hand.problem and not hand.missed
+
+
+def test_what_was_done_before_something_that_stays_is_undone_by_hand(codec, monkeypatch):
+    plain = [{"function": "Italic", "file": "Table.xlsx", "place": {}, "steps": [step("Italic", {"cells": "B2"}, Italic=False)]}]
+    for seed in range(4):
+        line = {"kind": "drop", "text": "no not the italics after all", "when": {"done": 2, "into": False}, "undo": [0], "back": plain, "changes": task(SECOND)["changes"], "goal": {"file": "Table.xlsx", "ways": [[SECOND]]}}
+        office, _, hand, _ = talked(codec, monkeypatch, both(line), seed)
+        assert marked(office, "Italic") == set() and marked(office, "Bold") == {"D4"} and "Undo" not in office.given and not hand.problem and not hand.missed
+        # With the bold letters, the italics would come back too.
+        drop = {"kind": "cancel", "text": "stop that and leave it as it was", "when": {"done": 1, "into": False}, "undo": [0], "changes": [], "goal": {"file": "Table.xlsx", "ways": [[]]}}
+        assert "taken back too" in talked(codec, monkeypatch, both(line) | {"lines": [line, drop]}, seed, 60)[2].problem
+
+
 @pytest.mark.parametrize("kind, wanted, looks, text", LATER)
 @pytest.mark.parametrize("when", [{"done": 0, "into": True}, {"done": 1, "into": False}, {"done": 2, "into": False}])
 def test_somebody_who_says_more_gets_what_they_want_in_the_end(codec, monkeypatch, kind, wanted, looks, text, when):
