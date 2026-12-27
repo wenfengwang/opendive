@@ -66,8 +66,8 @@ def with_picture(units: Sequence[Row]) -> Iterator[tuple[int, Row, str | None]]:
 
 
 def draw(session: Row, attempt: int, names: Sequence[str], used: set[str], running: set[str], known: Collection[str], room: int) -> list[str]:
-    """Another order: everything that is used, some of the others, and some icons of other programs. The same session always gets the same one."""
-    rng = random.Random(f"icons 1 {session['id']} {attempt}")
+    """Another order: everything that is used, some of the others, and some icons of other programs. The same session always gets the same one. The two of a pair draw alike, because only the screen of the program may tell them apart."""
+    rng = random.Random(f"icons 1 {session['info'].get('pair') or session['id']} {attempt}")
     units = session["units"]
     words = json.dumps([session["info"], [u.get("speech") for u in units], [(u.get("info") or {}).get("said") for u in units]], ensure_ascii=False).lower()
     unclear = {name for group, said in KINDS.values() if group & (used | running) or re.search(said, words) for name in group}

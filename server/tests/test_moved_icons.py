@@ -157,6 +157,7 @@ def test_pictures_without_the_bar_stay(icons):
 def test_the_draw():
     orders = [draw(session(request="Open it") | {"id": f"n{k}"}, 0, NAMES, {"files"}, {"trash"}, ALL, 13) for k in range(300)]
     assert draw(session(request="Open it") | {"id": "n0"}, 0, NAMES, {"files"}, {"trash"}, ALL, 13) == orders[0]
+    assert len({tuple(draw(session(request="Open it", pair="a+b") | {"id": name}, 0, NAMES, {"files"}, {"trash"}, ALL, 13)) for name in "ab"}) == 1
     assert all("files" in order and 5 <= len(order) <= 13 and len({*order}) == len(order) for order in orders)
     assert {len(order) for order in orders} == {*range(5, 14)}
     assert {order.index("files") for order in orders} >= {*range(10)}
