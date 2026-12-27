@@ -434,8 +434,8 @@ def sayable(text: Any) -> bool:
     return len(text) < 50 and bool(re.fullmatch(r"(19|20)\d\d|[A-Za-z][A-Za-z'’&-]+( ([A-Za-z'’&-]+|\d{1,2})){0,6}", text)) and not re.search(r"[a-z][A-Z]", text)
 
 
-# What stands in brackets behind the name of a column, such as （元/千克）. Nobody reads it out.
-UNIT = re.compile(r"\s*[（(\[【]([^（()）\[\]【】]*)[)）\]】]\s*$")
+# What stands in brackets behind the name of a column, such as （元/千克）, or a unit without them, such as the g in 称重g. Nobody reads it out.
+UNIT = re.compile(r"(?:(?P<open>\s*[（(\[【])|(?<=[\u4e00-\u9fff])(?=(?:[mkμ]?g|m[lL]|[ckm]?m[23²³]?|ha)$)|(?<=[a-z])\s(?=(?:[ckm]m|kg|ml)$))(?P<unit>[^（()）\[\]【】]*)(?(open)[)）\]】]\s*)$")
 
 
 # These say that something stands in a column, but not what.

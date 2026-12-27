@@ -307,7 +307,18 @@ def test_nobody_reads_out_the_unit_behind_a_heading():
     assert not make.cut_short(row, known, "把价格旧那张表里手套皮质那一行加粗")
     english = {"lang": "en", "files": {"价格.xlsx": elsewhere(["Year", "Coal use (TWh)", "Height (m)"], [[2001 + n, 5 + n, 2 + n] for n in range(12)])[0]}}
     assert "“Coal use”" in make.cut_short(task, english, "add up the coal use TWh column")
-    assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one"))
+    assert not any(make.cut_short(task, english, said) for said in ("add up the coal use in terawatt hours", "take the average height minus one", "what's the average height in meters"))
+    assert "“Height”" in make.cut_short(task, english, "average the height meters column") and "“销量”" in make.cut_short(task, known, "销量吨那一列加起来")
+
+
+def test_a_unit_without_brackets_is_no_part_of_a_name_either():
+    split = lambda name: (functions.UNIT.sub("", name), (m := functions.UNIT.search(name)) and m["unit"])
+    assert [split(n) for n in ("称重g", "面积m2", "土壤深度cm", "Rain mm", "干重(g)")] == [("称重", "g"), ("面积", "m2"), ("土壤深度", "cm"), ("Rain", "mm"), ("干重", "g")]
+    assert [split(n) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")] == [(n, None) for n in ("人均GDP", "产品ID", "Team", "Ham", "Sales (total", "g")]
+    file = elsewhere(["样品", "称重g", "滴定ml"], [[f"样品{n}", 5 + n, 100 + n] for n in range(12)])[0]
+    known, task = {"lang": "zh", "files": {"a.xlsx": file}}, {"app": "scalc", "goal": {"file": "a.xlsx"}, "start": {}, "changes": [{"function": "formula AVERAGE", "place": {"kind": "beside the table", "says": "cell E2", "at": [{"sheet": "2020", "cells": "E2"}]}}]}
+    assert make.SAY["no_units"] in make.made_clear(task, known)
+    assert all("“称重”" in make.cut_short(task, known, said) for said in ("称重g那一列取平均", "称重克那一列取平均")) and not make.cut_short(task, known, "称重那一列取平均")
 
 
 def test_what_comes_after_an_empty_row_is_not_the_row_for_the_totals():

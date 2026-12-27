@@ -161,6 +161,12 @@ ORDERS = {
 # What stands in headings and names to save room, and what people say for it. A day has to be all of the heading.
 IN_FULL = {m[:3]: m for m in spoken.MONTHS if m != "May"} | {"Sept": "September", "Qty": "quantity", "Amt": "amount", "Dept": "department", "Acct": "account", "Avg": "average", "Pct": "percent", "Mgr": "manager", "Qtr": "quarter", "Hrs": "hours", "Yrs": "years", "Mth": "month", "Pcs": "pieces"}
 DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur": "Thursday", "Thurs": "Thursday"}
+# How people read units that stand there in letters.
+UNITS_READ = {
+    "mg": "毫克|milligrams?", "μg": "微克|micrograms?", "kg": "公斤|千克|kilo(gram)?s?", "g": "克|grams?", "t": "吨|tonnes?|tons?", "ml": "毫升|millilit(er|re)s?", "mL": "毫升|millilit(er|re)s?", "L": "升|lit(er|re)s?",
+    "mm": "毫米|millimet(er|re)s?", "cm": "厘米|centimet(er|re)s?", "m": "米|met(er|re)s?", "km": "公里|千米|kilomet(er|re)s?", "m2": "平方米|square met(er|re)s?", "km2": "平方公里|平方千米|square kilomet(er|re)s?", "ha": "公顷|hectares?",
+    "s": "秒|seconds?", "h": "小时|hours?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
+}
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
 # The numbers below a hundred million as they are said in Chinese.
@@ -2195,9 +2201,10 @@ def cut_short(task: Row, known: Row, said: str) -> str:
     cut = shortened(names) if known.get("lang") == "en" else {}
     if short := next((s for s in cut if re.search(rf"\b{s}\b", said, re.IGNORECASE)), ""):
         return f"“{short}” is only written like that, and people say “{cut[short]}”"
-    for name, unit in ((n, u) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u[1]):
-        if re.search(rf"{re.escape(name[: unit.start()])}\W*{re.escape(unit[1]).replace('/', r'\W*(每|per)?\W*')}(?![a-z数])", said, re.IGNORECASE):
-            return f"nobody reads out the unit behind “{name[: unit.start()]}”"
+    for name, unit in ((n[: u.start()], u["unit"]) for n in columns(task, known) if (u := UNIT.search(n)) and u.start() and u["unit"]):
+        read = r"\W*(每|per)?\W*".join(f"({re.escape(part)}|{UNITS_READ.get(part, '^$')})" for part in unit.split("/"))
+        if re.search(rf"{re.escape(name)}\W*{read}(?![a-z数])", said, re.IGNORECASE):
+            return f"nobody reads out the unit behind “{name}”"
     months = "|".join(m for m in spoken.MONTHS if m in {*cut.values(), *names}) if known.get("lang") == "en" else ""
     if months and (m := re.search(rf"\b({months}) of\b(?! (the (same |current |last |next )?(year|quarter)|this|last|next|twenty|two thousand|\d))", said, re.IGNORECASE)):
         return f"people say “{m[1].capitalize()} for” something in the table, and not “{m[1].capitalize()} of” it"

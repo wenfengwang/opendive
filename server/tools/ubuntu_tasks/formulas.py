@@ -403,7 +403,7 @@ def difference(rng: random.Random, known: Row, file: Row, place: Place) -> Row |
     t = sheet_of(file, place)
     size = lambda c: sum(abs(row[c]) for row in t["rows"]) / len(t["rows"])
     like, whole = alike_columns(t), number_columns(t, gaps=False)
-    unit = lambda c: (m := UNIT.search(str(t["headings"][c]))) and m[1]
+    unit = lambda c: (m := UNIT.search(str(t["headings"][c]))) and m["unit"]
     if "heard" in t:
         whole = [c for c in whole if not speaks_of(t, c, SHARES)]
         fits = lambda a, b: size(a) > size(b) and (unit(a) and unit(a) == unit(b) or alike(str(t["headings"][a]), str(t["headings"][b])))
