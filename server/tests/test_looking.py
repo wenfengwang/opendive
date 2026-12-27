@@ -138,7 +138,8 @@ def test_the_same_request_with_and_without_the_mail_on_a_real_desktop(world, tmp
     gone = there | {"id": "gone", "contents": take_out(w.folder, ("mail", mail)).name, "changes": [], "goal": {}, "lines": [], "asks": asks}
     clip = Clip(np.zeros(RATE, np.float32), ({"t": 0.2, "end": 0.8, "text": "Open"},))
     first, second = (record.record(made_task(row, worlds, False), tmp_path / row["id"], {row["request"]: clip}, codec, seed=1, quiet=True, worker=partial(Talker, asks=row.get("asks"))) for row in (there, gone))
-    assert good(first) and first["says"] == [] and [note["target"] for note in first["notes"].values()][-1] == f"mail.row_{mail}"
+    to = lambda run: [note["target"] for note in run["notes"].values() if "target" in note]
+    assert good(first) and first["says"] == [] and to(first)[-1] == f"mail.row_{mail}"
     assert good(second | {"cannot": True}) and [say["text"] for say in second["says"]] == [asks["question"]]
-    way = [note["target"] for note in second["notes"].values()]
+    way = to(second)
     assert (way[0], {*way[1:-1]}, way[-1]) == ("os.app_mail", {"mail.list"}, "mail.folder_archive")

@@ -34,7 +34,8 @@ the moment at which the clip starts to t and end. In steps of one second, a word
 A clip has a quiet background that stops with it. If digital silence follows in the same recording, it gives away that the
 user has finished. End the text with [pause S] to keep the background for S more seconds.
 
-Every turn is transcribed and compared with its text. A turn is said again if it does not match, if there is no stop at a
+Every turn is transcribed and compared with its text. If it has at least 1.5 seconds of speech, its voice is also compared
+with the recording it was cloned from. A turn is said again if its words or its voice do not match, if there is no stop at a
 marked pause or if its words cannot be timed. After three attempts the request goes to OUT/dropped.jsonl. Both files list what
 went wrong under "faults". Running the command again goes on where it stopped.
 
@@ -47,7 +48,7 @@ Setup, in server/tools on a machine with a CUDA GPU of which 18 GB are free:
     python -m voices.fetch      rooms and noise
     python -m voices.people     the voices
 
-The three models are downloaded on first use.
+The four models are downloaded on first use.
 """
 
 import argparse
@@ -59,7 +60,7 @@ import re
 import sys
 import time
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -72,6 +73,7 @@ from .align import GAP, Span, WordAligner
 from .bank import VoiceSpec
 from .check import Checker, WhisperChecker, verify
 from .fetch import NOISE_SOURCE, ROOM_SOURCE
+from .likeness import Likeness, ReferenceLikeness
 from .request import LANGS, Request, RequestError, Turn, Word, join, parse
 
 VOICE_MODEL = {"name": "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "version": "fd4b254389122332181a7c3db7f27e918eec64e3", "license": "Apache-2.0"}
@@ -79,6 +81,7 @@ WORD_MODEL = {"name": "Qwen/Qwen3-ForcedAligner-0.6B", "version": "c7cbfc2048c46
 TEXT_MODEL = {"name": "deepdml/faster-whisper-large-v3-turbo-ct2", "version": "4df90f75321148c3a29a9e2351b7ddf8f5b115a8", "license": "MIT"}
 ATTEMPTS = 3
 CHUNK = 256
+SAME_VOICE, SAME_VOICE_SECONDS = 0.5, 1.5
 START, END = 0.2, 0.25
 BETWEEN_TURNS = (0.2, 0.6)
 ASIDE_QUIETER_DB = (4.0, 8.0)
@@ -168,8 +171,8 @@ def read(path: Path) -> list[Job]:
 
 
 class Speaker:
-    def __init__(self, engine, aligner, checker: Checker, batch: int = 24, assets: Path | None = None):
-        self.engine, self.aligner, self.checker, self.batch, self.assets = engine, aligner, checker, batch, assets
+    def __init__(self, engine, aligner, checker: Checker, likeness: Callable[[VoiceSpec, np.ndarray], float], batch: int = 24, assets: Path | None = None):
+        self.engine, self.aligner, self.checker, self.likeness, self.batch, self.assets = engine, aligner, checker, likeness, batch, assets
 
     def __call__(self, jobs: list[Job]) -> list[tuple[Clip | None, list[str]]]:
         """A clip for each job, or None if one of its turns failed every attempt, and what went wrong on the way."""
@@ -206,10 +209,11 @@ class Speaker:
             audio |= zip(part, self.engine.render_voices([job.says(turn) for job, turn in (turns[i] for i in part)], said, zlib.crc32(repr((attempt, said)).encode())))
         sounds = [audio[i] for i in range(len(turns))]
         spans = self.aligner(sounds, [[unit for w in turn.words for unit in w.units] for _, turn in turns], langs)
-        for (_, turn), text, lang, limit, sound, found in zip(turns, texts, langs, limits, sounds, spans):
-            yield self._judged(turn, text, lang, limit, sound, found and _whole_words(turn.words, found))
+        for (job, turn), limit, sound, found in zip(turns, limits, sounds, spans):
+            yield self._judged(job, turn, limit, sound, found and _whole_words(turn.words, found))
 
-    def _judged(self, turn: Turn, text: str, lang: str, limit: float, sound: np.ndarray, spans: list[Span] | None) -> Take | str:
+    def _judged(self, job: Job, turn: Turn, limit: float, sound: np.ndarray, spans: list[Span] | None) -> Take | str:
+        text, lang, voice = job.request.spoken(turn), job.request.lang, job.says(turn)
         if len(sound) > limit * au.RATE:
             return f"length: over {limit:.1f} s for {text!r}"
         if spans is None:
@@ -220,6 +224,9 @@ class Speaker:
         heard = self.checker.transcribe(sound, lang)
         if not any(verify(said, heard, lang).passed for said in (text, join(turn.words, lang))):
             return f"text: heard {heard!r} for {text!r}"
+        said = sound[round(spans[0][0] * au.RATE) : round(spans[-1][1] * au.RATE)]
+        if len(said) >= SAME_VOICE_SECONDS * au.RATE and (alike := self.likeness(voice, said)) < SAME_VOICE:
+            return f"voice: only {alike:.2f} like {voice.id} in {text!r}"
         return Take(sound, spans, heard)
 
 
@@ -316,7 +323,7 @@ def main() -> None:
 
     voice, word, text = (snapshot_download(m["name"], revision=m["version"]) for m in (VOICE_MODEL, WORD_MODEL, TEXT_MODEL))
     os.environ["QWEN3TTS_CLONE"] = voice
-    clips, dropped = speak(jobs, args.out, Speaker(Engine(), WordAligner(word), WhisperChecker(text), args.batch))
+    clips, dropped = speak(jobs, args.out, Speaker(Engine(), WordAligner(word), WhisperChecker(text), ReferenceLikeness(Likeness()), args.batch))
     print(f"{clips} clips and {dropped} dropped requests in {args.out}")
 
 

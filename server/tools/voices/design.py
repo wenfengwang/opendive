@@ -41,8 +41,8 @@ from . import audio as au
 from . import people
 from .bank import VoiceSpec, home
 from .compare import pair
+from .likeness import Likeness
 
-LIKENESS_MODEL = {"name": "Wespeaker/wespeaker-voxceleb-resnet221-LM", "version": "26732f43821f238bfb258c5ef54924a798e62118", "license": "Apache-2.0"}
 LANG = "zh"
 AGES = (26, 70)
 SECONDS = (4.0, 10.0)
@@ -132,28 +132,8 @@ class Limits:
         return f"alike: {alike:.3f}, and real people reach {self.alike:.3f}" if alike > self.alike else None
 
 
-class Likeness:
-    """Turns a clip into a vector of length one. The product of two such vectors says how much alike the voices are."""
-
-    def __init__(self, model: str):
-        import onnxruntime
-
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = int(os.environ.get("OMP_NUM_THREADS", 8))
-        self._session = onnxruntime.InferenceSession(model, options, providers=["CPUExecutionProvider"])
-
-    def __call__(self, sound: np.ndarray) -> np.ndarray:
-        import torch
-        from torchaudio.compliance.kaldi import fbank
-
-        features = fbank(torch.from_numpy(sound)[None] * 32768, num_mel_bins=80, dither=0.0, sample_frequency=au.RATE, window_type="hamming", use_energy=False)
-        features = features - features.mean(0, keepdim=True)
-        [vector] = self._session.run(None, {self._session.get_inputs()[0].name: features[None].numpy()})[0]
-        return vector / np.linalg.norm(vector)
-
-
 def make(missing: list[tuple[str, str]], split: str, sentences: list[str], listed: list[dict], add: Callable[[dict], None]) -> Counter:
-    from huggingface_hub import hf_hub_download, snapshot_download
+    from huggingface_hub import snapshot_download
 
     from .check import WhisperChecker
     from .engines.qwen3tts import Engine
@@ -161,14 +141,13 @@ def make(missing: list[tuple[str, str]], split: str, sentences: list[str], liste
 
     model = people.CORPORA[people.DESIGNED]
     os.environ["QWEN3TTS_DESIGN"] = snapshot_download(model["name"], revision=model["version"])
-    likeness = Likeness(hf_hub_download(LIKENESS_MODEL["name"], "voxceleb_resnet221_LM.onnx", revision=LIKENESS_MODEL["version"]))
     engine, checker = Engine(), WhisperChecker(snapshot_download(TEXT_MODEL["name"], revision=TEXT_MODEL["version"]))
 
     def say(description: str, text: str, seed: int) -> np.ndarray:
         spec = VoiceSpec(people.DESIGNED, "qwen3tts", LANG, params={"mode": "design", "instruct": description, "seed": seed})
         return engine.render_batch(spec, [text], 1.0, None, people.CLIP_RATE)[0]
 
-    return design(missing, split, sentences, listed, home(), say, lambda sound: checker.transcribe(sound, LANG), likeness, add)
+    return design(missing, split, sentences, listed, home(), say, lambda sound: checker.transcribe(sound, LANG), Likeness(), add)
 
 
 def main() -> None:
