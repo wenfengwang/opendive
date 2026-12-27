@@ -1242,11 +1242,12 @@ class Person:
         if route.kind == "popup":
             yield from self.click(self.target, "open the menu of the right button", lambda s: s["menus"], near=0.1, button="right")
         else:
-            yield from self.astray(route.path[0])
-            at = next(i for i, m in enumerate(self.now["bar"]) if m["name"] == route.path[0])
             open_now = lambda s: s["menus"] and any(m["name"] == route.path[0] and m.get("selected") for m in s["bar"])
+            if not open_now(self.now):
+                yield from self.astray(route.path[0])
+            at = next(i for i, m in enumerate(self.now["bar"]) if m["name"] == route.path[0])
             for _ in range(2):
-                if (yield from self.click(self.now["bar"][at]["box"], f"open the menu {route.path[0]}", open_now)):
+                if open_now(self.now) or (yield from self.click(self.now["bar"][at]["box"], f"open the menu {route.path[0]}", open_now)):
                     break
         names = route.path[1:]
         for depth, name in enumerate(names):
@@ -1265,11 +1266,13 @@ class Person:
                         raise Stuck("nothing gray is next to it")
                     yield from self.in_vain(label(gray[0]), f"click on {gray[0]['name']} beside it, which is gray", trying["times"])
                 return (yield from self.click(label(entry), what, until, whole=entry["box"]))
+            below = lambda s, depth=depth: len(s["menus"]) > depth + 1 and any(e["name"].replace("…", "...") == names[depth + 1] for e in s["menus"][depth + 1])
+            if below(self.now):
+                continue
             others = [e for e in self.now["menus"][depth] if e is not entry and e.get("on") and e.get("more")]
             if route.kind == "menu" and others and self.slips("submenu"):
                 other = self.rng.choice(others)
                 yield from self.click(label(other), f"open {other['name']}", lambda s, depth=depth: len(s["menus"]) > depth + 1, slip="submenu", whole=other["box"])
-            below = lambda s, depth=depth: len(s["menus"]) > depth + 1 and any(e["name"].replace("…", "...") == names[depth + 1] for e in s["menus"][depth + 1])
             yield from self.click(label(entry), f"open {name}", below, whole=entry["box"])
         return False
 
@@ -1413,6 +1416,12 @@ class Person:
         names = {r.path[-1] for r in self.routes[self.now["app"]].get(command, []) if r.kind == "menu" and r.path[0] == above and len(r.path) == len(self.now["menus"]) + 1}
         return next((e for e in self.now["menus"][-1] if e["name"].replace("…", "...") in names and e.get("on")), None) if names else None
 
+    def through_open_menus(self, command: str) -> list[Route]:
+        """The ways to a command that begin with the menus that are open already."""
+        above = next((m["name"] for m in self.now["bar"] if m.get("selected")), None)
+        shown = [{e["name"].replace("…", "...") for e in menu} for menu in self.now["menus"]]
+        return [r for r in self.routes[self.now["app"]].get(command, []) if shown and r.kind == "menu" and r.path[0] == above and len(r.path) > len(shown) and all(name in names for name, names in zip(r.path[1:], shown))]
+
     def command(self, command: str, until: Until | None = None, kinds: Iterable[str] = ()) -> Moves:
         """Runs a command by one of the ways to it, and by another one if nothing has happened."""
         command = command if ":" in command else f".uno:{command}"
@@ -1439,7 +1448,7 @@ class Person:
             if (yield from self.click(label(entry), f"menu: {entry['name']}", until, whole=entry["box"])) or not self.now["menus"]:
                 return
             yield from self.clear()
-        some = [r for r in self.ways_to(command) if not kinds or r.kind in kinds]
+        some = self.through_open_menus(command) or [r for r in self.ways_to(command) if not kinds or r.kind in kinds]
         if not some:
             raise Stuck(f"no way to {command}")
         for number, route in enumerate(some[:3], 1):
@@ -1862,10 +1871,15 @@ class Person:
             return {"slide": self.rng.choice([k for k in (at["slide"] - 1, at["slide"] + 1) if 0 <= k < self.eyes.place()["count"]])}
         return None
 
+    def command_of(self, step: Row) -> str:
+        """What LibreOffice calls the command of a step. Each style has one of its own."""
+        name = step.get("command") or step["name"]
+        style = {step["args"]["Style"].casefold(), f"{step['args']['Style']} list style".casefold()} if name == "StyleApply" else set()
+        return next((c for c, some in self.routes[self.now["app"]].items() if any(r.kind == "menu" and r.path[-1].casefold() in style for r in some)), f".uno:{SAME.get(name, name)}")
+
     def step(self, step: Row) -> Moves:
         name, args, at = step.get("command") or step["name"], step["args"], step["at"]
-        style = {args["Style"].casefold(), f"{args['Style']} list style".casefold()} if name == "StyleApply" else set()
-        wanted = next((c for c, some in self.routes[self.now["app"]].items() if any(r.kind == "menu" and r.path[-1].casefold() in style for r in some)), f".uno:{SAME.get(name, name)}")
+        wanted = self.command_of(step)
         many = name == "formula" and ":" in at.get("cells", "")
         below = name == "picture" and "paragraphs" in at
         if below:
@@ -2608,12 +2622,13 @@ class Person:
                 self.todo.remove((file, step))
             else:
                 off[file] = min(before, off.get(file, before))
-        opened = bool(dialogs(self.now) or colors_in(self.now) or self.now["menus"])
+        opened, menus = bool(dialogs(self.now) or colors_in(self.now)), bool(self.now["menus"])
         selected = not self.begun and self.past and self.todo and "command" in self.todo[0][1] and alike(self.past[-1][:2], self.todo[0])
+        leads = again and menus and self.through_open_menus(self.command_of(self.todo[0][1]))
         self.past, self.begun = [one for one in self.past if one[:2] in wanted], None
         if any(before >= off.get(file, before + 1) for file, _, before in self.past):
             raise Stuck("something that stays would be taken back too")
-        if not off and (again and (dialogs(self.now) or colors_in(self.now)) or selected and not opened):
+        if not off and (again and opened or leads or selected and not opened and not menus):
             self.still, self.stays = again and bool(dialogs(self.now)), self.now["chosen"]
         else:
             yield from self.back()

@@ -1040,7 +1040,7 @@ def test_another_value_goes_into_what_is_still_open_for_the_first_one(codec, mon
         line = {"kind": "correct", "text": "wait make that the other one", "when": {"done": 0, "into": True}, "undo": [], "changes": task(second)["changes"], "goal": {"file": "Table.xlsx", "ways": [[second]]}}
         office, _, hand, _ = talked(codec, monkeypatch, task(first, request="change B 2", lines=[line]), seed)
         whats = [note["what"] for note in hand.notes.values() if "what" in note]
-        assert holds(office) and "Undo" not in office.given and not hand.problem and not hand.missed and not {"close the list", "close the dialog"} & {*whats}
+        assert holds(office) and "Undo" not in office.given and not hand.problem and not hand.missed and not {"close the list", "close the dialog", *(["close the menu"] if first is LOW else [])} & {*whats}
         opened[sum(what.startswith(("open the colors", "menu: Format > Rows")) for what in whats)] += 1
     assert opened[1] and max(opened) <= 2
 
