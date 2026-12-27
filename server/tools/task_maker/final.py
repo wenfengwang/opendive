@@ -8,9 +8,9 @@ click in a sentence of its own (desktop_sessions/final.py).
 from functools import partial
 from types import SimpleNamespace
 
-from closed_loop.tasks import Click, Key, Obs
+from closed_loop.tasks import Action, Click, Key, Obs
 from closed_loop.tasks_world import calendar as cal, chat, mail
-from closed_loop.tasks_world.core import fill
+from closed_loop.tasks_world.core import fill, focus
 
 from .operations import OPERATIONS, Operation
 
@@ -19,6 +19,13 @@ def called(w, person: str) -> str:
     """What somebody types to find a person."""
     name = w.people[person]["name"]
     return name.split()[0] if w.lang == "en" else name
+
+
+def sent(o: Obs, route: str, field: str, button: str) -> list[Action]:
+    """Enter sends only while the field has the focus, and a new message that arrives can take it away."""
+    if route != "enter":
+        return [Click((button,))]
+    return [Key(("enter",))] if focus(o) == field else [Click((field,))]
 
 
 class Prepared(Operation):
@@ -48,7 +55,7 @@ class Send(Write):
         return {"add": {"chat.sent": [{"to": conversation, "text": text}]}}
 
     def step(self, w, o, route, **a):
-        return super().step(w, o, route, **a) or [Key(("enter",)) if route == "enter" else Click(("chat.send",))]
+        return super().step(w, o, route, **a) or sent(o, route, "chat.composer", "chat.send")
 
 
 class ThreadWrite(Prepared):
@@ -69,7 +76,7 @@ class ThreadSend(ThreadWrite):
         return OPERATIONS["chat_answer"].goal(w, message=message, text=text)
 
     def step(self, w, o, route, **a):
-        return super().step(w, o, route, **a) or [Key(("enter",)) if route == "enter" else Click(("chat.th_send",))]
+        return super().step(w, o, route, **a) or sent(o, route, "chat.th_composer", "chat.th_send")
 
 
 class ReplyWrite(Prepared):

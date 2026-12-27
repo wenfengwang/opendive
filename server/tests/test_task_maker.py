@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sd_server.native.session_file import Source
@@ -15,7 +16,7 @@ sys.path.insert(0, str(TOOLS))
 from closed_loop.tasks import Click, Drag, Key, MoveTo, Obs, Release, Scroll, Type  # noqa: E402
 from closed_loop.tasks_world.shop import card_click  # noqa: E402
 from task_maker import contents, keep, make, spoken  # noqa: E402
-from task_maker.final import FINAL  # noqa: E402
+from task_maker.final import FINAL, sent  # noqa: E402
 from task_maker.kinds import apart, held_out, kinds  # noqa: E402
 from task_maker.operations import OPERATIONS, entered  # noqa: E402
 from task_maker.tasks import APPS, after, at_first, behind_panel, build, done_already, in_the_way, merged, step, wrong  # noqa: E402
@@ -465,6 +466,11 @@ def test_a_task_shows_every_next_step_that_is_equally_good_if_asked_to(world, mo
     monkeypatch.setattr("task_maker.tasks.step", lambda *_: ways)
     row = task(world, MUTE) | {"contents": world.name, "lang": world.lang, "start": {}}
     assert [build(row, world.folder.parent, every).next_actions(store(world, ["search_btn"])) for every in (False, True)] == [ways[:1], ways]
+
+
+def test_enter_sends_only_from_the_field():
+    ways = [sent(SimpleNamespace(state={"os": {"focus": at}}), route, "chat.composer", "chat.send") for at, route in (("chat.composer", "enter"), (None, "enter"), (None, "button"))]
+    assert ways == [[Key(("enter",))], [Click(("chat.composer",))], [Click(("chat.send",))]]
 
 
 def test_only_the_applications_on_the_desktop_have_facts():
