@@ -10,6 +10,7 @@ import traceback
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from fcntl import LOCK_EX, LOCK_NB, flock
 from functools import cache, partial
 from pathlib import Path
@@ -85,7 +86,23 @@ def chosen(args: argparse.Namespace) -> dict[str, tuple[Any, Any]]:
 
         own = (name for name in reference() if not name.startswith(LOCKED))
         return {name: (known_tasks()[name], NOBODY_LIMITS) for name in args.task or alone(scenes(reference()), own)}
+    if args.windows:
+        places = windows(args.windows)
+        return {name: (in_window(known_tasks()[name], places[name]), Limits(most_actions(reference().get(name, 4)))) for name in args.task or places}
     return {name: (known_tasks()[name], Limits(most_actions(reference().get(name, 4)))) for name in args.task or reference()}
+
+
+@cache
+def windows(path: Path) -> dict[str, str]:
+    return dict(line.split("\t") for line in path.read_text(encoding="utf-8").splitlines())
+
+
+def in_window(task: Any, window: str) -> Any:
+    from closed_loop.tasks_world.core import PAGE
+
+    if getattr(task.app, "page", "") != PAGE:
+        raise SystemExit(f"{task.id} is not on the web desktop, so it has no window")
+    return replace(task, app=replace(task.app, query=f"{task.app.query}&window={window}"))
 
 
 @cache
@@ -293,7 +310,7 @@ def tasks(args: argparse.Namespace) -> None:
                 if several:
                     row |= (when_open if "open" in listed else one_by_one)(listed, folder, row["stop"] == "crash")
                 suite = OSWORLD if args.osworld else OFFICE if args.office else UNSEEN if args.unseen else MADE_APPS if args.apps else STOPS if args.stops else POPUPS if args.popups else NOBODY if args.nobody else POOL if args.pool else TURNS if listed.get("lines") else LEFT_OPEN if "open" in listed else IN_TURN if several else None
-                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **row}
+                row = {"task": name, "condition": condition, "agent": agent, **({"suite": suite} if suite else {}), **({"noise": about} if about else {}), **({"wait": True} if args.wait else {}), **({"window": windows(args.windows)[name]} if args.windows else {}), **row}
                 (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
                 print(json.dumps(row, ensure_ascii=False), flush=True)
     if cut_off:
@@ -359,7 +376,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "unseen", "apps", "made", "pool", "stops") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "apps", "made", "pool", "stops", "windows") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -441,6 +458,7 @@ def main() -> None:
     desktops.add_argument("--unseen", type=Path, metavar="LIST", help="the tasks in this list instead, which are done in programs that no training has shown (tools/unseen_programs/README.md)")
     desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead, in applications that a model wrote and no training has shown")
     desktops.add_argument("--stops", type=Path, metavar="LIST", help="the tasks in this list instead, in which the user says to stop in the middle (stopping.py)")
+    desktops.add_argument("--windows", type=Path, metavar="LIST", help="our own tasks that are in this file, each with another place, size and zoom of the page: the name of a task on the web desktop, a tab and the window (tools/desktop_sessions/desk.py)")
 
     p = parts.add_parser("lines", parents=[own], help="print the requests for python -m voices.speak, each with another person")
     p.add_argument("--task", action="append")

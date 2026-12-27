@@ -2,9 +2,11 @@
 <link rel="stylesheet" href="kit.css"><script src="icons.js"></script>
 <style>
 body { background: #dfe3ea; }
-#desk { position: fixed; left: 0; top: 0; right: 0; bottom: 44px; }
+#desk { position: fixed; left: 0; top: 0; right: 0; bottom: 44px; transform-origin: 0 0; }
 #apps > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #fff; }
 #apps > iframe.on { display: block; }
+#desk.window { box-shadow: 0 1px 12px rgba(0,0,0,.35); }
+body.dark .window #apps > iframe { background: #1e1f22; }
 #opening { position: absolute; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; z-index: 20; }
 body.dark #opening { background: #1e1f22; }
 #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 44px; background: #202124; color: #e8eaed; display: flex; align-items: center; padding: 0 8px; gap: 4px; z-index: 30; }

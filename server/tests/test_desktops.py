@@ -237,6 +237,38 @@ def test_the_applications_come_in_the_order_that_is_asked_for():
 
 
 @container
+def test_everything_can_be_clicked_where_it_is_wherever_the_page_stands():
+    left, top, right, low, area = 90, 40, 1190, 540, 720 - 44 - 589
+    with desktops.Desktop(WebApp("world/os.html", f"lang=en&app=mail&dark=1&window={left},{top},{right - left},{low - top},0.93")) as desktop:
+        desktop.settle()
+        obs, picture = desktop.observe(), desktop.screen().pixels[area:]
+        boxes = [box for name, box in obs.rects.items() if name.startswith("mail.")]
+        assert min(box[0] for box in boxes) >= left and max(box[2] for box in boxes) <= right + 1
+        assert min(box[1] for box in boxes) >= area + top and max(box[3] for box in boxes) <= area + low + 1
+        # Beside the page is the dark desktop, and no light line between the two.
+        assert picture[: top - 1].max() < 60 and picture[low + 1 : 589].max() < 60 and picture[100:400, right - 3 : right + 3].max() < 60 and picture[low - 3 : low + 3, 700:900].max() < 60
+        mails = [name for name in obs.rects if name.startswith("mail.row_")]
+        for name, opens in ((mails[2], "mail"), ("os.app_calendar", "calendar"), ("calendar.view_btn", "calendar")):
+            x0, y0, x1, y1 = desktop.observe().rects[name]
+            desktop.act({"type": "computer.click", "at": [round((x0 + x1) / 2), round((y0 + y1) / 2)], "button": "left"})
+            time.sleep(1)
+            assert desktop.observe().state["os"]["active"] == opens
+        obs = desktop.observe()
+        assert f"mail.row_{obs.state['mail']['open']}" == mails[2] and "calendar.view_day" in obs.rects
+
+
+@container
+def test_a_page_that_stands_where_it_always_does_looks_the_same():
+    def looks(more):
+        with desktops.Desktop(WebApp("world/os.html", f"lang=en&app=mail&still=1{more}")) as desktop:
+            desktop.settle()
+            return desktop.screen().pixels[:676], desktop.observe().rects
+
+    (before, places), (after, same) = looks(""), looks("&window=0,0,1280,589")
+    assert (before == after).all() and places == same
+
+
+@container
 def test_a_log_ends_with_the_state_the_page_sent_last(tmp_path):
     with desktops.Desktop(WebApp("input.html")) as desktop:
         desktop.act({"type": "computer.click", "at": [640, 500]})

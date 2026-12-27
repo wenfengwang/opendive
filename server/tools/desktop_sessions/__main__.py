@@ -56,6 +56,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
     from . import real
     from .asking import Talker
     from .dead import dead
+    from .desk import with_desk
     from .made import begins, from_elsewhere, harm, late, made_task, misplaced, routes, worded
     from .practice import Practice
     from .program import Program, spoken
@@ -89,6 +90,8 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
             options["before"] = made["before"]
         elif made and args.round > 1:
             made = from_elsewhere(made, args.worlds, random.Random(f"start/{args.round}/{name}"))
+        if made:
+            made = with_desk(made, name, args.round)
         if earlier:
             source = json.loads((earlier / "result.json").read_text(encoding="utf-8"))["source"]
             options |= {"worker": partial(Replay, moves=moves(earlier)), "agent": source["name"]}
@@ -111,7 +114,7 @@ def attempt(name: str, made: dict[str, Any] | None, earlier: Path | None, args: 
         row |= {"round": args.round, "clips": [clip_id(line) for line in said]}
         if made:
             log = eventlog.load(folder / "log.jsonl")
-            row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log)}
+            row |= {"harm": harm(made, args.worlds, (event["value"] for event in log.all("state"))), "late steps": late(made, args.worlds, log), "misplaced": misplaced(made, args.worlds, log), "start": made["start"]}
             row |= {"from": made["from"]} if "from" in made else {}
             row |= {"cannot": True} if made.get("asks", {}).get("what") == "cannot" else {}
         if earlier:
