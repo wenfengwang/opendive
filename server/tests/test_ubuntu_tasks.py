@@ -708,7 +708,8 @@ def test_a_double_click_selects_the_whole_word_that_is_meant():
     assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "pump", "plan names"))} == {"pump", "plan names"}
 
 
-def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(person):
+def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(person, monkeypatch):
+    monkeypatch.setattr(make, "TWICE", 0.6)
     p = picker(person)
     texts = {path: p.known["files"][path] for path in p.free("swriter")}
     notes = {"InsertAnnotation": "ask Tom about it", "InsertFootnote": "as agreed in May"}

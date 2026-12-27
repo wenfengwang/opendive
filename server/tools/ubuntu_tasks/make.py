@@ -642,7 +642,7 @@ class Picker:
         changes = changes or [change(path, f, place)]
         # A search is opened and closed, and goes on as often as it comes across something else.
         clicks = sum(FUNCTIONS["swriter", c["function"]].clicks + 3 + c["place"]["found"][0] for c in changes)
-        task = self.started({"what": "few words", "app": "swriter", "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"file": path}} | alone, wanted, THIS, clicks=clicks)
+        task = self.started({"what": "few words", "app": "swriter", "kept_out": False, "functions": [c["function"] for c in changes], "changes": changes, "goal": {"file": path}} | alone, None, THIS, clicks=clicks)
         goal, tested = self.judged("swriter", path, changes)
         return task | {"goal": goal, "refused": tested}
 
@@ -1076,8 +1076,8 @@ class Picker:
             refused += 1
         return self.started({"app": "terminal", "functions": [c["function"] for c in changes], "changes": changes, "goal": {"ways": goals, "typed": typed}, "refused": refused}, wanted)
 
-    def started(self, task: Row, wanted: int, but: tuple[str, ...] = (), clicks: int | None = None) -> Row:
-        """The task with a beginning from which it takes as many steps as wanted. `clicks` is how many it takes from where the first change can be made, if that is known."""
+    def started(self, task: Row, wanted: int | None, but: tuple[str, ...] = (), clicks: int | None = None) -> Row:
+        """The task with a beginning from which it takes as many steps as wanted, if that matters. `clicks` is how many it takes from where the first change can be made, if that is known."""
         changes, trash = task["changes"], task.pop("trash", None) or task.get("start", {}).get("trash", [])
         kept = {k: v for k, v in task.get("start", {}).items() if k in ("settings", "preferences", "web")} | ({"trash": trash} if trash else {})
         if task["app"] in SWITCHED:
@@ -1099,7 +1099,7 @@ class Picker:
                 if task.get("together"):
                     clicks = FUNCTIONS[task["app"], changes[0]["function"]].clicks + 1
             options = {how: found for how in BEGINNINGS if (found := begin(self.rng, self.known, task["goal"]["file"], changes, how))}
-        some = sorted(how for how, (_, more, _) in options.items() if how not in but and bucket(more + clicks) == wanted)
+        some = sorted(how for how, (_, more, _) in options.items() if how not in but and wanted in (None, bucket(more + clicks)))
         how = self.beginning(some)
         start, more, seen = options[how]
         typed = {"commands": commands[how]} if task["app"] == "terminal" else {}
