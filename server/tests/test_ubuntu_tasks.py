@@ -91,6 +91,14 @@ def plan(lang):
     }
 
 
+def spreadsheet(*texts):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for part, there in (("xl/worksheets/sheet1.xml", "<worksheet/>"), (whole_texts.TEXTS, f"<sst>{''.join(f'<si>{text}</si>' for text in texts)}</sst>")):
+            z.writestr(zipfile.ZipInfo(part, (2026, 1, 1, 0, 0, 0)), there)
+    return out.getvalue()
+
+
 class Pretended:
     """In place of LibreOffice: every different step leads to a different file."""
 
@@ -98,7 +106,7 @@ class Pretended:
         return {}
 
     def get(self, name):
-        return name.encode()
+        return spreadsheet() if name.endswith(".xlsx") else name.encode()
 
     def after(self, path, steps):
         return {f"step {n}": json.dumps(step, sort_keys=True) for n, step in enumerate(steps)}
@@ -2455,14 +2463,6 @@ def test_a_list_has_every_task_once_and_none_that_was_dropped(tmp_path, capsys):
 PIECE = '<r><rPr>{look}<rFont val="{font}"/><family val="2"/></rPr><t xml:space="preserve">{words}</t></r>'
 
 
-def spreadsheet(*texts):
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        z.writestr(zipfile.ZipInfo("xl/worksheets/sheet1.xml", (2026, 1, 1, 0, 0, 0)), "<worksheet/>")
-        z.writestr(whole_texts.TEXTS, f"<sst>{''.join(f'<si>{text}</si>' for text in texts)}</sst>")
-    return out.getvalue()
-
-
 def test_a_text_is_in_one_piece_unless_a_part_of_it_looks_different(tmp_path, capsys):
     size, bold = '<sz val="10"/>', '<b val="true"/><sz val="10"/>'
     mixed = PIECE.format(look=size, font="Liberation Sans", words="7") + PIECE.format(look=size, font="Noto Sans CJK SC", words="月 &amp; 8")
@@ -2470,7 +2470,7 @@ def test_a_text_is_in_one_piece_unless_a_part_of_it_looks_different(tmp_path, ca
     data, count = whole_texts.workbook(spreadsheet(mixed, *others))
     assert count == 1 and data == whole_texts.workbook(data)[0] and whole_texts.workbook(plain := spreadsheet(*others)) == (plain, 0)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        assert z.namelist() == ["xl/worksheets/sheet1.xml", whole_texts.TEXTS] and z.infolist()[0].date_time == (2026, 1, 1, 0, 0, 0)
+        assert z.namelist() == ["xl/worksheets/sheet1.xml", whole_texts.TEXTS] and {part.date_time for part in z.infolist()} == {(2026, 1, 1, 0, 0, 0)}
         assert z.read(whole_texts.TEXTS).decode() == f"""<sst><si><t xml:space="preserve">7月 &amp; 8</t></si>{''.join(f'<si>{text}</si>' for text in others)}</sst>"""
     path = tmp_path / "en000" / "home" / "beds.xlsx"
     path.parent.mkdir(parents=True)
