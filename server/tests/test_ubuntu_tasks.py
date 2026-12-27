@@ -724,6 +724,7 @@ def test_a_request_counts_the_characters_of_a_few_words_and_names_a_footnote():
     task = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertFootnote", "place": {"kind": "words", "at": [{"paragraphs": [4, 4], "words": "文件夹"}], "says": "the words “文件夹” in paragraph 2 in the part “五、资源共享”"}, "value": "放在桌面上"}]}
     why = lambda said: make.slip(task, {"lang": "zh", "files": {"a.docx": NUMBERED}}, said)
     assert not why("在资源共享第二段的文件夹三个字后面加个脚注，写放在桌面上") and not why("在资源共享第二段的文件夹这几个字后面加个脚注，写放在桌面上")
+    assert "not the first or second what" in why("在第二出现的文件夹后面加个脚注，写放在桌面上")
     assert "more or fewer" in why("在资源共享第二段的文件夹这两个字后面加个脚注，写放在桌面上") and "not clear" in why("在资源共享第二段的文件夹后面加个注，写放在桌面上")
 
 

@@ -1746,6 +1746,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return f"“{odd}” is no word"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
+    if (m := re.search(r"第[一二三四五六七八九十]+(?=出现)", said)) and not any(m[0] in str(c["place"].get("at")) for c in task["changes"]):
+        return f"it says “{m[0]}”, but not the first or second what"
     if (lines := {c["function"] for c in task["changes"]} & {*OTHER_LINE}) and len(lines) == 1 and (m := re.search(OTHER_LINE[min(lines)], said, re.IGNORECASE)):
         return f"“{m[0]}” means another line"
     if m := next((m for c in task["changes"] if "words" in (c["place"].get("at") or [{}])[0] and (m := miscounted(c["place"]["at"][0]["words"], said))), ""):
