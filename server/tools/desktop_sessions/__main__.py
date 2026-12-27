@@ -308,9 +308,9 @@ def main() -> None:
     q.set_defaults(do=convert_all)
 
     t = commands.add_parser("try", help="let a trained model do each task several times by itself, in real time, and say how often it was right. The same command goes on where it was stopped")
-    t.add_argument("tasks", type=Path, help="a list from ubuntu_tasks with tasks in LibreOffice")
+    t.add_argument("tasks", type=Path, help="a list from ubuntu_tasks with tasks in LibreOffice, or what `python -m desktop_programs gates` wrote")
     t.add_argument("out", type=Path, help="folder that gets one folder for each try")
-    t.add_argument("--worlds", type=Path, required=True, help="folder with the contents that ubuntu_tasks wrote for these tasks")
+    t.add_argument("--worlds", type=Path, required=True, help="folder with the contents that ubuntu_tasks wrote for these tasks, or with `starts` and `usual.json` for tasks of desktop_programs")
     t.add_argument("--sockets", nargs="+", required=True, help="one session of the model for each of these socket files. Start `python -m native_eval model --realtime` with the same files")
     t.add_argument("--desks", type=int, default=3, help="how many desktops take turns with each session of the model")
     t.add_argument("--ways", nargs="+", type=way, default=[way("greedy=1"), way("t1=4")], metavar="WAY=TIMES", help="how the model decides and how many times it tries: `greedy` for its first choice, `t1` to draw at a temperature of 1, `t1d2` to draw the first two digits of the numbers of a point as well")

@@ -202,14 +202,17 @@ def test_what_others_in_the_room_say_is_not_a_request(folder, codec):
 
 @pytest.fixture
 def written(folder, codec, monkeypatch):
-    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts. `osworld` says what shows OSWorld on a screen."""
+    """Writes the session of these requests, with a clip for each part in `noises`, and returns it and the counts. `shown` names the table and the
+    screen in which the model has found something.
+    """
     out, found, (clip, sound) = folder
 
-    def make(rows, noises, osworld=None):
+    def make(rows, noises, shown=None):
         task = {**recorded("a.png", "b.png", "c.png", "d.png"), "id": "t"}
         monkeypatch.setattr(talks.rules, "kept", lambda name, root: [(task, [None] * 3)])
         talks.save_rows(out / "screens.jsonl", found.values())
-        talks.save_rows(out / "osworld_shown.jsonl", [{"image": name.removesuffix(".png"), "words": (osworld or {}).get(name, "")} for name in found])
+        for table in ("osworld_shown.jsonl", "captchas.jsonl"):
+            talks.save_rows(out / table, [{"image": name.removesuffix(".png"), "words": "something" if shown == (table, name) else ""} for name in found])
         talks.save_rows(out / "asked.jsonl", rows)
         (out / "speech/clips").mkdir(parents=True)
         talks.save_rows(out / "speech/clips.jsonl", [{**clip, "id": f"t-{part}", "noise": noise} for part, noise in noises.items()])
@@ -227,8 +230,11 @@ def test_a_clip_with_a_noise_is_not_used(written):
     assert len(session.info["requests"]) == 1 and [unit.screen for unit in session.units if unit.info.get("by hand")] == ["screens/b.webp"]
 
 
-def test_a_recording_with_osworld_on_a_screen_is_not_used(written):
-    assert written([asked(0, 0, 1)], {0: None}, {"b.png": "OSWorld"}) == (None, {"left out: OSWorld is on a screen, or nobody has looked for it": 1})
+@pytest.mark.parametrize(("table", "reason"), [
+    ("osworld_shown.jsonl", "OSWorld is on a screen, or nobody has looked for it"), ("captchas.jsonl", "there is a captcha, or nobody has looked for one"),
+])
+def test_a_recording_with_osworld_or_a_captcha_on_a_screen_is_not_used(written, table, reason):
+    assert written([asked(0, 0, 1)], {0: None}, (table, "b.png")) == (None, {f"left out: {reason}": 1})
 
 
 def test_nobody_begins_with_a_request_that_leans_on_an_earlier_one(written):

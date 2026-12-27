@@ -1,4 +1,6 @@
-"""A trained model does every task in LibreOffice several times by itself and in real time. Nobody helps it, and nobody takes over. Only what is different in the user's files at the end decides whether it was right.
+"""A trained model does every task several times by itself and in real time. Nobody helps it, and nobody takes over. Only what is different in the user's files and settings at the end decides whether it was right.
+
+The tasks are in LibreOffice (ubuntu_tasks) or in the programs of desktop_programs.
 
 All tries of a task have the same recording, the same beginning and the same first screen, so they differ only in what the model draws at random.
 Several desktops take turns with one session of the model, because it is needed only while somebody speaks and it works, and not while a desktop starts or is looked through.
@@ -22,7 +24,8 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
-from desktops.voice import RATE, clip_id, load
+from desktop_programs import alone
+from desktops.voice import RATE, Clip, clip_id
 from native_eval.link import Remote
 from PIL import Image
 from realtime_cost import office
@@ -91,22 +94,35 @@ class Alone:
         return [{"reply": asdict(done.reply) | {"action": done.reply.action and action_to_json(done.reply.action)}, "odds": [round(one, 5) for one in done.odds]} for done in self.steps]
 
 
+def task_of(row: Row, worlds: Path) -> office.Task | alone.Task:
+    """For a task in a program, `worlds` has the folder `starts` and what the programs write down by themselves (usual.json)."""
+    if "program" not in row:
+        return office.Task(row, worlds)
+    return alone.Task(row, worlds / "starts", json.loads((worlds / "usual.json").read_text(encoding="utf-8")).get(row["program"], {}))
+
+
+def spoken(row: Row, clips: Path) -> tuple[Row, np.ndarray]:
+    """What the user says in this task. A row can name the `clip` and the folder that has it (`clips`)."""
+    return read_clip(clips / row.get("clips", ""), row.get("clip") or clip_id(row["request"]))
+
+
 def attempt(each: Try, engine: Remote, turn: AbstractContextManager, out: Path, worlds: Path, clips: Path, seed: int) -> Row:
     folder = out / each.name
     if (folder / "result.json").exists():
         return json.loads((folder / "result.json").read_text(encoding="utf-8"))
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    task, alone = office.Task(each.row, worlds), Alone(engine, each.way.sampling)
+    task, model = task_of(each.row, worlds), Alone(engine, each.way.sampling)
     try:
-        said = later(load(clips, [task.utterance])[task.utterance], random.Random(f"{seed}/{task.id}"))
-        row = trained(task, OSWORLD_LIMITS, alone, {task.utterance: said}, folder, engine.name, turn=turn)
+        clip, sound = spoken(each.row, clips)
+        said = later(Clip(sound.astype("float32") / 32768, tuple(clip["words"])), random.Random(f"{seed}/{task.id}"))
+        row = trained(task, OSWORLD_LIMITS, model, {task.utterance: said}, folder, engine.name, turn=turn)
     except Exception:
         return {"run": each.name, "error": traceback.format_exc()}
     with wave.open(str(folder / "audio.wav"), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", ""))
-        file.writeframes(np.clip(np.round(np.concatenate(alone.heard) * 32768), -32768, 32767).astype("<i2").tobytes())
-    (folder / "said.json").write_text(json.dumps(alone.said(), ensure_ascii=False), encoding="utf-8")
+        file.writeframes(np.clip(np.round(np.concatenate(model.heard) * 32768), -32768, 32767).astype("<i2").tobytes())
+    (folder / "said.json").write_text(json.dumps(model.said(), ensure_ascii=False), encoding="utf-8")
     row = {"run": each.name, "task": task.id, "way": each.way.name, "number": each.number, "request": task.utterance, "model": engine.name} | row
     (folder / "result.json").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     return row
@@ -171,13 +187,13 @@ def session(folder: Path, name: str, clips: Path, out: Path, listed: Mapping[str
         stored.append(replace(unit, info=about | unit.info, learn=False))
     zero, name = steps[0]["audio"][0], f"{name}-{folder.name}"
     shutil.copyfile(folder / "audio.wav", out / "audio" / f"{name}.wav")
-    spoken, _ = read_clip(clips, clip_id(row["request"]))
+    clip, _ = spoken(made, clips)
     return Session(
         id=name, split="train", audio=f"audio/{name}.wav", units=tuple(stored),
-        sources=tuple(dict.fromkeys([*made_by(row["task"], made), *(Source(**each) for each in spoken["sources"]), source])),
+        sources=tuple(dict.fromkeys([*made_by(row["task"], made), *(Source(**each) for each in clip["sources"]), source])),
         info={
             "language": made["lang"], "request": row["request"], "words": [{"t": round(word["t"] - zero, 3), "end": round(word["end"] - zero, 3), "text": word["text"]} for word in log.all("user.word")],
             "timing": "recorded", "agent": log.header["agent"], "task": row["task"], "way": row["way"], "try": row["number"], "end": row["stop"], "done": row["success"],
-            **{key: row[key] for key in ("missing", "unasked", "taken back", "lost", "actions")}, **{key: made[key] for key in ("app", "functions", "begins") if key in made}, "pointer": False, "slips": [],
+            **{key: row[key] for key in ("missing", "unasked", "taken back", "lost", "actions") if key in row}, **{key: made[key] for key in ("app", "program", "functions", "begins") if key in made}, "pointer": False, "slips": [],
         },
     )
