@@ -1,8 +1,9 @@
 """Compares two states of a file (the facts of office.py) the way a person would: what nobody can see or hear does not count."""
 
-import colorsys
 import re
 from typing import Any
+
+from .colors import tone
 
 Facts = dict[str, Any]
 
@@ -30,8 +31,6 @@ SHOWN = ("kind", "picture", "at", "series", "lines", "title", "subtitle", "X", "
 HEADING = re.compile(r"^\$(?:'((?:[^']|'')+)'|([^.']+))\.\$([A-Z]+)\$(\d+)$")
 # How much room a new header or footer gets depends on the way it was put in.
 EDGE = re.compile(r"^(page .*\.(?:Header|Footer))(?!IsOn)\w+$")
-# Nobody hears which red is meant. These are the hues, in degrees, that go by one name.
-HUES = {"red": (345, 372), "orange": (20, 39), "gold": (40, 53), "yellow": (54, 66), "lime": (67, 110), "green": (111, 155), "teal": (156, 190), "blue": (191, 250), "purple": (251, 320)}
 
 
 def number(value: Any) -> bool:
@@ -40,15 +39,6 @@ def number(value: Any) -> bool:
         return True
     except (TypeError, ValueError):
         return False
-
-
-def tone(color: Any) -> Any:
-    """The name of a strong color, and any other one as it is."""
-    if not isinstance(color, int) or color < 0:
-        return color
-    hue, strong, bright = colorsys.rgb_to_hsv(*(c / 255 for c in color.to_bytes(4, "big")[1:]))
-    names = [name for name, (a, b) in HUES.items() if a <= round(hue * 360) <= b or a <= round(hue * 360) + 360 <= b]
-    return names[0] if names and strong >= 0.6 and bright >= 0.45 else color
 
 
 def pieces(portions: list[Any]) -> list[Any]:
@@ -136,11 +126,14 @@ def same(name: str, a: Any, b: Any) -> bool:
         return number(a) and abs(a - b["about"]) <= ABOUT * b["about"]
     if name.endswith((".Name", ".LinkDisplayName")) and all(isinstance(x, str) and PLACEHOLDER.fullmatch(x) for x in (a, b)):
         return True
-    if a == b or not LENGTH.search(name):
-        return a == b
+    if a == b:
+        return True
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(same(name, x, y) for x, y in zip(a, b))
-    return isinstance(a, int | float) and isinstance(b, int | float) and abs(a - b) <= CLOSE
+    if isinstance(a, tuple) or isinstance(b, tuple):
+        # Colors. The first name of the wanted one is what was asked for.
+        return (b if isinstance(b, tuple) else (b,))[0] in (a if isinstance(a, tuple) else (a,))
+    return bool(LENGTH.search(name)) and isinstance(a, int | float) and isinstance(b, int | float) and abs(a - b) <= CLOSE
 
 
 def norm(text: str) -> str:
@@ -175,3 +168,8 @@ def differences(before: Facts, now: Facts) -> dict[str, tuple[Any, Any]]:
         return bool(m) and m[2] not in SHOWN and f"{m[1]}.kind" not in before and (f"{m[1]}.series" in now or f"{m[1]}.picture" in now)
 
     return {k: (before.get(k), now.get(k)) for k in sorted({*before, *now}) if not same(k, before.get(k), now.get(k)) and not (LINE.match(k) and (k not in before or k not in now)) and not passing(k)}
+
+
+def reached(now: dict[str, tuple[Any, Any]], goal: dict[str, tuple[Any, Any]]) -> bool:
+    """Whether what is different now is all of what is to be different, and nothing else."""
+    return now.keys() == goal.keys() and all(same(k, now[k][1], goal[k][1]) for k in goal)

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from desktops import desktop as desktops
+from desktops import desktop as desktops, dock
 from desktops.desktop import Desktop, in_time, podman
 
 from .compare import differences, heard, same, settled
@@ -199,6 +199,8 @@ class Started:
         start = row["start"]
         copy_home(desktop, self.home)
         inside(desktop, "prepare", **{k: start[k] for k in ("trash", "settings", "preferences", "bookmarks", "web") if k in start})
+        if "dock" in start:
+            dock.put(desktop, start["dock"])
         self.also = {"settings": {"settings": True}, "browser": {"preferences": [*UNTOUCHED]}, "browsing": {"preferences": [*UNTOUCHED], "web": True}}.get(row["app"], {})
         self.begun = inside(desktop, "look", copy=[], **self.also)
         goals = [row["goal"], *([row["instead"]] if "instead" in row else [])]
@@ -297,8 +299,9 @@ class Started:
             return False
         if name not in way or not name.endswith(".portions"):
             return name not in way and not name.endswith((".Name", ".LinkDisplayName"))
-        looks = lambda runs: {(n, json.dumps(v)) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())}
-        return bool(looks(then) - looks(before) - looks(way[name]))
+        looks = lambda runs: [(n, v) for run in runs or () for n, v in enumerate((run[2] if len(run) == 3 else run[1:]) or ())]
+        fine = looks(before) + looks(way[name])
+        return any(not any(n == m and same("", v, w) for m, w in fine) for n, v in looks(then))
 
     @staticmethod
     def _elsewhere(name: str, way: Row) -> bool:
