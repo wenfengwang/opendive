@@ -202,7 +202,7 @@ class Turner:
     def former(self, path: str, steps: list[Row], name: str, n: int) -> list[Any]:
         """What this was set to before, if it was the same everywhere."""
         gone = {k: was for k, (was, _) in self.picker.after(path, steps).items()}
-        had = {was for k, was in gone.items() if re.search(rf"\.{name}(Asian|Complex)?$", k)} | {look[n] for k, was in gone.items() if k.endswith(".portions") for kind, words, look in was or () if n and kind == "Text" and words.strip()}
+        had = {was for k, was in gone.items() if re.search(rf"\.{name}(Asian|Complex)?$", k)} | {run[2][n] for k, was in gone.items() if n and k.endswith(".portions") for run in was or () if len(run) == 3 and run[0] == "Text" and run[1].strip()}
         if len(had) != 1 or not (was := had.pop()):
             return []
         # The dialogs show inches with two decimals, whatever the language.

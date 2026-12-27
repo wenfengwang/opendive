@@ -1629,6 +1629,10 @@ def test_what_letters_looked_like_is_read_where_the_facts_have_it(person, monkey
     assert t.former("", [], *turns.SETS["size"]) == [12] and t.former("", [], *turns.SETS["font"]) == ["Arial"]
     was(("Hello", look(10.5)), ("there", look(10.5, "Ubuntu")))
     assert t.former("", [], *turns.SETS["size"]) == [10.5] and t.former("", [], *turns.SETS["font"]) == []
+    cell = "sheet Orders.B2"
+    parts = lambda size: [[words, 100.0, "NONE", 0, 0, size, "Arial"] for words in ("VGA", "线")]
+    monkeypatch.setattr(p, "after", lambda path, steps: {f"{cell}.CharHeight": (10.0, 18.0), f"{cell}.portions": (parts(10.0), parts(18.0))})
+    assert t.former("", [], *turns.SETS["size"]) == [10]
 
 
 def test_no_key_takes_back_what_was_put_back_by_hand(person, monkeypatch):
