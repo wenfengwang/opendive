@@ -46,6 +46,10 @@ class Task:
     def cues(self) -> tuple[()]:
         return ()
 
+    def beside(self, agent: Agent) -> Agent:
+        """The agent, and whoever takes notes while it works."""
+        return agent
+
 
 def load(path: Path) -> dict[str, Task]:
     """The tasks for the exam in this list. The files of the users are in the folder `contents` beside it."""
@@ -98,11 +102,15 @@ def lost(changed: Mapping[str, tuple[Any, Any]], ways: Iterable[Mapping[str, Any
 
 
 def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | None = None, limit: float, pointer: bool = False, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
-    """Runs one episode, logs it in `path`, and writes beside it what is different in the user's files at the end, with the values before and after. Desktops that share an agent hold `turn` while they need it."""
+    """Runs one episode, logs it in `path`, and writes beside it what is different in the user's files at the end, with the values before and after. Desktops that share an agent hold `turn` while they need it.
+
+    If the row has `old`, the result says too how many things could be undone when `beside` took its note, and what was different in each file when so many things could be undone.
+    """
     with Desktop(task.app, pointer=pointer) as desktop:
         started = Started(desktop, task.row, task.contents)
         with turn:
-            play(task, desktop, agent, path, clips=clips, limit=limit)
+            play(task, desktop, task.beside(agent), path, clips=clips, limit=limit)
+        undo = desktop.observe().state.get("undo", {})
         calm(desktop)
         with at_most(LOOK_SECONDS, desktop):
             found = started.look()
@@ -112,4 +120,5 @@ def run(task: Task, agent: Agent, path: Path, *, clips: Mapping[str, Clip] | Non
                 past = [name for name in started.past() if name not in found["unasked"]]
         except (RuntimeError, OSError):
             past = None
-    return {"success": found["done"], "missing": found["missing"], "unasked": found["unasked"], "changed": [*found["changed"]], "lost": lost(found["changed"], started.ways), "taken back": past}
+    return {"success": found["done"], "missing": found["missing"], "unasked": found["unasked"], "changed": [*found["changed"]], "lost": lost(found["changed"], started.ways), "taken back": past} | (
+        {"undo": undo, "earlier": [[file, left, [*changed]] for (file, left), changed in started.earlier.items()]} if "old" in task.row else {})

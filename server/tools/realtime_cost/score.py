@@ -20,10 +20,11 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POOL, POPUPS, TURNS, UBUNTU, UNSEEN
+from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POOL, POPUPS, STOPS, TURNS, UBUNTU, UNSEEN
 from .in_turn import figures
 from .left_open import asks, denies, speech
 from .left_open import figures as open_figures
+from .stopping import figures as stop_figures
 
 LANGUAGES = {"en": "English", "zh": "Mandarin"}
 LENGTHS = ((1, "1 action"), (3, "2 or 3 actions"), (99, "4 or more actions"))
@@ -172,7 +173,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
             "says": bool(said), "asks": any(map(asks, said)), "denies": stop == "impossible" or any(map(denies, said)),
-        } | (graded(run) if suite == OSWORLD else edited(run) if suite in (OFFICE, UBUNTU) else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite in (TURNS, POOL) else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else edited(run) if suite in (OFFICE, UBUNTU) else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite in (TURNS, POOL) else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"done": run["success"]} | {name: run[name] for name in ("place", "way", "moment", "verdict")} if suite == STOPS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -306,6 +307,8 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     late = {f"Runs with an answer more than {LATE_SECONDS:.0f} s late": number(runs, "late") if live else "–"}
     if runs[0]["suite"] == LEFT_OPEN:
         return open_figures(runs) | late
+    if runs[0]["suite"] == STOPS:
+        return stop_figures(runs, percent) | late
     talks = {"Asks something": number(runs, "asks"), "Says that something isn't there or can't be done": number(runs, "denies")}
     if runs[0]["suite"] == IN_TURN:
         return figures(runs, percent) | talks | late

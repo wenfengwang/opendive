@@ -28,7 +28,7 @@ from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
 from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter
-from office_sessions.record import as_expected, later, luck, plan, said_later
+from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
 
@@ -1433,6 +1433,24 @@ def test_a_request_does_not_say_where_to_click_or_what_the_command_is_called():
 def test_somebody_only_looks_in_menus_that_do_not_have_the_command():
     places = [{"path": ["Format", "Text"], "dialog": False}, {"path": ["Insert"], "dialog": False}, {"deck": "Styles"}]
     assert wrong_places(find(1), places, routes(KNOWN, "scalc")[".uno:Italic"]) == places[1:]
+
+
+def test_the_dock_is_only_drawn_if_nobody_says_what_is_in_it(monkeypatch):
+    done = []
+    monkeypatch.setattr("desktops.dock.put", lambda desktop, order: done.append(order))
+    monkeypatch.setattr("desktops.dock.shuffle", lambda desktop, rng, keep: done.append(keep))
+    own, earlier = ["b", "a"], {"dress": {}, "speaks": 1.0}
+    for start, before, filled in (({"dock": own}, earlier | {"dock": ["a", "b"]}, [own]), ({}, earlier | {"dock": ["a", "b"]}, [["a", "b"]]), ({}, earlier, []), ({}, None, [["org.gnome.Nautilus.desktop"]])):
+        done.clear()
+        fill_dock(None, {"id": "t", "start": start} | ({"as_before": before} if before else {}), 1)
+        assert done == filled
+
+
+def test_a_program_that_is_not_in_the_dock_is_not_clicked_on():
+    office = SmallOffice()
+    office.button = lambda program: None
+    with pytest.raises(Stuck, match="scalc is not in the dock"):
+        Person(office, KNOWN, random.Random(1)).button("scalc")
 
 
 def test_letters_are_half_done_when_each_looks_as_before_or_as_in_the_end():

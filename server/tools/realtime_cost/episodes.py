@@ -23,7 +23,7 @@ from native_eval.link import Remote
 from native_eval.play import play
 from PIL import Image
 from sd_server.eventlog import Recorder
-from sd_server.native.format import ACTION, Action, Click, Reply, Result, ScreenTimer, Settings, Status, to_commands, to_result
+from sd_server.native.format import ACTION, Action, Click, Reply, Result, ScreenTimer, Settings, Status, TypeText, to_commands, to_result
 from sd_server.native.stream import Step
 from unseen_programs import tasks as unseen
 
@@ -252,6 +252,7 @@ class Watched:
                 seen.update(kind=action.value, action=spell(action), **({"useful": task.done(obs)} if action.value == "finish" and isinstance(task, Task) else {}))
             else:
                 seen.update(kind="action", **judged(action, task, obs))
+                desktop.annotate(acts=self.ending.actions + 1, typed=len(action.text) if isinstance(action, TypeText) else 0)
             return send(action)
 
         unit = self.ending.units

@@ -106,9 +106,11 @@ def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tm
         file.setparams((1, 2, 16000, 0, "NONE", ""))
         file.writeframes(sound.tobytes())
     row = task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "B4"}, "value", value=17), step({"sheet": "Orders", "rows": [4, 4]}, "Bold")) | {"first": [{"words": 1, "asks": [], "steps": 1}]}
+    row["start"] |= {"dock": ["org.gnome.Terminal.desktop", "libreoffice-calc.desktop", "gnome-control-center.desktop", "org.gnome.Nautilus.desktop"]}
     result = record(row, ada.parent, tmp_path / "run", [Clip(sound.astype("float32"), tuple(words))], codec, known, 1)
     assert result["right"] and result["ended"] == "finish" and not result["missed"] and not result["problem"] and not result["log"]
     session = convert("office-1", tmp_path / "run", row, [(voice, "en000-1")], out, codec)
+    assert result["dock"] == session.info["dock"] == row["start"]["dock"]
     acts, (_, *late) = [unit.reply.action for unit in session.units if unit.reply.action], session.info["words"]
     early = [unit.reply.action for unit in session.units[: int(late[0]["t"])] if unit.reply.action]
     assert TypeText("17") in early and Status("finish") not in early and len(early) < len(acts) - 1
