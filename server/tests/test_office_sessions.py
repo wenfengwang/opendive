@@ -156,6 +156,31 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
         assert given is None or len(office.given) == given and office.given[1] == "Undo"
 
 
+def test_it_reads_the_name_of_a_color_before_it_clicks_on_it(monkeypatch):
+    monkeypatch.setattr(person_module, "HABIT", 1)
+    kinds = set()
+    for color in (0xFFBF00, 0x2A6099, 0x81D41A):
+        for request in ("Color it", "Paint this cell", "Fill it in", "Please shade it"):
+            office, again = SmallOffice(), SmallOffice()
+            row = task(step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color), request=request)
+            moves = [move for move, _ in work(office, row, 1)]
+            name = office.looks["One", 1, 1, "BackgroundColor"]
+            here = next(n for n, move in enumerate(moves) if move.what == "open the colors") + 1
+            *rests, pick = moves[here:]
+            left, top, right, bottom = pick.box
+            inside = [left < x * 1.92 < right and top < y * 1.08 < bottom for x, y in (move.action.point for move in moves[here:])]
+            assert pick.what == f"pick {name}" and isinstance(pick.action, Click) and all(isinstance(move.action, Hover) for move in rests) and rests[-1].named and inside[-2:] == [True, True]
+            if len(rests) == 3:
+                wrong, there, near = rests
+                assert wrong.slip == "color" and wrong.named and not inside[0] and inside[1] and not there.named and wrong.box[1] == pick.box[1] and 20 <= abs(wrong.box[0] - pick.box[0]) <= 60
+                assert 0 < max(abs(a - b) for a, b in zip(there.action.point, near.action.point)) <= 2 and not there.slip and not near.slip
+            else:
+                assert len(rests) == 1 and not rests[0].slip
+            kinds.add(len(rests))
+            assert [move.action for move, _ in work(again, row, 2) if isinstance(move.action, Hover)] == [move.action for move in rests]
+    assert kinds == {1, 3}
+
+
 def test_the_wrong_place_is_the_column_beside_and_never_the_same_column_with_its_heading():
     taken = set()
     for seed in range(30):
@@ -854,6 +879,41 @@ def test_in_an_empty_line_it_goes_on_when_the_cursor_can_be_seen_and_nobody_lear
     wrote, hand = perform(Writing(), codec, write, 9)
     first, second = [n for n, action in enumerate(wrote) if action][:2]
     assert second == first + 4 and all(hand.notes[n] == {"late": True, "learn": False} for n in range(first + 1, second)) and not hand.missed
+
+
+def test_a_name_is_read_when_a_black_label_with_white_letters_has_come_up_below_the_pointer():
+    bare = np.full((1080, 1920, 3), 250, np.uint8)
+    label, dark = bare.copy(), bare.copy()
+    label[560:604, 930:990] = dark[560:604, 930:990] = 20
+    label[575:590, 940:980:4] = 255
+    point = grid(960, 540)
+    assert pace.named(bare, label, point) and not pace.named(label, label, point) and not pace.named(bare, dark, point) and not pace.named(bare, bare, point) and not pace.named(bare, label, grid(700, 540))
+
+
+class Naming(SmallOffice):
+    """The name of what is under the pointer comes with the fourth picture after a move."""
+
+    pictures = 0
+
+    def screen(self):
+        pixels = super().screen().pixels.repeat(4, 0).repeat(4, 1)
+        self.pictures += self.pointer != (0, 0)
+        if self.pictures > 3:
+            x, y = self.pointer
+            pixels[y + 20 : y + 64, x - 30 : x + 30] = 20
+            pixels[y + 35 : y + 50, x - 20 : x + 20 : 4] = 255
+        return SimpleNamespace(pixels=pixels)
+
+
+def test_it_waits_for_the_name_of_what_is_under_the_pointer(codec, monkeypatch):
+    def rest(person):
+        yield from person.do(Hover(grid(960, 540)), "rest on it", named=True)
+        yield from person.press("ctrl+b", "make it bold", lambda s: s["undo"] != [0])
+
+    wrote, hand = perform(Naming(), codec, rest, 9)
+    assert [n for n, action in enumerate(wrote) if action][:2] == [0, 3] and not hand.missed and not any(note.get("late") for note in hand.notes.values())
+    monkeypatch.setattr(pace, "LABEL_LIGHT", 255)
+    assert perform(Naming(), codec, rest, 12)[1].missed == ["rest on it"]
 
 
 def test_after_tries_in_vain_there_are_quiet_seconds_that_nobody_learns(codec):
