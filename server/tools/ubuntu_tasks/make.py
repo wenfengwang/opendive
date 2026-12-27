@@ -144,9 +144,9 @@ NEXT_TO = r"{0}[^，。；：、表页最]{{0,8}}(右[边侧面]|旁边|后面|�
 MOST = r"最|尽(可能|量)|到[头底顶]|极|\b\w+est\b|\bmax\w*|\bmin(imum|imal|imize)?\b|\bas (\w+ ){1,3}as\b|\ball the way\b|\b(possible|fully)\b"
 A_SIZE = r"[到成为选][“\" ]*[较更]?大|大(号|尺寸|档)|中|默认|正常|最|\b(default|normal|standard|medium|large|largest|biggest|as \w+ as)\b|\bto (the )?(larger|bigger)\b|\b(larger|bigger) (size|option|setting)\b"
 SORTED = {"Documents": r"\bdocuments\b|文档", "Downloads": r"\bdownloads?\b|下载", "Pictures": r"\bpictures\b|图片"}
-# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one.
+# How people say that a heading is still to be written, and not that it is there, and which column is not the first empty one. In Chinese nobody hears whether “次序列” ends with a word for the column.
 HEADED = {
-    "zh": r"(标题|题目|叫|名|表头|抬头|写|称|标[上注为成])[^。；！？]{{0,14}}?{0}|{0}[^。；！？]{{0,8}}(标题|表头|抬头|名)|[加新建插添][^，。；！？]{{0,16}}?{0}\W*[这那]?一?[列栏]|[列栏][^。；！？，]{{0,3}}{0}",
+    "zh": r"(标题|题目|叫|名|表头|抬头|写(?!在)|称|标[上注为成])(?!就?是)[^，。；！？]{{0,14}}?{0}(?![’'」』 ]*[列栏])|{0}(?![’'」』 ]*[列栏])[^。；！？]{{0,8}}(标题|表头|抬头|名)(?!的?正?[下底])|[加新建插添][^，。；！？]{{0,16}}?{0}\W*([这那]一?|一)[列栏]|[列栏][^，。；！？的]{{0,3}}{0}(?![’'」』 ]*[列栏])|[加新建插添][^。；！？]{{0,30}}(标题|表头|抬头|名称?)就?是\W*{0}",
     "en": r"\b(head|titl|call|nam|label)\w*\b[^.;?!]{{0,40}}?\b{0}|\b{0}\b[^.;?!]{{0,30}}\b((head|titl|label)\w*|name|top)\b|\b(says?|saying|top|write|type|put|enter)\b[^.;?!]{{0,16}}\b{0}|\b(an?|another|new|one( more)?|extra)( new| extra| more)? {0}\W*column|\b(add|insert|create|make|include) (\w+ ){{0,2}}{0}\W*column|\bcolumn (for|of|with)( the)? {0}",
 }
 FIRST_COLUMN = r"(^|[，。；：、])[^，。；：、右旁后空新末]*第一[列栏](?![^，。；]{0,6}空)|\bfirst column\b(?![^.,;]{0,20}\b(right|after|next|beside|past|outside|free|empty|blank)\b)"
@@ -165,7 +165,7 @@ DAY_IN_FULL = {d[:3]: d for d in spoken.DAYS["en"]} | {"Tues": "Tuesday", "Thur"
 UNITS_READ = {
     "mg": "毫克|milligrams?", "μg": "微克|micrograms?", "kg": "公斤|千克|kilo(gram)?s?", "g": "克|grams?", "t": "吨|tonnes?|tons?", "ml": "毫升|millilit(er|re)s?", "mL": "毫升|millilit(er|re)s?", "L": "升|lit(er|re)s?",
     "mm": "毫米|millimet(er|re)s?", "cm": "厘米|centimet(er|re)s?", "m": "米|met(er|re)s?", "km": "公里|千米|kilomet(er|re)s?", "m2": "平方米|square met(er|re)s?", "km2": "平方公里|平方千米|square kilomet(er|re)s?", "ha": "公顷|hectares?",
-    "s": "秒|seconds?", "h": "小时|hours?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
+    "s": "秒|seconds?", "h": "小时|hours?", "kWh": "千瓦时|度|kilowatt[ -]hours?", "MWh": "兆瓦时|megawatt[ -]hours?", "GWh": "吉瓦时|gigawatt[ -]hours?", "TWh": "太瓦时|terawatt[ -]hours?", "kW": "千瓦|kilowatts?", "MW": "兆瓦|megawatts?", "GW": "吉瓦|gigawatts?", "℃": "摄氏度|度|degrees?( celsius)?", "°C": "摄氏度|度|degrees?( celsius)?",
 }
 # Characters that nobody writes in Chinese (Simplified).
 TRADITIONAL = "話說請為這個們來會時國對開關點後過還進頁標題檔將與從讓應該選擇樣數據單項圖書寫讀練習電腦網視頻號碼發現問長門間"
@@ -233,7 +233,7 @@ Row = dict[str, Any]
 CALLED = {"view.cut": "move to another folder", "view.copy": "copy to another folder", "view.compress": "compress", "view.rename": "rename file", "view.rename folder": "rename folder", "view.new-folder": "new folder", "view.move-to-trash": "move to trash",
           "view.restore-from-trash": "restore from trash", "view.delete-from-trash": "delete from trash", "win.empty-trash": "empty the trash", "view.delete-permanently-menu-item": "delete for good without the trash", "view.extract-to": "take everything out of a zip file into another folder", "view.extract-here": "take everything out of a zip file", "win.bookmark-current-location": "add bookmark", "Delete": "clear cells", "Add": "add tab", "Remove": "delete tab", "RenameTable": "rename tab", "Hide": "hide tab",
           "SearchDialog": "find and replace", "InsertAnnotation": "comment", "AssignLayout": "slide layout", "FormatArea": "fill box", "PageDialog": "page settings", "look up": "number from another file", "Move": "move tab", "Protect": "protect tab",
-          "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "DecrementLevel": "make a point part of the one before it",
+          "DataSort": "sort by two columns", "DeleteCell": "take out a cell, the ones below move up", "InsertCell": "put in a cell, the ones below move down", "DefinePrintArea": "print only this", "FreezePanes": "freeze several rows at the top", "FreezePanesRow": "freeze the first row", "FreezePanesColumn": "freeze the first column", "DecrementLevel": "make a point part of the one before it",
           "FormatColumns": "text in columns", "HeadingRowsRepeat": "repeat the headings on every page", "AutoFormat": "table style", "TextBodyParaStyle": "ordinary text", "PreformattedParaStyle": "preformatted text", "FillShadow": "shadow",
           "ObjectAlignLeft": "box to the left edge of the slide", "ObjectAlignRight": "box to the right edge of the slide", "AlignUp": "box to the upper edge of the slide", "AlignMiddle": "box up or down to the middle of the slide",
           "SlideSetup": "slide background", "HeaderAndFooter number": "slide numbers", "HeaderAndFooter footer": "footer on all slides",
@@ -1699,6 +1699,11 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
         left = [a for a in left if a["change"] != "InsertColumnsAfter" or (a["tab"], re.sub(r"\d.*", "", a["where"].strip().upper())) not in ends]
     if task.get("together") or any(c["place"]["kind"] in ("two rows", *RANGED["block"]) for c in task["changes"]):
         left = joined(left)
+    for c in (c for c in task["changes"] if c["function"] == "fill the empty cells"):
+        # Who names every one of the empty cells means the same.
+        each = [a for a in left if a["change"] == called("type as it is") and same_value(FUNCTIONS["scalc", c["function"]], c["value"], a["value"])]
+        if {x for a in each for x in re.findall(r"[A-Z]+\d+", a["where"].upper())} == {*c["value"]["cells"]}:
+            left = [a for a in left if a not in each] + [each[0] | {"change": called(c["function"])}]
     if any(about(task, c)[0] == "files" for c in task["changes"]):
         there = {*files.paths(known)}
         left = [a | {"file": f} for a in left for some in [re.split(r"\s*[,;]\s*|\s+and\s+", a["file"])] for f in (some if len(some) > 1 and {f.strip("/ ") for f in some} <= there else [a["file"]])]
@@ -1739,6 +1744,33 @@ def misread(known: Row, task: Row, answer: Row, check: Callable[[Row, str], bool
     return problems + [f"it asks for something else as well ({a['change']})" for a in left if not problems]
 
 
+IN_DIGITS = r"(?<![A-Za-z\d])\d+([.,:]\d+)*(?![A-Za-z\d]|[.,:]\d)"
+
+
+def on_the_screen(contents: str, said: str, m: re.Match[str]) -> bool:
+    """Whether a number in digits is a part of a name that stands there. The more digits, the less it takes to see that. Nobody says the signs in the name of a file."""
+    more, here = 1 if len(m[0]) > 2 else 2, contents + re.sub(r"[_-]", " ", contents)
+    return any(len(near) >= len(m[0]) + more and near in here for near in (said[max(0, m.start() - more) : m.end()], said[m.start() : m.end() + more]))
+
+
+def numbers_said(contents: str, typed: list[str], request: str, zh: bool | None = None) -> str:
+    """A request with all numbers as people say them, except in the names on the screen and in what is to be typed."""
+    zh = chinese(request) if zh is None else zh
+
+    def words(m: re.Match[str]) -> str:
+        there = on_the_screen(contents, m.string, m) or any(x.start() <= m.start() < x.end() for w in typed for x in re.finditer(re.escape(w), m.string))
+        said = m[0] if there else spoken.aloud(m[1], m.string[: m.start()], m.string[m.end() :], "zh" if zh else "en")
+        return said if there or said == m[1] or not m[3] else f"百分之{said}" if zh else f"{said} percent"
+
+    out = re.sub(rf"({IN_DIGITS})( ?[%％])?", words, request)
+    return re.sub(f"(?<=[\u4e00-\u9fff]) (?=[{spoken.DIGITS}两十百])|(?<=[{spoken.DIGITS}两十百千万]) (?=[\u4e00-\u9fff])", "", out) if zh and out != request else out
+
+
+def mentions(said: str, name: str) -> bool:
+    """Whether a name on the screen is in a request, as it stands there or with its numbers as people say them."""
+    return any(norm(x) in norm(said) for x in (name, numbers_said("", [], name, chinese(said))))
+
+
 def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
     """What is wrong with a request that nobody would say out loud like this, or nothing. Words that stand in the files may be said as they stand there."""
     rest = said
@@ -1746,13 +1778,8 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
         rest = rest.replace(words, " ")
     if (known["lang"] == "zh") != chinese(said) or re.search(r"[\[\]{}<>*#_/\\\n@]|\d{4}-\d\d", rest):
         return f"only plain {LANGUAGES[known['lang']]}: nobody says signs such as _ or /, and a name on the screen is said without them"
-    # Nobody says the signs in the name of a file.
-    here = contents + re.sub(r"[_-]", " ", contents)
-    for m in re.finditer(r"(?<![A-Za-z\d])\d[\d.,:]*(?![A-Za-z\d])", rest):
-        # The more digits, the less it takes to see that it is a name from the screen.
-        more = 1 if len(m[0]) > 2 else 2
-        if not any(len(near) >= len(m[0]) + more and near in here for near in (rest[max(0, m.start() - more) : m.end()], rest[m.start() : m.end() + more])):
-            return "the numbers are written with digits and not as words"
+    if any(not on_the_screen(contents, rest, m) for m in re.finditer(IN_DIGITS, rest)):
+        return "the numbers are written with digits and not as words"
     if re.search(r"\.(xlsx|docx|pptx|pdf|png|txt|zip|csv)(?![A-Za-z])", rest, re.IGNORECASE):
         return "nobody says the ending of a file"
     if (sign := re.search(r"\b(dash|hyphen|slash|underscore)\b|[横斜]杠", rest, re.IGNORECASE)) and sign[0].casefold() not in contents.casefold():
@@ -1800,7 +1827,7 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "the name of the file is cut off at its end, and too long to be said as a whole"
     if part := next((x for path, f in known.get("files", {}).items() if (x := cut_off(path, f)) and re.search(rf"\b{x}\b", said, re.IGNORECASE)), ""):
         return f"the name of the file is cut off at its end, and “{part}” is no word"
-    if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
+    if re.search(r"语气|口语|随口|\bcasual|\btone\b|\bas (digits|numerals)\b|\bnot (as )?words\b", said, re.IGNORECASE):
         return "it says how it is meant to sound"
     if task.get("app") not in SWITCHED and (m := re.search(A_DIALOG, said, re.IGNORECASE)) and not task.get("start", {}).get("keys") and m[0].casefold() not in json.dumps(known, ensure_ascii=False).casefold():
         return f"it speaks of a window that is not there: {m[0]}"
@@ -1860,6 +1887,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it is too short to say what is to be done" + " and with what, such as these rows or this heading" * bool(this)
     if odd := next((w for w in re.findall(r"\b[a-z]{3,}[A-Z][a-z]+", said) if w.casefold() not in json.dumps(known, ensure_ascii=False).casefold()), ""):
         return f"“{odd}” is no word"
+    if any(re.match(r"Heading\dParaStyle", c["function"]) for c in task["changes"]) and (m := re.search("[一二三四五六]号标题", said)):
+        return f"“{m[0]}” sounds like a size of the letters"
     if any(c["function"].endswith("Dialog color") for c in task["changes"]) and re.search(r"\bhighlight(ing|er)?\b|高亮|荧光", said, re.IGNORECASE):
         return "to highlight something is to color what is behind it, and only the letters are meant"
     if color := next((c["value"] for c in task["changes"] if isinstance(c.get("value"), str) and c["value"] in colors.COLORS and c["value"] not in colors.said(said)), ""):
@@ -1925,10 +1954,10 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it sounds like the cell below that row, and not like the one in it"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
-    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
+    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|\bfill (it|(the|this|that)( \w+){0,3} column)\b|[每都全各逐]|整[列个]|所有|往下|列[^，。]{0,4}填[上满好]|填[上满好][这那]一?列", said, re.IGNORECASE):
         return "it does not say that every row of the table gets one"
     if any(not re.search(HEADED["zh" if chinese(said) else "en"].format(re.escape(c["value"]["heading"])), said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
-        return "it does not say what is to be written above the new column"
+        return "it does not say what is to be written above the new column" + ", because the last word sounds as if it belonged to that" * chinese(said)
     if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and re.search(FIRST_COLUMN, said, re.IGNORECASE):
         return "the first column is not the first empty one"
     if m := next((m for c in task["changes"] if c["place"]["kind"] in NEW_COLUMN for h in c["place"].get("holds", "").split(", ")[:-1] if h and (m := re.search(NEXT_TO.format(re.escape(h)), said, re.IGNORECASE))), None):
@@ -1967,7 +1996,7 @@ def slip(task: Row, known: Row, said: str) -> str:
             return "a heading is one line, and not the text below it"
         if place["kind"].startswith("slide body") and re.search(r"[这那]行字|\bth(is|at) line\b", said):
             return "the text under a title is more than one line"
-        if place["kind"] in ("table row", "table column") and not this and not (any(norm(w) in norm(said) for w in re.findall("“(.*)”", place["says"])[0].split(", ") if norm(w)) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)):
+        if place["kind"] in ("table row", "table column") and not this and not (any(norm(w) and mentions(said, w) for w in re.findall("“(.*)”", place["says"])[0].split(", ")) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)):
             return "it does not say which row or column of the table is meant"
         if c["function"] == "InsertObjectChart" and chinese(said) and re.search({"column": "条形", "bar": "柱"}.get(c["value"]["type"], "柱|条形"), said):
             return "columns that stand are 柱状图, and bars that lie are 条形图"
@@ -2019,7 +2048,7 @@ def rowless(task: Row, known: Row, said: str) -> str:
         whole, here = norm(name), norm(said)
         # Two Chinese characters of it are enough, or any other word.
         parts = [whole[n : n + 2] for n in range(len(whole) - 1)] if chinese(name) else [norm(w) for w in re.findall(r"[^\W\d_]{3,}", name)]
-        there = (int(day[1]), int(day[2])) in spoken.days(said, known["lang"]) if day else any(x in here for x in (whole, *parts)) or loosely(name).strip() in loosely(said) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)
+        there = (int(day[1]), int(day[2])) in spoken.days(said, known["lang"]) if day else mentions(said, name) or any(x in here for x in parts) or loosely(name).strip() in loosely(said) or re.search(ONE_OF_SEVERAL, said, re.IGNORECASE)
         if not there and not spoken.says(said, number, known["lang"]) and not re.search(rf"(?<!\d){number}(?!\d)", said):
             return name
     return ""
@@ -2263,7 +2292,7 @@ def hidden(task: Row) -> list[str]:
     return [*dict.fromkeys([p for p in paths if front != [p]] + [c["value"]["path"] for c in task["changes"] if c["function"] == "look up"])]
 
 
-def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int, tokens: int = 1200) -> Row:
+def ask(model: Model, system: str, prompt: str, form: Row, temperature: float, seed: int, tokens: int = 600) -> Row:
     for n in range(3):
         try:
             return model.ask(system, prompt, form, temperature=temperature, seed=seed + n, tokens=tokens)
@@ -2405,7 +2434,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         told = "".join(f"{r}\n" for r in rules + worded(task, known["lang"]) + ([SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []))
         prompt = SAY["request"].format(job=known["me"]["job"] or "an office worker", screen=where, notes=notes(task), rules=told, style=style)
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
-        request = at_said(re.sub("[“”\"]", "", request).strip())
+        request = numbers_said(contents, typed, at_said(re.sub("[“”\"]", "", request).strip()))
         missing = [w for w in typed if norm(w) not in norm(request)]
         problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or (f"it does not say which row is meant: {row}" if (row := rowless(task, known, request)) else "") or like and unlike(like, request)
         why = [problem] if problem else listen(task, known, request, reader, check)
