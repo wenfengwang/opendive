@@ -458,7 +458,7 @@ def files():
         for name in some:
             path = here / name
             whole = HOME / path
-            if not wanted(path) or whole.is_symlink() or name.endswith((".lock", "~", ".log", "-shm", "-wal", "-journal", ".msf")) or name.startswith((".goutputstream", ".~")):
+            if not wanted(path) or whole.is_symlink() or not whole.is_file() or name.endswith((".lock", "~", ".log", "-shm", "-wal", "-journal", ".msf")) or name.startswith((".goutputstream", ".~")):
                 continue
             try:
                 out[f"file {path}"] = whole.stat().st_size > 0
