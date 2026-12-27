@@ -6,8 +6,8 @@ If something is in the same place in all recordings, a model learns the place an
 import random
 from typing import Any
 
-# What lies between the address and the bar on a screen of 1280 x 720, and how much of it stays free at least. Before the zoom, a page is about as wide and high as usual.
-AREA, FREE = (1280, 589), (40, 20)
+# What lies between the address and the bar on a screen of 1280 x 720, below its first rows, and how much of it stays free at least. Before the zoom, a page is about as wide and high as usual.
+TOP, AREA, FREE = 87, (1280, 589), (40, 20)
 SIZES, ZOOMS = ((1100, 1300), (530, 610)), (0.85, 1.05)
 
 
