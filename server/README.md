@@ -138,7 +138,7 @@ With `absent` a request is about something that isn't there. A program takes one
 - `looks` in both rows has the places to look in, one after the other, and the elements in which the thing shows. The computer searches only for words that the user has said, and it says that it has searched or looked everywhere only if it did.
 - The copies are put next to the other sets and have `-no-` in their names. No other command uses them.
 
-With `details` a request is right but for one detail: somebody asks for the bill of May, and there is only the one of April. The detail is a month, a day, a quarter, a year, a version, a number, a size or a city. A program puts a second thing with this other detail out of sight into a copy of the contents, and the request is written about that one.
+With `details` a request is right but for one detail: somebody asks for the bill of May, and there is only the one of April. The detail is a month, a day, a quarter, a year, a version, a number, a size or a city. A program puts a second thing with this other detail into a copy of the contents, and the request is written about that one. It stands at a random place in its list, but never where the first screen shows it.
 
 - In the contents as they are, nothing fits. The computer looks everywhere, says what there is instead, and asks.
 - `ID-there` is the same request in the copy. The computer has to go past the thing that is nearly right and look further. In `ID-spam` and `ID-trash`, a mail is found only among the spam or the deleted ones.
