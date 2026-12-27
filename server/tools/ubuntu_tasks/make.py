@@ -1,5 +1,6 @@
 """Makes tasks for real programs: a program picks what is asked for and how the screen looks at the start, one model says it, another has to understand it."""
 
+import html
 import json
 import random
 import re
@@ -1612,9 +1613,17 @@ def same_value(f: Any, wanted: Any, got: str) -> bool:
 
 
 def formula_in(got: str) -> str:
-    """The formula in an answer. In JSON models write texts in single quotes, or in the ones of their language."""
-    formula = re.search("=.+", re.sub("[“”„‘’]", "'", got))[0]
-    return re.sub(r"'([^'!]*)'(?!!)", r'"\1"', formula)
+    """The formula in an answer. In JSON models write texts in single quotes, in the ones of their language or as &quot;, and leave them out around a condition such as >3."""
+    plain = re.sub("&(?:quot|apos|amp|lt|gt);", lambda sign: html.unescape(sign[0]), got)
+    formula = re.sub(r"'([^'!]*)'(?!!)", r'"\1"', re.search("=.+", re.sub("[“”„‘’]", "'", plain))[0])
+    return re.sub(r"(?<=[,;(])\s*([<>]=?|<>)\s*(-?\d+(?:\.\d+)?)\s*(?=[,;)])", r'"\1\2"', formula)
+
+
+def at_said(request: str) -> str:
+    """A request with @ the way people say it. In an address it stays."""
+    if chinese(request):
+        return re.sub(r"(?<![A-Za-z0-9._])@\s*(?:符号|号)?(?![A-Za-z0-9._])", "艾特符号", request)
+    return re.sub(r"(?<![\w.])(?:the )?@(?: symbol| sign)?(?!\w)", "the at sign", request)
 
 
 def joined(answers: list[Row]) -> list[Row]:
@@ -2393,7 +2402,7 @@ def say(task: Row, known: Row, writer: Model, reader: Model, rng: random.Random,
         told = "".join(f"{r}\n" for r in rules + worded(task, known["lang"]) + ([SAY["again"].format(why="; ".join(dict.fromkeys(p.split(" (understood")[0] for p in problems)))] if problems else []))
         prompt = SAY["request"].format(job=known["me"]["job"] or "an office worker", screen=where, notes=notes(task), rules=told, style=style)
         request = ask(writer, SAY["write"].format(language=LANGUAGES[known["lang"]]), prompt, record(request=text(400, 4)), 0.8, rng.randrange(1 << 30))["request"]
-        request = re.sub("[“”\"]", "", request).strip()
+        request = at_said(re.sub("[“”\"]", "", request).strip())
         missing = [w for w in typed if norm(w) not in norm(request)]
         problem = f"these words are missing: {', '.join(missing)}" if missing else unspoken(known, contents, typed, request) or slip(task, known, request) or (f"it does not say which row is meant: {row}" if (row := rowless(task, known, request)) else "") or like and unlike(like, request)
         why = [problem] if problem else listen(task, known, request, reader, check)

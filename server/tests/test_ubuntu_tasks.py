@@ -2004,8 +2004,18 @@ def test_few_people_say_stop(person):
         assert 0.05 < sum(stop for _, stop in some) / len(some) < 0.09 and all((first == "Stop it") == stop for first, stop in some if first)
 
 
+@pytest.mark.parametrize(("written", "said"), [
+    ("everything after the @ symbol.", "everything after the at sign."), ("the name before @, please", "the name before the at sign, please"), ("write to ada@example.org", "write to ada@example.org"),
+    ("把邮箱里@前面的部分填上", "把邮箱里艾特符号前面的部分填上"), ("取@符号后面的内容", "取艾特符号后面的内容"), ("发给ada@example.org", "发给ada@example.org"),
+])
+def test_nobody_says_the_at_sign_as_it_is_written(written, said):
+    assert make.at_said(written) == said
+
+
 def test_a_formula_counts_by_what_it_gives():
     assert make.formula_in("the formula =IF(C2>10,'yes','no')") == '=IF(C2>10,"yes","no")' and make.formula_in("=SUM('My Tab'!B2:B9)") == "=SUM('My Tab'!B2:B9)"
+    assert make.formula_in("=TEXT(D2, &quot;mmmm yyyy&quot;)") == '=TEXT(D2, "mmmm yyyy")' and make.formula_in("=A2&B2&GT2") == "=A2&B2&GT2"
+    assert make.formula_in("=AVERAGEIFS(C2:C9,F2:F9,&quot;late&quot;,D2:D9,&gt;3)") == '=AVERAGEIFS(C2:C9,F2:F9,"late",D2:D9,">3")' and make.formula_in("=IF(C2>=1.5,1,0)") == "=IF(C2>=1.5,1,0)"
     f = make.FUNCTIONS["scalc", "formula SUM"]
     assert make.same_value(f, {"formula": "=SUM(B2:B9)"}, "=B2+B3") and not make.same_value(f, {"formula": "=SUM(B2:B9)"}, "the sum")
 
