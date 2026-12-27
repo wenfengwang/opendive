@@ -524,6 +524,20 @@ def letters_box(paragraph, start, end, down):
     return [r.x, r.y + down, r.x + r.width, r.y + r.height + down]
 
 
+def first_row(paragraph, down):
+    """Where the letters of the first row of a paragraph on a slide are. The box of the paragraph begins at the left edge of its frame, also when the text is centered."""
+    if not (said := words(paragraph) or "").strip():
+        return box(paragraph, down)
+    lead = len(said) - len(said.lstrip())
+    where = lambda i: letters_box(paragraph, i, i + 1, down)
+    begin, low, high = where(lead), lead, len(said.rstrip()) - 1
+    while low < high:
+        half = (low + high + 1) // 2
+        low, high = (half, high) if abs(where(half)[1] - begin[1]) < (begin[3] - begin[1]) / 2 else (low, half - 1)
+    end = where(low)
+    return [min(begin[0], end[0]), begin[1], max(begin[2], end[2]), begin[3]]
+
+
 def in_text(at, doc, root, down):
     """The paragraphs and tables of the text that are on the screen, by their number. `letters` asks for places inside one of them."""
     pane = first(root, {"document text"}, 6, CLOSED - {"document text"})
@@ -612,7 +626,7 @@ def in_slides(at, doc, root, down):
             shape, lines = one
             if at.get("cell") and at["shape"] == number:
                 out["cell"] = box(kids(shape)[at["cell"][0] * page[number].Model.ColumnCount + at["cell"][1]], down)
-            out["shapes"].append({"name": shape.get_name(), "box": box(shape, down), "lines": [{"box": box(line, down), "text": words(line)} for line in lines]})
+            out["shapes"].append({"name": shape.get_name(), "box": box(shape, down), "lines": [{"box": first_row(line, down), "text": words(line)} for line in lines]})
             if at.get("words") and at["shape"] == number:
                 full = [line for line in lines if (words(line) or "").strip()][at["line"]]
                 begin = words(full).index(at["words"])
