@@ -1684,6 +1684,12 @@ def unspoken(known: Row, contents: str, typed: list[str], said: str) -> str:
 LOOKED_FOR = r"{0}\s*(为|是|等于|叫)(?!什么|多少|几|谁|哪)|(根据|按照?|通过|用){0}|\b(by|using|based on|whose|where) (the |its )?{0}\b(?! (for|of|that|which)\b)"
 
 
+def goes_on(typed: str, said: str) -> bool:
+    """Whether something else follows after words that are to be typed, as if it belonged to them."""
+    words = r"\W*".join(map(re.escape, re.findall(r"[\u4e00-\u9fff]|[^\W\u4e00-\u9fff]+", typed)))
+    return bool(re.search(rf"{words}[”’\"']?\s*(\b(and|also|then|plus)\b|还有|然后|另外|接着|同时|以及|顺便|再把|并把|并在)", said, re.IGNORECASE))
+
+
 def slip(task: Row, known: Row, said: str) -> str:
     """What the reading model lets pass although it is not so, or nothing."""
     this = next((k for k in THIS if task.get("start", {}).get(k)), "")
@@ -1728,6 +1734,8 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it is too short to say what is to be done" + " and with what, such as these rows or this heading" * bool(this)
     if odd := next((w for w in re.findall(r"\b[a-z]{3,}[A-Z][a-z]+", said) if w.casefold() not in json.dumps(known, ensure_ascii=False).casefold()), ""):
         return f"“{odd}” is no word"
+    if words := next((c["value"] for c in task["changes"] if c["function"] in ("InsertAnnotation", "InsertFootnote") and isinstance(c["value"], str) and goes_on(c["value"], said)), ""):
+        return f"nobody can hear that “{words}” is over there"
     if part := next((c["function"] for c in task["changes"] if c["function"] in NEEDS and not re.search(NEEDS[c["function"]], said, re.IGNORECASE | re.DOTALL)), ""):
         return f"it is not clear that this is meant: {called(part)}"
     written = {(int(m), int(d)) for c in task["changes"] for m, d in re.findall(r"\d{4}-(\d\d)-(\d\d)", f"{c['place'].get('says')} {c.get('value')}")}

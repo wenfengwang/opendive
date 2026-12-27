@@ -621,6 +621,8 @@ def without_people(file: Row, places: list[Place]) -> list[Place]:
 
 SMALL_WORDS = frozenset("""a an and any are as at be been both but by can could did do does each either even every for from had has have he her here his how i if in into is it its just may me might more most must my no nor not of off on
 once only onto or our out over own per shall she should so some such than that the their them then there these they this those though through to too under until up us very was we were what when where which while who whom whose why will with would yet you your""".split())
+# With these a request says where something is.
+WORDS_FOR_PLACES = frozenset("above after before behind below beside between bottom comment document end file final first footnote heading last line list next page paragraph part phrase second section sentence start table text third title top word words".split())
 
 
 def phrases(text: str) -> list[str]:
@@ -753,7 +755,7 @@ def few_words(file: Row, picked: Iterable[str]) -> list[Place]:
             if places.count(n) == 1 == standing(file, words).count(n) and len(places) <= MOST_FOUND and (own or sayable(words)):
                 what = "word" if re.fullmatch(r"[^\W\d_]+", words) and not chinese(words) else "words"
                 # A double click does not stop at a hyphen or an apostrophe.
-                if what == "word" and re.search(rf"[-‑–'’]{words}\b|\b{words}[-‑–'’]", text):
+                if what == "word" and (words.casefold() in SMALL_WORDS | WORDS_FOR_PLACES or re.search(rf"[-‑–'’]{words}\b|\b{words}[-‑–'’]", text)):
                     continue
                 out.append({"kind": "words", "at": [{"paragraphs": [n, n], "words": words}], "says": f"the {what} “{words}” in {place['says']}", "holds": text, "found": [places.index(n) + 1, len(places)]})
     return without_people(file, out)

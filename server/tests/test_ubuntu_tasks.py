@@ -706,9 +706,17 @@ def test_the_parts_of_a_text_without_numbers_are_counted():
     assert not make.misnumbered(task({"table": 0, "cells": "A2"}, "row 2 of the table in the part “Costs per Month”"), {"files": {"a.docx": GARDEN}}, "In the second section, make the first row of the table bold.")
 
 
-def test_a_double_click_selects_the_whole_word_that_is_meant():
-    text = {"kind": "docx", "blocks": [{"words": "Care", "style": "Heading 1"}, {"words": "The self-care plan names the garden's owner and the owner of the pump, and it is a good plan for all of them."}]}
-    assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "pump", "plan names"))} == {"pump", "plan names"}
+def test_a_single_word_is_whole_and_no_word_for_a_place():
+    text = {"kind": "docx", "blocks": [{"words": "Care", "style": "Heading 1"}, {"words": "The self-care plan names the garden's owner before the owner of the pump, and it is a good plan for all of them."}]}
+    assert {p["at"][0]["words"] for p in functions.few_words(text, ("care", "garden", "before", "pump", "plan names"))} == {"pump", "plan names"}
+
+
+@pytest.mark.parametrize(("words", "said", "heard"), [
+    ("Order more hoses", "Add a comment to pump that says order more hoses and make filter bold.", False), ("Order more hoses", "Add a comment to pump that says order more hoses. And make filter bold.", True), ("Order more hoses", "Add the comment order more hoses to pump.", True),
+    ("春天再买水管", "给水泵加个批注，写春天再买水管还有把滤网加粗", False), ("春天再买水管", "给水泵加个批注，写春天再买水管，还有把滤网加粗", True),
+])
+def test_what_is_to_be_typed_has_an_end_that_can_be_heard(words, said, heard):
+    assert make.goes_on(words, said) is not heard
 
 
 def test_a_few_words_have_to_be_found_first_and_nobody_picks_out_half_a_name(person, monkeypatch):
