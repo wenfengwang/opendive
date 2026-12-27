@@ -1,5 +1,6 @@
 import json
 import os
+import random
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from ubuntu_tasks import desk
 from unseen_programs import tasks as unseen
 
 from desktops import desktop as desktops
+from desktops import dock as docks
 from desktops import hands, isolation, timing
 from desktops.voice import RATE, Clip, Voice
 
@@ -87,8 +89,9 @@ def stand_in(tmp_path, monkeypatch):
     lambda desktop, folder: desk.inside(desktop, "look"),
     lambda desktop, folder: desk.copy_home(desktop, folder),
     lambda desktop, folder: unseen.inside(desktop, "look"),
+    lambda desktop, folder: docks.icons(desktop),
     lambda desktop, folder: Exam.save_files(SimpleNamespace(desktop=desktop, _log=None), folder / "files.tar"),
-], ids=["inside", "copy_home", "unseen programs", "save_files"])
+], ids=["inside", "copy_home", "unseen programs", "dock", "save_files"])
 def test_a_command_that_does_not_end_cuts_the_run_off(wait, stand_in, tmp_path):
     with pytest.raises(desktops.CutOff, match="a command of podman has not ended after"):
         wait(SimpleNamespace(name="a"), tmp_path)
@@ -421,6 +424,37 @@ def test_every_program_in_the_dock_of_an_ubuntu_desktop_opens(app, dock):
             assert desktop.act({"type": "computer.click", "at": [35, y]}).status == "succeeded"
             wait_for_window(desktop, title)
             desktop.settle()
+
+
+def test_the_dock_of_a_recording_has_any_programs_in_any_order():
+    called = {f"{n}.desktop": f"Program {n}" for n in range(30)} | {"same.desktop": "Program 7"}
+    orders = [docks.draw(called, random.Random(seed), ["7.desktop", "8.desktop"], room=2) for seed in range(300)]
+    assert {len(order) for order in orders} == {*range(docks.FEWEST, docks.MOST - 1)}
+    assert all({"7.desktop", "8.desktop"} <= {*order} <= {*called} - {"same.desktop"} and len({*order}) == len(order) for order in orders)
+    assert {order.index("7.desktop") for order in orders} == {*range(docks.MOST - 2)} and {*called} - {"same.desktop"} == {*sum(orders, [])}
+    assert orders[0] == docks.draw(called, random.Random(0), ["7.desktop", "8.desktop"], room=2)
+    assert sorted(docks.draw(called, random.Random(1), ["7.desktop"], ["1.desktop", "2.desktop"])) == ["1.desktop", "2.desktop", "7.desktop"]
+    with pytest.raises(ValueError, match="does not have gone.desktop"):
+        docks.draw(called, random.Random(1), ["gone.desktop"])
+
+
+@container
+def test_every_icon_is_where_the_desktop_says_after_the_dock_has_been_shuffled():
+    titles = {"org.gnome.Nautilus.desktop": "Home", "libreoffice-calc.desktop": "LibreOffice Calc", "org.gnome.Terminal.desktop": "user@desktop: ~", "gnome-control-center.desktop": "Settings"}
+    with desktops.Desktop(Ubuntu(for_training=True)) as desktop:
+        order = docks.shuffle(desktop, random.Random(1), titles, {*docks.programs(desktop)} - {"org.gnome.gedit.desktop"})
+        assert [program for program, icon in docks.icons(desktop).items() if icon.own] == [*order, "Trash"]
+        for program, title in titles.items():
+            left, top, right, bottom = docks.icons(desktop)[program].box
+            desktop.act({"type": "computer.click", "at": [(left + right) // 2, (top + bottom) // 2]})
+            wait_for_window(desktop, title)
+            desktop.settle()
+        inside(desktop, "import subprocess; subprocess.Popen(['gedit'], stdout=-3, stderr=-3, start_new_session=True)")
+        wait_for_window(desktop, "gedit")
+        desktop.settle()
+        shown = docks.icons(desktop)
+        assert [program for program, icon in shown.items() if not icon.own] == ["org.gnome.gedit.desktop"]
+        assert shown["org.gnome.gedit.desktop"].box[1] > shown[order[-1]].box[1]
 
 
 @container

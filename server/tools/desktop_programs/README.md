@@ -105,6 +105,7 @@ Each line of `tasks.jsonl` is one task:
 - **Nobody learns to wait for nothing.** Once a picture shows what a step has done, further quiet seconds have `"learn": false`, and so has any wait of more than three seconds for a picture that stays the same.
 - **The end comes only when the outcome is on the screen.** While a report is still being filled in or a filter is at work, the model waits. What moves by itself, like a film or a clock, is no reason to wait. If anything else doesn't stop changing, the end comes after six seconds.
 - **A click fits the picture that the model got.** If a list has moved since then, the click waits for the next picture.
+- **The dock has other programs in another order in every session** (`dock` in the session's `info`), so no icon can be found by its place. A click on the dock goes where the desktop says that the icon is.
 - What is open or selected already isn't clicked again on the way to a setting. A number is clicked on its digits, away from its buttons for more and less.
 - Before a list is scrolled, the pointer goes anywhere on it, but not on a number or a dropdown list, which the wheel would change.
 - Positions come from the accessibility service, but the model gets only the pictures, and the mouse pointer isn't in them.
