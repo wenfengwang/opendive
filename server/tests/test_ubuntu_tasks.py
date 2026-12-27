@@ -526,6 +526,8 @@ def test_a_new_column_gets_its_heading_from_whoever_says_that_it_is_to_be_writte
     english, chinese = (lambda said: make.slip(task("Due Date"), {"lang": "en", "files": files}, said)), (lambda said: make.slip(task("到期日"), {"lang": "zh", "files": files}, said))
     assert not any(english(f"{said} the day a week later in every row") for said in ("add a due date column and put", "in the first empty column write due date at the top, and then", "put a new column with the heading due date there with"))
     assert not any(chinese(f"{said}，每一行填上七天以后的日子") for said in ("新加一列，叫到期日", "表格右边第一列标题写到期日", "添一个到期日列"))
+    assert not any(english(f"add a due date column and {said} the day a week later") for said in ("fill it with", "fill the column with", "fill that new column with")) and "every row" in english("add a due date column with the day a week later")
+    assert not chinese("新加一列叫到期日，把这一列填上七天以后的日子") and "every row" in chinese("新加一列叫到期日，写七天以后的日子")
     assert "written above" in english("in the due date column, put the day a week later in every row") and "written above" in chinese("打开订单表，在到期日这一列，每一行都写上七天以后的日子")
     assert "to the right of the table" in english("add a due date column right next to the who column with the day a week later in every row") and not english("add a due date column next to the boxes with the day a week later in every row")
     assert "to the right of the table" in chinese("Who那一列右边写上标题到期日，每一行填上七天以后的日子") and not chinese("在Who表最右边的空列写上标题到期日，每一行填上七天以后的日子")
@@ -1097,7 +1099,7 @@ def test_slips_that_the_reading_model_lets_pass_are_refused():
     table = {"app": "swriter", "goal": {"file": "a.docx"}, "changes": [{"function": "InsertTable", "place": {"kind": "paragraph", "says": "paragraph 1", "at": [{}]}}, {"function": "MergeCells", "place": {"kind": "cells", "says": "the first two cells of row 4 of the table in the document", "at": [{}]}}]}
     assert "two tables" in make.slip(table, known, "put a small table after the first paragraph and merge the first two cells of row four of that table")
     assert not make.slip(table, known, "put a small table after the first paragraph, and merge monday and tuesday in the schedule")
-    assert make.slip(text, known, "make it bold, in a casual tone") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
+    assert make.slip(text, known, "make it bold, in a casual tone") and make.slip(text, known, "make it bold, and write numbers as digits, not words") and "the bar at the top" in make.slip(text, known, "make the title bar bold")
     assert "out loud" in make.slip(text, known, "make GGTTACCTTGTTACGACTT bold") and "out loud" in make.slip(text, known, "在 1.08E-3 那一页把这一列加粗") and "out loud" in make.slip(text, known, "把 YS202704248892 这几个字加粗")
     named = lambda name: {"lang": "en", "files": {f"Documents/{'a long name ' * 5}.xlsx": {"tabs": [{"name": name}]}, "Documents/short.docx": {}}}
     assert "is open" in make.slip(text, named("Active"), "in the active tab, make it bold") and not make.slip(text, named("Fees"), "in the active tab, make it bold") and not make.slip(text, named("Active"), "in the tab called Active, make it bold")

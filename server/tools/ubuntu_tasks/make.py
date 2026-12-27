@@ -1800,7 +1800,7 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "the name of the file is cut off at its end, and too long to be said as a whole"
     if part := next((x for path, f in known.get("files", {}).items() if (x := cut_off(path, f)) and re.search(rf"\b{x}\b", said, re.IGNORECASE)), ""):
         return f"the name of the file is cut off at its end, and “{part}” is no word"
-    if re.search(r"语气|口语|随口|\bcasual|\btone\b", said):
+    if re.search(r"语气|口语|随口|\bcasual|\btone\b|\bas (digits|numerals)\b|\bnot (as )?words\b", said, re.IGNORECASE):
         return "it says how it is meant to sound"
     if task.get("app") not in SWITCHED and (m := re.search(A_DIALOG, said, re.IGNORECASE)) and not task.get("start", {}).get("keys") and m[0].casefold() not in json.dumps(known, ensure_ascii=False).casefold():
         return f"it speaks of a window that is not there: {m[0]}"
@@ -1925,7 +1925,7 @@ def slip(task: Row, known: Row, said: str) -> str:
         return "it sounds like the cell below that row, and not like the one in it"
     if part_of_one(task) and re.search(r"per ?cent|%|百分", said, re.IGNORECASE):
         return "it speaks of percent, and what will stand there is a part of one, such as 0.35"
-    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|[每都全各逐]|整[列个]|所有|往下", said, re.IGNORECASE):
+    if any(c["place"]["kind"] in NEW_COLUMN for c in task["changes"]) and not re.search(r"\b(each|every|all|whole|entire|down|throughout|rows|per|for the rest)\b|\bfill (it|(the|this|that)( \w+){0,3} column)\b|[每都全各逐]|整[列个]|所有|往下|列[^，。]{0,4}填[上满好]|填[上满好][这那]一?列", said, re.IGNORECASE):
         return "it does not say that every row of the table gets one"
     if any(not re.search(HEADED["zh" if chinese(said) else "en"].format(re.escape(c["value"]["heading"])), said, re.IGNORECASE) for c in task["changes"] if isinstance(c.get("value"), dict) and "heading" in c["value"]):
         return "it does not say what is to be written above the new column"
