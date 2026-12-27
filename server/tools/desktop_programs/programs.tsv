@@ -1,0 +1,101 @@
+package	program	version	license
+abiword	AbiWord	3.0.5~dfsg-1	GPL-2.0-or-later
+audacious	Audacious	4.1-2	BSD-2-Clause
+audacity	Audacity	2.4.2~dfsg0-5	GPL-2.0 and CC-BY-3.0
+basket	BasKet Note Pads	2.49-1build1	GPL-2+
+bijiben	Notes	40.1-3	GPL-3.0+ and LGPL-3.0 and LGPL-2.0+
+bookworm	Bookworm	1.1.2+git20210715-2build1	GPL-3.0+
+calibre	calibre	5.37.0+dfsg-1build1	GPL-3.0
+calligraplan	Plan	1:3.3.0-1	GPL-2.0+
+calligrawords	Calligra Words	1:3.2.1+dfsg-5	GPL-2.0+
+cherrytree	CherryTree	0.99.43+dfsg-1build1	GPL-3.0+
+clementine	Clementine Music Player	1.4.0~rc1+git347-gfc4cb6fc7+dfsg-2	GPL-3.0+
+converseen	Converseen	0.9.9.4-1	GPL-3.0
+darktable	darktable	3.8.1-2	GPL-3.0+
+deja-dup	Déjà Dup Backups	42.9-1ubuntu3	GPL-3.0-or-later
+denemo	GNU Denemo	2.5.0-1build1	GPL-3.0+
+dia	Dia	0.97.3+git20160930-9build1	GPL-2
+dragonplayer	Dragon Player	4:21.12.3-0ubuntu1	GPL-2.0+
+drawing	Drawing	0.8.5-2	GPL-3.0-or-later
+elisa	Elisa	21.12.3-0ubuntu1.1	LGPL-3.0
+fbreader	E-book reader	0.12.10dfsg2-6	GPL-2+
+feathernotes	FeatherNotes	0.8.0-1	GPL-3.0+
+featherpad	FeatherPad	1.0.1-0.1	GPL-3.0
+flowblade	Flowblade	2.8.0.3-3	GPL-3.0+
+font-manager	Font Manager	0.8.8-1	GPL-3.0+
+freeplane	Freeplane	1.7.10-1	GPL-2+
+gaupol	Gaupol	1.10.1-1	GPL-3.0+
+geeqie	Geeqie	1:1.7.2-1build1	GPL-3.0+
+ghostwriter	ghostwriter	2.1.1-1	GPL-3.0+
+glabels	gLabels	3.4.1-3	GPL-3.0+
+gnome-contacts	Contacts	41.0-2	GPL-2.0-or-later
+gnome-todo	To Do	3.28.1-6ubuntu1	GPL-3.0+
+gnucash	GnuCash	1:4.8-1build2	GPL-2+
+gpicview	Image Viewer	0.2.5-3build1	GPL-2
+gprename	GPRename	20210415-1	GPL-3+
+gramps	Gramps	5.1.5-1	GPL-2.0+
+grisbi	Grisbi	2.0.5-1build1	GPL-2+-OpenSSL
+hamster-time-tracker	Hamster	3.0.2-3	GPL-3.0+ and CC-BY-SA-3.0
+haruna	Haruna Video Player	0.7.3-1build1	GPL-3.0-or-later
+hydrogen	Hydrogen	1.1.1+52.gb917e057-1	GPL-2.0+
+juk	JuK	4:21.12.3-0ubuntu1	GPL-2.0+
+kalgebra	KAlgebra	4:21.12.3-0ubuntu1	GPL-2.0+
+kate	Kate	4:21.12.3-0ubuntu1	LGPL-2.1+
+kdenlive	Kdenlive	4:21.12.3-0ubuntu1	GPL-3.0-only
+keepassxc	KeePassXC	2.6.6+dfsg.1-1	GPL-3.0+
+kid3	Kid3	3.9.1-1	GPL-2.0+
+kmplot	KmPlot	4:21.12.3-0ubuntu1	GPL-2.0+
+krename	Krename	5.0.1-1build1	GPL-2.0
+krita	Krita	1:5.0.2+dfsg-1build1	GPL-3.0-only
+kstars	KStars	5:3.5.7-1ubuntu0.1	GPL-2.0+
+kwave	Kwave	21.12.3-0ubuntu1	GPL-2.0+
+kwordquiz	KWordQuiz	4:21.12.3-0ubuntu1	GPL-2.0+
+lmms	LMMS	1.2.2+dfsg1-2build8	GPL-2+
+lollypop	Lollypop	1.4.33-1	GPL-3.0+
+luckybackup	luckyBackup	0.5.0-5	GPL-3+
+marble	Marble	4:21.12.3-0ubuntu1	LGPL-2.1-or-later
+minder	Minder	1.13.1-1build1	GPL-3.0+
+mirage	Mirage	0.11.1-1ubuntu0.22.04.1	GPL-3+
+mixxx	Mixxx DJ Software	2.3.2~dfsg-1	GPL-2.0
+mkvtoolnix-gui	MKVToolNix	65.0.0-1	GPL-2.0
+mousepad	Mousepad	0.5.8-1	GPL-2.0+
+mtpaint	mtPaint graphic editor	3.40-3.1build1	GPL-3+
+musescore3	MuseScore	3.2.3+dfsg2-11	GPL-2.0
+mypaint	MyPaint	2.0.1-2build1	GPL-2.0+
+nomacs	nomacs	3.12.0+dfsg-3build3	GPL-3.0+
+openboard	OpenBoard	1.6.1+dfsg2-1	GPL-3~with~OpenSSL-Exception
+openshot-qt	OpenShot Video Editor	2.5.1+dfsg1-2ubuntu0.1	GPL-3.0-or-later
+parley	Parley	4:21.12.3-0ubuntu1	GPL-2.0+
+parole	Parole	4.16.0-1	GPL-2.0+
+passwordsafe	Password Safe	1.12.0+dfsg-1	Artistic-2.0
+pdfarranger	PDF Arranger	1.8.2-1	GPL-3.0-or-later
+pdfchain	PDF Chain	1:0.4.4.2-2	GPL-3+
+pdfmod	PDF Mod	0.9.1-8.2	GPL-2+
+pencil2d	Pencil2D	0.6.6-1	GPL-2.0
+photocollage	PhotoCollage	1.4.5-0.1	GPL-2.0+
+photofilmstrip	PhotoFilmStrip	3.7.3-2ubuntu22.04.1	GPL-2+
+photoflare	Photoflare	1.6.9-2	GPL-3.0+
+pitivi	Pitivi	2021.05-2	LGPL-2.0+
+qimgv	qimgv	1.0.2-1build1	GPL-3+
+qmmp	Qmmp	1.4.4-1build1	GPL-2.0+
+qpdfview	qpdfview	0.4.18-6	GPL-2.0+
+quodlibet	Quod Libet	4.4.0-2ubuntu0.1	GPL-2.0-or-later
+retext	ReText	7.2.3-1	GPL-2.0+
+rhythmbox	Rhythmbox	3.4.4-5ubuntu1	GPL-2.0+ and GFDL-1.3
+ristretto	Ristretto	0.12.2-1	GPL-2.0+
+rosegarden	Rosegarden	1:21.12-1	GPL-2.0+
+scribus	Scribus	1.5.8+dfsg-2	GPL-2.0+
+shotcut	Shotcut	22.01.30+ds-1	GPL-3.0-only
+shotwell	Shotwell	0.30.14-1ubuntu6	LGPL-2.1+
+sigil	Sigil	1.9.2+dfsg-1	GPL-3+
+smplayer	SMPlayer	21.10.0~ds0-1	GPL-2.0-or-later
+stellarium	Stellarium	0.20.4-3	GPL-2.0+
+step	Step	4:21.12.3-0ubuntu1	GPL-2.0+
+sweethome3d	Sweet Home 3D	6.6.2+dfsg-1	GPL-2+
+tellico	Tellico	3.4.4-1	GPL-2.0+
+viewnior	Viewnior	1.6-1build3	GPL-3+
+winff	WinFF	1.5.5-8build1	GPL-3+
+xarchiver	Xarchiver	1:0.5.4.17-3	GPL-2+
+xfce4-notes	Notes	1.9.0-1	GPL-2+
+xournalpp	Xournal++	1.1.1-1	GPL-2.0
+zim	Zim	0.74.3-1	GPL-2.0+
