@@ -16,7 +16,7 @@ from typing import Any
 from closed_loop.apps import WebApp
 from sd_server import eventlog
 
-from .desktop import Desktop, podman
+from .desktop import Desktop, in_time, podman
 from .voice import Voice
 
 SOURCE = (Path(__file__).parent / "witness.py").read_text(encoding="utf-8")
@@ -63,7 +63,8 @@ def measure(path: Path, tries: int) -> list[dict[str, Any]]:
     with Desktop(PAGE) as desktop:
         listening.start()
         witness = podman("exec", "-i", desktop.name, "python3", "-I", "-c", SOURCE, stdin=PIPE, stdout=PIPE, text=True)
-        x, y = json.loads(witness.stdout.readline())
+        with in_time(witness):
+            x, y = json.loads(witness.stdout.readline())
         log = desktop.record(path, episode=path.stem, task="timing", agent="timing")
         for _ in range(tries):
             for commands in SHORT:
@@ -93,7 +94,8 @@ def measure(path: Path, tries: int) -> list[dict[str, Any]]:
         over.set()
         listening.join()
         desktop.end("finished")
-        seen = json.loads(witness.communicate()[0])
+        with in_time(witness):
+            seen = json.loads(witness.communicate()[0])
     seen = {"inputs": [[*map(log.at, one["t"])] for one in seen["inputs"]], "paints": [[*map(log.at, paint)] for paint in seen["paints"]], "shown": shown,
             "stops": stops, "page": log.at(time.monotonic() - time.time())}
     path.with_suffix(".witness.json").write_text(json.dumps(seen))
