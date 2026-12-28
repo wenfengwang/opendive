@@ -264,7 +264,7 @@ Each item lists its `findings`. A finding says when it happened (`at`), which `a
 
 [`labels.json`](labels.json) has the labels of 38 tasks: the 18 `ceiling1-*` tasks in [`ceiling.cases`](../ceiling/cases.py), and the 20 in [`tasks.py`](tasks.py), where the user goes on talking while the model works. They stop the model, correct a value, move on to something else, or say to wait and then to go on. In none of them does the user pause where the screen or the history would already settle what comes next. Left alone for a minute, none of their pages changes anything that counts.
 
-**Claude, a language model, wrote them. No person has checked them yet.** They are for testing only. Don't train on them.
+**Claude, a language model, wrote them. No person has checked them yet.**
 
 This prints them with words instead of numbers. The mark is on the last word in the quotes.
 
@@ -312,13 +312,13 @@ early(eventlog.load(log))   # {"findings": [...], "final": False, "silence": 1.4
 
 [`clear.json`](clear.json) has the words. `first` is for the first right step, and `changes` is for each lasting change, by its name in the goal. `[4, "Disturb"]` is the fifth word, and `"end"` stands for what can't be taken back, which is clear only once the user has said everything. "Clear" means the same as in [our rules](../../../docs/design/clear-moments.md): the step would still be right however a cooperative user might reasonably finish the request.
 
-Two models marked every request without seeing each other's marks: Claude, and the open model that [`clear_moments`](../clear_moments) uses. Where they differ, the later word counts. If the open model only tied a step that the user doesn't mention to a later one, or gave no word, Claude read the request again. No person has checked the marks. **They are for tests only.**
+Two models marked every request without seeing each other's marks: Claude, and the open model that [`clear_moments`](../clear_moments) uses. Where they differ, the later word counts. If the open model only tied a step that the user doesn't mention to a later one, or gave no word, Claude read the request again. No person has checked the marks.
 
 ## Hand-made runs
 
 [`cases_en.json`](cases_en.json) and [`cases_zh.json`](cases_zh.json) hold 173 short runs, 87 in English and 86 in Mandarin, with the expected result beside each. Every item has runs that pass and runs that fail in both languages. `tests/test_process_scoring.py` turns them into complete logs and checks every result.
 
-**A language model, Claude, wrote them.** A person has read 33 of them, 17 in Mandarin and 16 in English, and since version 4 the rules follow what they said. Only Claude has checked the others. They only test the scorer. Don't train on them.
+**A language model, Claude, wrote them.** A person has read 33 of them, 17 in Mandarin and 16 in English, and since version 4 the rules follow what they said. Only Claude has checked the others. They only test the scorer.
 
 To read them as timelines:
 

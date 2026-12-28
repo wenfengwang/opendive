@@ -27,7 +27,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way
 from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
 from office_sessions.survey import effect
 from office_sessions.typist import somebody
@@ -159,27 +159,49 @@ def test_it_takes_back_what_was_done_to_other_cells_or_does_the_rest(slip, given
 
 def test_it_reads_the_name_of_a_color_before_it_clicks_on_it(monkeypatch):
     monkeypatch.setattr(person_module, "HABIT", 1)
-    kinds = set()
+    counts = set()
     for color in (0xFFBF00, 0x2A6099, 0x81D41A):
-        for request in ("Color it", "Paint this cell", "Fill it in", "Please shade it"):
+        for request in ("Color it", "Paint this cell", "Fill it in", "Please shade it", "Make it stand out", "Give it a color"):
             office, again = SmallOffice(), SmallOffice()
             row = task(step("BackgroundColor", {"cells": "B2"}, BackgroundColor=color), request=request)
             moves = [move for move, _ in work(office, row, 1)]
             name = office.looks["One", 1, 1, "BackgroundColor"]
             here = next(n for n, move in enumerate(moves) if move.what == "open the colors") + 1
-            *rests, pick = moves[here:]
-            left, top, right, bottom = pick.box
-            inside = [left < x * 1.92 < right and top < y * 1.08 < bottom for x, y in (move.action.point for move in moves[here:])]
-            assert pick.what == f"pick {name}" and isinstance(pick.action, Click) and all(isinstance(move.action, Hover) for move in rests) and rests[-1].named and inside[-2:] == [True, True]
-            if len(rests) == 3:
-                wrong, there, near = rests
-                assert wrong.slip == "color" and wrong.named and not inside[0] and inside[1] and not there.named and wrong.box[1] == pick.box[1] and 20 <= abs(wrong.box[0] - pick.box[0]) <= 60
-                assert 0 < max(abs(a - b) for a, b in zip(there.action.point, near.action.point)) <= 2 and not there.slip and not near.slip
-            else:
-                assert len(rests) == 1 and not rests[0].slip
-            kinds.add(len(rests))
-            assert [move.action for move, _ in work(again, row, 2) if isinstance(move.action, Hover)] == [move.action for move in rests]
-    assert kinds == {1, 3}
+            *wrong, right, pick = moves[here:]
+            left, top, right_side, bottom = pick.box
+            inside = [left < x * 1.92 < right_side and top < y * 1.08 < bottom for x, y in (move.action.point for move in moves[here:])]
+            assert pick.what == f"pick {name}" and isinstance(pick.action, Click) and right.what == f"rest on {name}" and not right.slip and inside == [False] * len(wrong) + [True, True]
+            assert all(isinstance(move.action, Hover) and move.named for move in [*wrong, right]) and all(move.slip == "color" for move in wrong)
+            counts.add(len(wrong))
+            assert [move.action for move, _ in work(again, row, 2) if isinstance(move.action, Hover)] == [move.action for move in [*wrong, right]]
+    assert len(counts) > 2
+
+
+def test_a_task_can_say_on_how_many_other_colors_the_pointer_rests_first(monkeypatch):
+    monkeypatch.setattr(person_module, "HABIT", 1)
+    for count in range(5):
+        moves = work(SmallOffice(), task(step("BackgroundColor", {"cells": "B2"}, BackgroundColor=0x2A6099), others=[count]))
+        assert sum(move.slip == "color" for move, _ in moves) == count
+
+
+def test_other_colors_come_closer_and_neither_how_many_there_were_nor_the_last_step_tells_when_it_is_the_right_one():
+    square = lambda column, row: {"role": "list item", "name": f"{column} {row}", "box": [18 * column, 18 * row, 18 * column + 16, 18 * row + 16]}
+    squares, size = [square(column, row) for row in range(10) for column in range(12)], lambda place: max(map(abs, place))
+    onto_it, onto_another, columns, past = Counter(), Counter(), set(), 0
+    for seed in range(6000):
+        column, row, count = seed % 12, seed // 12 % 10, 1 + seed % 4
+        some = on_the_way(random.Random(seed), squares[12 * row + column], squares, count)
+        away = [(a - column, b - row) for a, b in ([int(part) for part in i["name"].split()] for i in some)]
+        assert len(set(away)) == count and (0, 0) not in away and all(abs(a) <= 6 and abs(b) <= 2 for a, b in away) and all(size(a) >= size(b) for a, b in zip(away, away[1:]))
+        onto_it[size(away[-1])] += 1 / 6000
+        if count > 1:
+            onto_another[size([b - a for a, b in zip(*away[-2:])])] += 1 / 4500
+        columns.update(abs(a) for a, _ in away)
+        past += any(a[0] * b[0] < 0 for a, b in zip(away, away[1:]))
+        below = [b for _, b in away[-2:]] + [0]
+        assert below == sorted(below, reverse=True)
+    assert columns == {*range(7)} and past > 600 and sum(abs(onto_it[n] - onto_another[n]) for n in range(7)) < 0.1
+    assert on_the_way(random.Random(1), squares[40], squares, 0) == []
 
 
 def test_the_wrong_place_is_the_column_beside_and_never_the_same_column_with_its_heading():
@@ -299,17 +321,38 @@ def before_writing(office, row, seed):
     return seen[: [name for name, *_ in seen].index("write into the cell")]
 
 
-def test_nobody_writes_a_formula_before_having_seen_its_columns_and_its_last_row():
-    keys = Counter()
+@pytest.mark.parametrize("last", [9, 80])
+def test_a_key_goes_to_the_last_row_before_a_formula_even_if_it_can_be_seen_already(last):
     for seed in range(20):
-        for gap in (False, True):
-            office = SmallOffice(used=(3, 80))
-            office.words = {place: text for place, text in office.words.items() if not gap or place != ("One", 3, 40)}
-            seen = before_writing(office, task(typed("formula", '=SUMIF(B2:B81,"B7",D2:D81)', "F2")), seed)
-            assert office.words["One", 5, 1] == '=SUMIF(B2:B81,"B7",D2:D81)' and max(row for *_, row in seen) > 80
-            assert [cell for name, cell, _ in seen if name == "click on the first cell of the column"] == ["B2", "D2"] and seen[-1][:2] == ("click on the cell", "F2")
-            keys[gap] += "go down to the last row" in [name for name, *_ in seen]
-    assert 4 < keys[False] < 16 and not keys[True]
+        office = SmallOffice(used=(3, last))
+        formula = f'=SUMIF(B2:B{last + 1},"B7",D2:D{last + 1})'
+        seen = before_writing(office, task(typed("formula", formula, "F2")), seed)
+        assert office.words["One", 5, 1] == formula and seen[0][:2] == ("go to the last row", f"D{last + 1}") and seen[-1][:2] == ("click on the cell", "F2")
+
+
+def test_the_first_row_is_looked_at_too_if_it_was_out_of_view():
+    for seed in range(20):
+        office = SmallOffice(used=(3, 80))
+        office.top = 40
+        rows = [row for *_, row in before_writing(office, task(typed("formula", "=SUM(B2:B81)", "B82"), request="Add them up below"), seed)]
+        assert rows[0] > 80 and min(rows) == 30
+
+
+@pytest.mark.parametrize("below, up", [({0: "Total"}, 1), ({0: "合计", 1: "7"}, 1), ({}, 0)])
+def test_a_row_with_a_total_is_not_part_of_the_table(below, up):
+    for seed in range(20):
+        office = SmallOffice(used=(3, 80))
+        office.words |= {("One", column, 81): text for column, text in below.items()}
+        seen = before_writing(office, task(typed("formula", "=SUM(B2:B81)", "F2")), seed)
+        assert [name for name, *_ in seen][: up + 1] == ["go to the last row", *["go up to the last row of the table"] * up] and seen[up][1].endswith("81")
+
+
+@pytest.mark.parametrize("last", [83, 200])
+def test_the_wheel_goes_to_rows_that_end_where_no_key_stops(last):
+    for seed in range(20):
+        office = SmallOffice(used=(3, last))
+        seen = before_writing(office, task(typed("formula", "=SUM(B2:B81)", "F2")), seed)
+        assert "go to the last row" not in [name for name, *_ in seen] and any(row > 81 for *_, row in seen)
 
 
 def test_a_cell_that_is_selected_from_the_start_stays_selected_while_somebody_looks_for_the_last_row():
@@ -358,8 +401,10 @@ def test_a_new_window_is_clicked_on_at_its_title_whatever_libreoffice_says_about
 
 def test_somebody_looks_at_a_column_before_the_heading_and_the_formula_beside_it():
     for seed in range(10):
-        moves = what(work(SmallOffice(), task(typed("value", "Double", "E1"), typed("formula", "=B2*2", "E2:E8")), seed))
-        assert moves[:6] == ["click on the first cell of the column", "click on the cell", "write into the cell", "take it", "write into the cell", "take it"]
+        moves = lambda formula, cells, seed=seed: what(work(SmallOffice(), task(typed("value", "Share", "E1"), typed("formula", formula, cells)), seed))
+        writes = ["click on the cell", "write into the cell", "take it", "write into the cell", "take it"]
+        assert moves("=B2/SUM(B$2:B$10)", "E2:E10")[:6] == ["go to the last row", *writes]
+        assert moves("=B2*2", "E2:E10")[:6] == ["go to the last row", *writes] and moves("=B2*2", "E2")[:5] == writes
 
 
 def test_only_an_address_that_somebody_has_said_is_written_into_the_name_box():
@@ -1030,7 +1075,7 @@ def test_a_name_is_read_when_a_black_label_with_white_letters_has_come_up_below_
     label[575:590, 940:980:4] = 255
     point = grid(960, 540)
     assert pace.named(bare, label, point) and not pace.named(label, label, point) and not pace.named(bare, dark, point) and not pace.named(bare, bare, point) and not pace.named(bare, label, grid(700, 540))
-    assert pace.named(bare, np.roll(label, -60, axis=1), point)
+    assert pace.named(bare, np.roll(label, -60, axis=1), point) and pace.named(np.roll(label, 20, axis=1), label, point)
 
 
 class Naming(SmallOffice):
@@ -1260,7 +1305,7 @@ def test_a_number_from_another_file_is_read_there_first_when_somebody_may_say_mo
     monkeypatch.setattr(Person, "front", lambda person, file: iter(went.append(file) or ()))
     monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(went.append(value["line"]) or ()))
     row = task(step("Bold", {"cells": "D4"}), {"at": {"sheet": "One", "cells": "B2"}, "name": "value", "args": {"value": "7"}})
-    row["changes"][1] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}}
+    row["changes"][1] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}, "place": {"at": [{"sheet": "One", "cells": "B2"}], "says": "cell B2, column “B1” of the row “A2”", "holds": ""}}
     person = Person(office, KNOWN, random.Random(1))
     hurry(office, person, person.talk(row))
     assert went[:4] == ["Table.xlsx", "News.docx", 3, "Table.xlsx"] and office.words["One", 1, 1] == "7" and marked(office, "Bold") == {"D4"}
@@ -1274,10 +1319,26 @@ def test_what_somebody_asks_for_first_comes_before_a_number_from_another_file(co
     office = SmallOffice()
     office.window, office.words = "Row Height", office.words | {("Two", column, row): "x" for column in range(5) for row in range(9)}
     row = task({"at": {"sheet": "Two", "cells": "B2"}, "name": "value", "args": {"value": "7"}}, first=[{"words": 3, "asks": ["close"], "steps": 0}, {"words": 7, "asks": ["close", "Table.xlsx", "Two"], "steps": 0}])
-    row["changes"][0] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}}
+    row["changes"][0] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}, "place": {"at": [{"sheet": "Two", "cells": "B2"}], "says": "cell B2, column “B1” of the row “A2”", "holds": ""}}
     wrote, hand = perform(office, codec, None, 40, quiet_since=20.5, row=row)
     did = {n: hand.notes[n]["what"] for n, action in enumerate(wrote) if action and action != Status("finish")}
     assert [*did.values()][:3] == ["close the dialog", "go to the tab", "go to the news"] and [*did][:2] == [3, 7] and [*did][2] >= 20 and office.words["Two", 1, 1] == "7"
+
+
+def test_every_number_from_another_file_is_looked_up_only_once(monkeypatch):
+    office, went = SmallOffice(), []
+    monkeypatch.setattr(Person, "front", lambda person, file: iter(()))
+    monkeypatch.setattr(Person, "readable", lambda person, wanted: True)
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(went.append(value["line"]) or ()))
+    row = task(*({"at": {"sheet": "One", "cells": cell}, "name": "value", "args": {"value": "7"}} for cell in ("B2", "B4")), step("Bold", {"cells": "B4"}))
+    for change, cell, line in zip(row["changes"], ("B2", "B4", "B4"), (3, 5, 5)):
+        change["value"], change["place"] = {"value": "7", "line": line, "path": "News.docx"}, {"at": [{"sheet": "One", "cells": cell}], "says": f"cell {cell}, column “B1” of the row “A{cell[1]}”", "holds": ""}
+    for change in row["changes"][:2]:
+        change["function"] = "look up"
+    row["changes"][2]["place"]["corrected"] = row["changes"][1]["value"]
+    person = Person(office, KNOWN, random.Random(1))
+    hurry(office, person, person.task(row))
+    assert went == [3, 5] and office.words["One", 1, 1] == office.words["One", 1, 3] == "7" and marked(office, "Bold") == {"B4"}
 
 
 def test_a_number_that_another_file_needs_is_selected_where_it_stands():
@@ -1289,6 +1350,43 @@ def test_a_number_that_another_file_needs_is_selected_where_it_stands():
     assert office.chosen == [(2, 59, 2, 59)] and moves[-1] == "click on the number" and "scroll to the row" in moves
 
 
+SEARCH = ["open the search", "write what to look for", "look for it", "close the search"]
+
+
+@pytest.mark.parametrize("row", [5, 60])
+def test_the_name_of_a_row_is_searched_for_even_if_it_can_be_seen_already(row):
+    office = SmallOffice(used=(3, 80))
+    ask, office.words["One", 0, row - 1] = office.ask, "Old boat"
+    office.ask = lambda what, **more: {"sheet": "One", "cells": f"C{row}", "holds": "42"} if what == "entry" else ask(what, **more)
+    person, moves = Person(office, KNOWN, random.Random(1)), []
+    person.request = "Take the price of the old boat from the list"
+    hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, "cell B2, column “Price” of the row “Old boat”"), seen=lambda move, look, right: moves.append(move.what))
+    assert moves == [*SEARCH, "click on the number"] and office.chosen == [(2, row - 1, 2, row - 1)]
+
+
+def test_the_name_of_a_line_is_searched_for_before_the_number_in_it():
+    for request, looked in (("Take the price of the paint", SEARCH), ("Take the first price", [])):
+        writer, moves = SmallWriter("Corrections", "Paint - Price: 48"), []
+        person = Person(writer, KNOWN, random.Random(1))
+        person.request = request
+        hurry(writer, person, person.look_up({"value": 48, "what": "number", "line": 1}, "cell B2, column “Price” of the row “Paint”"), seen=lambda move, look, right, moves=moves: moves.append(move.what))
+        assert moves[: len(looked)] == looked and "open the search" not in moves[len(looked) :] and writer.look()["chosen"]["words"] == "48"
+
+
+def test_a_name_that_nobody_says_can_be_read_where_the_number_is_needed(monkeypatch):
+    monkeypatch.setattr(Person, "front", lambda person, file: iter(()))
+    monkeypatch.setattr(Person, "look_up", lambda person, value, says: iter(()))
+    monkeypatch.setattr(Person, "readable", lambda person, wanted: True)
+    for left, known in ((0, {"A2"}), (1, set())):
+        office = SmallOffice()
+        office.left = left
+        row = task({"at": {"sheet": "One", "cells": "B2"}, "name": "value", "args": {"value": "7"}}, request="Fill that in from the news")
+        row["changes"][0] |= {"function": "look up", "value": {"value": "7", "line": 3, "path": "News.docx"}, "place": {"at": [{"sheet": "One", "cells": "B2"}], "says": "cell B2, column “B1” of the row “A2”", "holds": ""}}
+        person = Person(office, KNOWN, random.Random(1))
+        hurry(office, person, person.task(row))
+        assert person.read == known
+
+
 def test_the_heading_above_a_number_has_been_in_view_before_it_is_selected():
     for top in (0, 30, 50):
         office, tops = SmallOffice(used=(3, 80)), [top]
@@ -1297,6 +1395,18 @@ def test_the_heading_above_a_number_has_been_in_view_before_it_is_selected():
         person = Person(office, KNOWN, random.Random(1))
         hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, "cell B2, column “Price” of the row “Boat”"), seen=lambda move, look, right, tops=tops: tops.append(look["chosen"]["seen"][1]))
         assert office.chosen == [(2, 59, 2, 59)] and 0 in tops and tops[tops.index(0) :] == sorted(tops[tops.index(0) :])
+
+
+def test_nobody_goes_back_to_the_headings_before_the_next_number_in_the_same_columns():
+    office, moves = SmallOffice(used=(3, 80)), []
+    ask, office.words = office.ask, office.words | {("One", 2, 0): "Price", ("One", 0, 59): "Boat", ("One", 0, 29): "Bike"}
+    person = Person(office, KNOWN, random.Random(1))
+    person.request = "Take the prices of the boat and of the bike from the list"
+    for name, cell in (("Boat", "C60"), ("Bike", "C30")):
+        office.ask = lambda what, cell=cell, **more: {"sheet": "One", "cells": cell, "holds": "42"} if what == "entry" else ask(what, **more)
+        hurry(office, person, person.look_up({"value": 42, "what": "number", "words": "42"}, f"cell B2, column “Price” of the row “{name}”"), seen=lambda move, look, right: moves.append(move.what))
+        assert office.chosen == [corners({"cells": cell})]
+    assert moves == 2 * [*SEARCH, "click on the number"]
 
 
 def test_what_stands_at_the_end_of_a_line_is_selected_as_a_whole():

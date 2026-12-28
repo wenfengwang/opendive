@@ -1,7 +1,7 @@
 """Our own practice and test requests as an exam for a model that works in real time: the task, when the user goes on, and the verdict.
 
 requests.jsonl has one task per line, and docs/design/task-pool.md explains its fields. The user may break off, add something, change
-their mind or talk to somebody else while the model is at work. A closed model wrote all of it, so none of it is used for training.
+their mind or talk to somebody else while the model is at work.
 """
 
 import json

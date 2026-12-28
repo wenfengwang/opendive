@@ -165,6 +165,19 @@ def test_a_key_is_bound_long_before_its_press_and_long_after_the_one_before(monk
     assert typed == "".join(texts)
 
 
+def test_only_a_plain_movement_of_the_pointer_arrives_in_two_inputs():
+    def moves(command, held=None):
+        return [(kind, at) for kind, at, _ in hands.plan(command, (280, 200), held, (1280, 720))]
+
+    def go(x):
+        return {"type": "computer.move", "at": [x, 200]}
+
+    assert moves(go(300)) == [("move", (298, 200)), ("move", (300, 200))]
+    assert moves(go(0)) == [("move", (2, 200)), ("move", (0, 200))]
+    assert moves(go(300), held=1) == [("move", (290, 200)), ("move", (300, 200))]
+    assert moves({"type": "computer.click", "at": [300, 200]}) == [("move", (300, 200)), ("click", 1)]
+
+
 @container
 @pytest.mark.parametrize("app, before, after, read", [
     pytest.param(WebApp("form.html"), [{"type": "computer.click", "at": [380, 470]}], [], lambda state: state["values"]["message"], id="browser"),

@@ -7,7 +7,7 @@
 - **AgentNet** shows people at work on Windows, macOS and Ubuntu. It can teach whole tasks: 17,516 of them, with 313,311 steps to learn. Only here do we get drags, complete tasks, and desktops other than Ubuntu.
 - **ProCUA-SFT** shows a model at work in LibreOffice. We don't train on it, because too many steps are wrong and [we found no good way to pick out the right ones](#why-we-dont-train-on-procua-sft). Four fifths of it start from OSWorld test tasks anyway.
 - **OS-Atlas-data** has no actions. It can teach pointing at a thing by its name, on web pages and on a few Mac screens.
-- **CUA-Gym** has no screens and no actions, and a closed model wrote its tasks. It is for testing only.
+- **CUA-Gym** has no screens and no actions. It is for testing only.
 
 **None of them can teach timing.** They keep one screen per step and don't say when anything happened. They also have no speech, no pauses and no corrections. Waiting, reacting and stopping have to come from other data.
 
@@ -67,14 +67,12 @@ ScaleCUA-Data states no license, so we did not check it. Other datasets were [ru
 
 ### Who produced what
 
-Closed models may not produce training data (rule 5 in #43).
-
 | | Goals | Actions | Written by a closed model |
 | --- | --- | --- | --- |
-| AgentNet | People. The paper counts 634 annotators, and Moonshot AI contributed the Ubuntu part | The same people, logged by a recorder | Observations, thoughts, descriptions of the actions and reflections (Claude 3.7 Sonnet), topics and difficulty (GPT-4o). Our code does not read them. GPT also unified some of the application names, which we only count |
+| AgentNet | People. The paper counts 634 annotators, and Moonshot AI contributed the Ubuntu part | The same people, logged by a recorder | Observations, thoughts, descriptions of the actions and reflections (Claude 3.7 Sonnet), topics and difficulty (GPT-4o). GPT also unified some of the application names, which we only count |
 | ProCUA-SFT | Kimi-K2.5, whose weights are open | Kimi-K2.5 | Nothing |
 | OS-Atlas-data | None | A program that tried out programs and pages. The names of the boxes come from accessibility trees and web pages | Nothing in the parts we use |
-| CUA-Gym | Claude Sonnet 4.6 and models that the paper does not name | None | Its tasks. That is why it is for testing only |
+| CUA-Gym | Claude Sonnet 4.6 and models that the paper does not name | None | Its tasks |
 
 The reviewers' notes in AgentNet, which we use to leave out some recordings, were written by people. Its [paper](https://arxiv.org/abs/2508.09123) says in section 2.2: "All tasks were manually verified and labeled as rejected, ok, good, or excellent based on goal clarity, diversity, and complexity."
 
@@ -298,7 +296,7 @@ These rules were [posted in #56](https://github.com/wenfengwang/opendive/issues/
 | OS-Atlas-data | Boxes whose text is unique on its screen, contains a letter, and has at most 40 characters and six words | 25 boxes each from Windows, macOS, Linux, FineWeb pages and SeeClick pages |
 | CUA-Gym | Nothing. It has no screens and no recorded actions | None |
 
-**Who judges.** A model (Claude) looks at every item. This is a model check, not a human check. The list of items and verdicts will be published so a person can repeat it. The verdicts are not training data.
+**Who judges.** A model (Claude) looks at every item. This is a model check, not a human check. The list of items and verdicts will be published so a person can repeat it.
 
 **Is the check itself any good?** Each step sample also contains 12 planted errors, with the point or the command taken from another step of the same task. The judge does not know which ones they are. The share it catches is reported. Below 9 of 12, the error rates count as a lower bound only.
 

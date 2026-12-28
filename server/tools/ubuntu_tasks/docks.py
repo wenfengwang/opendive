@@ -24,6 +24,8 @@ def needed(value: Any) -> Iterator[str]:
     if isinstance(value, dict):
         if value.get("app") in PROGRAMS:
             yield PROGRAMS[value["app"]]
+        if "the file manager" in str(value.get("function", "")):
+            yield PROGRAMS["files"]
         value = [*value.values()]
     if isinstance(value, list):
         for each in value:

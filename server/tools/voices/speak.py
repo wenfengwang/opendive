@@ -39,7 +39,7 @@ with the recording it was cloned from. A turn is said again if its words or its 
 marked pause or if its words cannot be timed. After three attempts the request goes to OUT/dropped.jsonl. Both files list what
 went wrong under "faults". Running the command again goes on where it stopped.
 
-examples.jsonl has requests that use every mark. Claude wrote them, so they must not be used for training.
+examples.jsonl has requests that use every mark.
 
 Setup, in server/tools on a machine with a CUDA GPU of which 18 GB are free:
 

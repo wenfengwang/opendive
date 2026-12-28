@@ -37,6 +37,8 @@ FAR = 3
 FIRST_ROWS = 5
 # So many times somebody goes on to the next place with the same words.
 MOST_FOUND = 5
+# What the last row of a table is called if it holds a total.
+TOTALS = ("total", "sum", "average", "合计", "总计", "小计", "总和", "平均")
 # So many rows can be seen at once in any window.
 MOST_IN_VIEW = 20
 # So many cells further somebody goes with a key for each of them.
@@ -54,6 +56,8 @@ SAME = {"MovePageFirst": "MoveSlideFirst", "MovePageUp": "MoveSlideUp", "MovePag
 VIEWS = {"FreezePanes", "FreezePanesRow", "FreezePanesColumn", "ToggleSheetGrid", "HideSlide", "ShowSlide", "DisplayMasterBackground", "DisplayMasterObjects"}
 # A list of colors that is opened right after the name box has been used closes again at once.
 PICKED = ("Color", "BackgroundColor")
+# How many columns and rows beside the right color somebody can rest first.
+MOST_BESIDE = (6, 2)
 IN_PARTS = re.compile("ClearContents|Bold|Italic|Underline|Strikeout|Overline|Shadowed|OutlineFont|SuperScript|SubScript|Color|BackgroundColor|FontHeight|CharFontName|WrapText|StyleApply|RowHeight|NumberFormat|CommonAlign|Align|LeftPara|CenterPara|RightPara|JustifyPara|SpacePara|ChangeCaseTo")
 WRITTEN_IN = {"RowHeight", "ColumnWidth", "InsertTable", "AssignLayout", "InsertCell", "DeleteCell"}
 # What is done to a paragraph is done to all of it, wherever in it the cursor stands.
@@ -275,6 +279,27 @@ def colors_in(look: Row) -> list[Row]:
     return [i for w in look["windows"] if w["role"] not in ("frame", "dialog") for i in w.get("items", ())]
 
 
+def on_the_way(rng: random.Random, to: Row, squares: list[Row], count: int) -> list[Row]:
+    """So many squares on which somebody rests before the right one, the farthest first. How far the pointer goes from one to the next is drawn alike for the last two steps, so that only the
+    name tells whether it has arrived. These two never go down, as the name lies over the squares below."""
+    left, top = to["box"][:2]
+    wide = min(abs(i["box"][0] - left) for i in squares if i is not to and abs(i["box"][1] - top) < 4)
+    high = min((abs(i["box"][1] - top) for i in squares if i is not to and abs(i["box"][0] - left) < 4), default=1)
+    at = {(round((i["box"][0] - left) / wide), round((i["box"][1] - top) / high)): i for i in squares}
+    around = {place for place in at if place != (0, 0) and abs(place[0]) <= MOST_BESIDE[0] and abs(place[1]) <= MOST_BESIDE[1]}
+    near = far = (0, 0)
+    while near not in around or far not in around:
+        aside, steps = rng.choice((-1, 1)), []
+        for _ in range(2):
+            column = rng.choice((0, 1, 1, 2, 2, 3, 4, 5))
+            steps.append((aside * column, rng.choice((1, 2)) if not column or rng.random() < 0.2 else 0))
+        near, far = steps[0], tuple(map(sum, zip(*steps)))
+    away = lambda place: max(map(abs, place))
+    farther = sorted(place for place in around - {near, far} if away(place) >= away(far))
+    more = rng.sample(farther, min(len(farther), max(0, count - 2)))
+    return [at[place] for place in (*sorted(more, key=away, reverse=True), far, near)[max(0, 2 - count) :]] if count else []
+
+
 def alike(one: tuple[str, Row], other: tuple[str, Row]) -> bool:
     """Whether two steps set the same thing at the same place, perhaps to different values."""
     what = lambda file, step: (file, step["at"], step.get("command") or step["name"])
@@ -316,6 +341,11 @@ class Person:
         # What has to be read in another file first.
         self.elsewhere: dict[str, Row] = {}
         self.named: list[str] = []
+        self.others: list[int] = []
+        # The names of the rows in which numbers from other files are needed, if somebody could read them there.
+        self.read: set[str] = set()
+        # The columns of other files whose headings have been in view while a number was looked up, by window, sheet and column.
+        self.headed: set[tuple[str, str, int]] = set()
         self.passed: int | None = None
         # The headings by which columns are called, by sheet and column, as long as nobody has looked at them.
         self.headings: dict[tuple[str, int], str] = {}
@@ -1690,26 +1720,17 @@ class Person:
         yield from self.click(entry["box"], f"pick {name}", until or (lambda s: not there(s)))
 
     def read_names(self, entry: Row, listed: list[Row]) -> Moves:
-        """Rests on the square of a color until the screen shows its name, as nobody can tell so small a square from the ones beside it. Half of the time it rests on one of those first.
+        """Rests on the square of a color until the screen shows its name, as nobody can tell so small a square from the ones beside it.
 
-        A name that is on the screen goes away on the next square, but the name of that one only comes after the pointer has moved once more. What happens here depends on the words
-        alone, so that all else stays the same if a session is made again.
+        Before that it rests on up to four others, so that nothing but the name says when to click. Which ones depends on the words alone, so that all else stays the same if a session is
+        made again. A task can say in `others` how many come before each of its colors.
         """
         rng = random.Random(f"{self.request} {entry['name']}")
-        row = sorted((i for i in listed if i["role"] == "list item" and abs(i["box"][1] - entry["box"][1]) < 4), key=lambda i: i["box"][0])
-        at = row.index(entry)
         spot = lambda i: grid(*(rng.uniform(a + (b - a) / 3, b - (b - a) / 3) for a, b in ((i["box"][0], i["box"][2]), (i["box"][1], i["box"][3]))))
-        beside = [i for i in row[max(0, at - 3) : at + 4] if i is not entry]
-        under = [i for i in listed if i["role"] == "list item" and all(a <= p <= b for a, p, b in zip(grid(*i["box"][:2]), self.pointer, grid(*i["box"][2:])))]
-        if not under:
-            if not beside or rng.random() < 0.5:
-                yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
-                return
-            wrong = rng.choice(beside)
-            yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, beside {entry['name']}", slip="color", box=wrong["box"], named=True)
-        x, y = spot(entry)
-        yield from self.do(Hover((x, y)), f"go on to {entry['name']}", box=entry["box"])
-        yield from self.do(Hover((x + rng.choice((-1, 1)), y + rng.choice((-2, 2)))), f"move a little on {entry['name']}, so that its name comes", box=entry["box"], named=True)
+        count = self.others.pop(0) if self.others else rng.randrange(5)
+        for wrong in on_the_way(rng, entry, [i for i in listed if i["role"] == "list item"], count):
+            yield from self.do(Hover(spot(wrong)), f"rest on {wrong['name']}, on the way to {entry['name']}", slip="color", box=wrong["box"], named=True)
+        yield from self.do(Hover(spot(entry)), f"rest on {entry['name']}", box=entry["box"], named=True)
 
     def fill(self, name: str) -> Moves:
         """A box without a filling stays empty when a color is picked on the tool bar, so this takes the dialog."""
@@ -2023,10 +2044,10 @@ class Person:
             yield from self.too_early(wanted, dead["times"]) if dead["how"] == "early" else self.once_more(dead["how"], dead["times"])
         given, self.given = self.given, False
         if name == "formula":
-            yield from self.look_over(args["formula"], at, given)
+            yield from self.look_over(step, at, given)
         elif name == "value" and (after := self.coming) and after.get("name") == "formula" and corners(after["at"])[0] == corners(at)[0] and corners(after["at"])[1] - corners(at)[1] in (1, 2):
             # The heading of a new column. Once it stands there, the formula can be written right away.
-            yield from self.look_over(after["args"]["formula"], at, given)
+            yield from self.look_over(after, at, given)
         if (step.get("command") and name not in VIEWS and name not in WRITTEN_IN or name == "value") and not given and self.slips("undone"):
             yield from self.undone(step)
         if IN_PARTS.match(name) and "also" not in at and not given and self.lacking(at) and self.slips("short"):
@@ -2210,49 +2231,64 @@ class Person:
         box = self.cell(*corners(at)[:2])
         return not box or self.eyes.marked([box[0], box[1], box[2] + BESIDE_CELL, box[3]], WRITING)
 
-    def look_over(self, formula: str, at: Row, given: bool) -> Moves:
-        """Clicks on the first cell of every column that a formula is about, and turns to the last row. Before that nobody can know what they are called and where they end.
-        `given` says that the place for it has been selected from the start. Then it only turns the wheel, unless the last row is many screens away."""
-        parts = [corners({"cells": f"{a}{b}:{c or a}{d or b}"}) for a, b, c, d in CELLS.findall(re.sub('"[^"]*"', "", formula))]
+    def look_over(self, step: Row, at: Row, given: bool) -> Moves:
+        """Looks at the last row and at the first one of the cells that a formula is about. Before that nobody can know where they begin and end.
+        One that is copied into all rows needs the last one too, to know how far.
+
+        A key goes to the end of the table, even if that can be seen already: only then the number of the last row stands beside the formula. `given` says
+        that the place `at`, where somebody writes next, has been selected from the start. Then it only turns the wheel, unless the last row is many
+        screens away.
+        """
+        parts = [corners({"cells": f"{a}{b}:{c or a}{d or b}"}) for a, b, c, d in CELLS.findall(re.sub('"[^"]*"', "", step["args"]["formula"]))]
         if not parts:
             return
         sheet, first = at["sheet"], {}
         for a, b, _, _ in parts:
             first[a] = min(b, first.get(a, b))
-        right, low = max(part[2] for part in parts), max(part[3] for part in parts)
-        place, active = self.eyes.place(), self.now["chosen"]["sheet"] == sheet
-        known = (sheet, low) in self.ends or active and all(self.shown(place, -1, row) for row in (low, low + 1))
-        new = [one for one in first.items() if (sheet, one[0]) not in self.columns]
-        self.columns |= {(sheet, a) for a in first}
-        self.ends.add((sheet, low))
-        if not new and known:
+        column, begin, _, low = max(parts, key=lambda part: part[3])
+        if (into := corners(step["at"]))[1] < into[3]:
+            low = max(low, into[3])
+        new = {a: b for a, b in first.items() if (sheet, a) not in self.columns}
+        ends = begin < low and (sheet, low) not in self.ends
+        if not new and not ends:
             return
+        self.columns |= {(sheet, a) for a in new}
         yield from self.clear()
-        if not active:
+        if self.now["chosen"]["sheet"] != sheet:
             yield from self.reach_cells({"sheet": sheet}, "")
-        a, b = [*first.items()][-1]
-        far = self.far({"cells": f"{letter(a)}{low + 1}"})
-        free = not given or far
-        if not free and not known and corners(at)[1] <= low and not self.shown(self.eyes.place(), -1, max(b - 1, 0)):
-            # From the middle of a table, first down and then up. The other way round it would go up, down and up again.
-            yield from self.bring((a, low, a, low + 1))
-            known = True
-        for a, b in new:
+        place = self.eyes.place()
+        unseen = {a: b for a, b in new.items() if not all(self.shown(place, a, row) for row in (max(b - 1, 0), b))}
+        free = not given or self.far({"cells": f"{letter(column)}{low + 1}"})
+        if ends:
+            self.ends.add((sheet, low))
+            if not (free and (yield from self.go_to_end(sheet, column, begin, low))) and not all(self.shown(place, column, row) for row in (low, low + 1)):
+                yield from self.bring((column, low, column, low + 1), free)
+        for a, b in unseen.items():
             yield from self.bring((a, max(b - 1, 0), a, b), free)
+        for a in new:
             self.headings.pop((sheet, a), None)
-            here = {"sheet": sheet, "cells": f"{letter(a)}{b + 1}"}
-            if free and not covers(self.now["chosen"], here) and not (yield from self.click(self.cell(a, b), "click on the first cell of the column", lambda s, here=here: covers(s["chosen"], here))):
-                raise Stuck("the first cell of the column is not selected")
-        if not self.shown(self.eyes.place(), right, b):
-            yield from self.bring((right, b, right, b), free)
-        place = self.eyes.place(run=[a, b, low])
-        if not known and not self.shown(place, a, low):
-            if free and new and place.get("run") and (far or self.rng.random() < 0.5):
-                yield from self.press("ctrl+down", "go down to the last row", lambda s: covers(s["chosen"], {"sheet": sheet, "cells": f"{letter(a)}{low + 1}"}))
-            else:
-                yield from self.bring((a, low, a, low + 1), free)
         if not free:
             yield from self.bring(corners(at))
+
+    def go_to_end(self, sheet: str, column: int, begin: int, low: int) -> Moves:
+        """Goes to the last row of a table with keys: to the last cell of the sheet, and up from there if a row with a total or some notes follow. Says whether it did.
+
+        It has to show on the screen that the table ends there: the next cell of the column is empty, or its row is called a total.
+        """
+        place = self.eyes.place(run=[column, begin, low], find=TOTALS)
+        right, last = place["used"]
+        total = any(row == low + 1 for some in place["found"].values() for _, row in some)
+        if not low <= last <= low + MOST_KEYS or place["beyond"] != 0 and not total:
+            return False
+        stands = lambda row: lambda s: s["chosen"]["sheet"] == sheet and any(corners({"cells": cells})[1] <= row <= corners({"cells": cells})[3] for cells in s["chosen"]["cells"])
+        yield from self.press("ctrl+end", "go to the last row", lambda s: covers(s["chosen"], {"sheet": sheet, "cells": f"{letter(right)}{last + 1}"}))
+        if not self.shown(self.eyes.place(), 0, last):
+            yield from self.press("home", "go to the beginning of the row, where its name is", lambda s: s["chosen"]["seen"][0] == 0)
+        for row in range(last - 1, low - 1, -1):
+            yield from self.press("up", "go up to the last row of the table", stands(row))
+        if not stands(low)(self.now):
+            raise Stuck("the keys do not go to the last row of the table")
+        return True
 
     def fill_down(self, at: Row) -> Moves:
         """Copies the uppermost cell into the others: at the small square in its corner, or with the command for it."""
@@ -2535,12 +2571,21 @@ class Person:
             self.raised = self.last
 
     def look_up(self, value: Row, says: str) -> Moves:
-        """Selects a number in the file at the front that another file needs, so that it can be told from all the others. Says where it is."""
+        """Selects a number in the file at the front that another file needs, so that it can be told from all the others. Says where it is.
+
+        Somebody who knows the name of its row always searches for it, even if it can be seen already.
+        """
         heading, name = re.findall("“(.*?)”", says)[:2]
+        known = name.casefold() in self.request.casefold() or name in self.read
         if "line" in value:
             n, words = value["line"], str(value["value"])
             text, taken = self.eyes.place(block=n)["text"], lambda s: s["chosen"]["words"].strip() == words
             begin = text.rindex(words)
+            if known and name.casefold() in text.casefold():
+                found = lambda s: s["chosen"]["from"] if s["chosen"]["words"].casefold() == name.casefold() else None
+                yield from self.search(name, found, lambda place: place[0] == n)
+                if (found(self.now) or [None])[0] != n:
+                    raise Stuck("the search does not lead to the line")
             yield from self.turn_to(n, n, marks=(begin, begin + len(words) - 1))
             left, top, right, bottom = self.eyes.place(block=n, letters=[begin + (len(words) - 1) // 2])["letters"][0]
             if taken(self.now):
@@ -2561,13 +2606,30 @@ class Person:
             raise Stuck(f"the number is not there: {at}")
         if self.now["chosen"]["sheet"] != at["sheet"]:
             yield from self.reach_cells({"sheet": at["sheet"]}, "")
-        yield from self.turn_to_heading(corners(at)[0], heading)
-        yield from self.come_near(*corners(at)[:2])
+        if (self.now["title"], at["sheet"], corners(at)[0]) not in self.headed:
+            yield from self.turn_to_heading(corners(at)[0], heading)
+            left, _, right, _ = self.eyes.place()["seen"]
+            self.headed |= {(self.now["title"], at["sheet"], column) for column in range(left, right)}
+        if known:
+            here = lambda cells: corners({"cells": cells[0]})[1] == corners(at)[1]
+            yield from self.search(name, lambda s: s["chosen"]["cells"], here)
+            if not here(self.now["chosen"]["cells"]):
+                raise Stuck("the search does not lead to the row")
+        else:
+            yield from self.come_near(*corners(at)[:2])
         yield from self.bring(corners(at), True)
         there = lambda s: covers(s["chosen"], at)
         if not there(self.now) and not (yield from self.click(self.cell(*corners(at)[:2]), "click on the number" if value["what"] == "number" else "click on what stands there", there)):
             raise Stuck("the cell is not selected")
         return at
+
+    def read_name(self, change: Row, file: str) -> None:
+        """Remembers what the row is called in which a number is needed, if that can be read now."""
+        name, at = re.findall("“(.*?)”", change["place"]["says"])[1], change["place"]["at"][0]
+        if self.now["app"] == "scalc" and self.now["title"].startswith(file.rpartition("/")[2]) and self.now["chosen"]["sheet"] == at["sheet"]:
+            place = self.eyes.place(find=[name])
+            if any(row == corners(at)[1] and self.shown(place, column, row) for column, row in place["found"][name]):
+                self.read.add(name)
 
     def in_view(self, at: Row) -> bool:
         """Whether this part of the file at the front can be read now."""
@@ -2622,7 +2684,7 @@ class Person:
             yield from self.check_on(step)
 
     def task(self, row: Row) -> Moves:
-        self.request, self.given = row["request"], row["begins"] == "selected"
+        self.request, self.given, self.others = row["request"], row["begins"] == "selected", [*row.get("others", ())]
         parts = row["goal"].get("parts", [row["goal"]])
         self.know(row["changes"])
         wanted = self.elsewhere
@@ -2641,11 +2703,14 @@ class Person:
                         yield from self.front(part["file"])
                         if (sheet := todo[0]["at"].get("sheet")) in early:
                             yield from self.to_tab(sheet)
+                    for one in wanted.values():
+                        self.read_name(one, part["file"])
                     yield from self.front(first["value"]["path"])
                     yield from self.look_up(first["value"], first["place"]["says"])
                     known = [step for step in todo if (one := wanted.get(str(step["at"]))) and self.readable(one)]
-                    for other in (one for step in known if (one := wanted[str(step["at"])]) is not first):
-                        yield from self.look_up(other["value"], other["place"]["says"])
+                    for at in dict.fromkeys(str(step["at"]) for step in known):
+                        if (other := wanted[at]) is not first:
+                            yield from self.look_up(other["value"], other["place"]["says"])
                 yield from self.front(part["file"])
                 todo = [step for step in todo if step not in known]
                 while known:
@@ -2688,6 +2753,7 @@ class Person:
         while self.todo:
             file, step = self.todo[0]
             if source := self.elsewhere.get(at := str(step["at"])):
+                self.read_name(source, file)
                 yield from self.front(source["value"]["path"])
                 yield from self.look_up(source["value"], source["place"]["says"])
                 del self.elsewhere[at]

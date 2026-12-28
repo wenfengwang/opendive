@@ -117,7 +117,7 @@ Coordinates are pixels.
 | Command | What happens |
 | --- | --- |
 | `{"type": "computer.click", "at": [x, y], "button": "left", "count": 2}` | `button` is `left`, `right` or `middle`. `count` can be left out. |
-| `{"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}` | Moves the pointer. |
+| `{"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}` | Moves the pointer. It arrives in two inputs: 2 pixels beside the place, and 20 ms later on it. When the pointer goes from one thing with a label to the next, GTK shows the new label only after a second input. |
 | `{"type": "computer.drag", "button": "left", "x": {"absolute": x}, "y": {"absolute": y}}` | Presses the button there and holds it. |
 | `{"type": "computer.release"}` | Lets go. |
 | `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
@@ -153,7 +153,7 @@ python -m voices.speak requests.jsonl CLIPS
 python -m desktops run form_send_en s3_interrupt_en --agent reference --clips CLIPS --out LOGS
 ```
 
-The first command writes down everything the user says in all tasks. [`spoken.json`](spoken.json) has the lines with digits or symbols as they are said aloud. Claude wrote them, so they are for testing only. The second command turns the lines into speech and needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up. The third starts a new desktop for each task and plays the user's voice in real time.
+The first command writes down everything the user says in all tasks. [`spoken.json`](spoken.json) has the lines with digits or symbols as they are said aloud. The second command turns the lines into speech and needs a graphics card; [`speak.py`](../voices/speak.py) says how to set it up. The third starts a new desktop for each task and plays the user's voice in real time.
 
 - `LOGS` gets one log per task. Its `results.jsonl` says for each task whether it was done at the end, how long it took and what `eventlog.check` found.
 - Without names, all tasks run. `--at-once 16` runs 16 of them at a time.

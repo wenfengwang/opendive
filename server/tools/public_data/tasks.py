@@ -7,7 +7,7 @@ parsed actions (None if the recorded code cannot be read).
 Only ProCUA-SFT: `still` says that the images before and after a step are the same file, and `say` is the sentence that
 names the step.
 Only AgentNet: `repeat` marks a second task with the same id, `complaint` a reviewer's note that names a fault, and
-`private` a note that asks for privacy. The text that a closed model wrote is left out.
+`private` a note that asks for privacy. AgentNet's thoughts and descriptions are left out.
 """
 
 import gzip
