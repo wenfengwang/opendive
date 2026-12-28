@@ -98,7 +98,7 @@ python -m moved_icons move  last.jsonl moved/last.jsonl --icons icons.npz --fill
 python -m moved_icons check last.jsonl moved/last.jsonl --icons icons.npz
 ```
 
-`move` draws an order for each session, changes it in all of its pictures, and moves the clicks along. `check` compares both lists: each click has to hit the same icon as before, and nothing beside the dock may be different. Sessions that can't be changed stay as they are, and the output counts them by reason. `icons.npz` holds what each icon looks like. It isn't in this repository, because the icons belong to the programs. [What the program expects of it](../moved_icons/__init__.py) is written there.
+`move` draws an order for each session, changes it in all of its pictures, and moves the clicks along. Up to three icons that the session has nothing to do with also get the dot of a running program. Otherwise the only icon with a dot whose program isn't in front would nearly always be the right one. `check` compares both lists: each click has to hit the same icon as before, and nothing beside the dock may be different. Sessions that can't be changed stay as they are, and the output counts them by reason. `icons.npz` holds what each icon looks like. It isn't in this repository, because the icons belong to the programs. [What the program expects of it](../moved_icons/__init__.py) is written there.
 
 What else to know about this desktop:
 

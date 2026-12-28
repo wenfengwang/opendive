@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from moved_icons.bar import BAR, CELL, FIRST, HIGH, LINE, NAME_HIGH, WIDE, Icons, Stay, bar_of, name_beside
 from moved_icons.lists import check, make, notes_of, without_number
-from moved_icons.session import KINDS, Needs, draw, move, spots
+from moved_icons.session import KINDS, TRASH, Needs, draw, may_run, move, spots
 from PIL import Image
 
 NAMES = ["browser", "files", "calc", "impress", "writer", "settings", "terminal"]
@@ -36,9 +36,11 @@ def window(seed=2):
     return np.kron(np.random.default_rng(seed).integers(60, 250, (HIGH // 40, WIDE // 40, 3)), np.ones((40, 40, 1), int)).astype(np.uint8)
 
 
-def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2):
+def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2, gray=None):
     """The bar beside a window, with dots at open programs, and perhaps a name beside an icon."""
     p = window(seed).astype(np.int16)
+    if gray is not None:
+        p[:] = gray
     p[:, :BAR] = empty = icons.empty["glass"]
     top = FIRST + low
     line = top + CELL * len(NAMES)
@@ -51,10 +53,10 @@ def picture(icons, open_=(), after=("trash",), name=None, low=0, wide=90, seed=2
     if name:
         r = NAME_HIGH / 2
         y, x = np.mgrid[0:NAME_HIGH, 0:wide] + 0.5
-        inside = np.hypot(np.maximum(np.maximum(r - x, x - wide + r), 0), y - r) <= r
+        away = np.hypot(np.maximum(np.maximum(r - x, x - wide + r), 0), y - r)
         box = p[tops[name] + 18 :, BAR:][:NAME_HIGH, :wide]
-        box[inside] = 34
-        box[inside & (abs(y - r) > r - 1)] = 70
+        box[away <= r] = 70
+        box[away <= r - 1] = 34
     return np.clip(p, 0, 255).astype(np.uint8)
 
 
@@ -72,10 +74,15 @@ def icon(place, order):
     return order[int((place[1] * HIGH / 1000 - FIRST) // CELL)]
 
 
+def dotted(bar):
+    return [name for name, is_open in zip([*bar.names, *bar.after], bar.open, strict=True) if is_open]
+
+
 def test_what_is_on_the_bar(icons):
     bar = bar_of(picture(icons, open_=["files"], after=["vlc", "trash"]), icons)
     assert (bar.look, bar.top, bar.names, bar.after) == ("glass", FIRST, NAMES, ["vlc", "trash"])
-    assert [name for name, is_open in zip(bar.names, bar.open) if is_open] == ["files"]
+    assert dotted(bar) == ["files"]
+    assert [bar.cell_at(y + CELL / 2) for y in bar.tops()] == [*range(9)] and bar.cell_at(bar.tops()[-1] + 2 * CELL) is None
     assert bar_of(picture(icons, low=7), icons).top == FIRST + 7
     assert bar_of(np.full((HIGH, WIDE, 3), 128, np.uint8), icons) is None
 
@@ -93,18 +100,123 @@ def test_a_click_a_dot_and_a_box_move_with_the_icon(icons):
     for path, before in (("a", start), ("b", later)):
         bar = bar_of(pictures[path], icons)
         assert bar.names == order and bar.after == ["trash"]
-        assert [name for name, is_open in zip(order, bar.open) if is_open] == (["calc"] if path == "b" else [])
+        assert {*dotted(bar)} == {*note["dots"], *(["calc"] if path == "b" else [])}
         assert np.array_equal(pictures[path][:, BAR:], before[:, BAR:])
     assert old["units"][2]["action"]["CLICK"] == at("calc")
 
 
-def test_everything_after_the_line_moves_together(icons):
-    y = FIRST + CELL * len(NAMES) + LINE + CELL / 2
-    click = {"DOUBLE_CLICK": {"point": [18, round(y * 1000 / HIGH)]}}
-    units, pictures, note = move(session({"screen": "a", "action": json.dumps(click)}), {"a": picture(icons, after=["vlc", "trash"])}, icons, {})
-    moved = json.loads(units[0]["action"])["DOUBLE_CLICK"]["point"][1] * HIGH / 1000
-    assert bar_of(pictures["a"], icons).after == ["vlc", "trash"]
-    assert moved == pytest.approx(y + CELL * (len(note["is"]) - len(NAMES)), abs=2)
+def test_the_programs_after_the_line_change_places_too(icons):
+    line = FIRST + CELL * len(NAMES) + LINE
+    click = lambda cell: {"action": json.dumps({"DOUBLE_CLICK": {"point": [18, round((line + CELL * (cell + 0.5)) * 1000 / HIGH)]}})}
+    pictures = {"a": picture(icons, open_=["vlc", "gimp"], after=["vlc", "gimp", "trash"]), "b": picture(icons, after=["vlc", "gimp", "krita", "trash"])}
+    orders = set()
+    for k in range(6):
+        units, new, note = move(session({"screen": "a", **click(0)}, {"screen": "b", **click(2)}, click(3)) | {"id": f"n{k}"}, pictures, icons, {})
+        first, later = (bar_of(new[path], icons) for path in "ab")
+        assert first.after == [*note["after"], "trash"] and later.after == [*note["after"], "krita", "trash"]
+        assert {*dotted(first)} == {"vlc", "gimp", *note["dots"]}
+        for unit, bar, name in zip(units, (first, later, later), ("vlc", "krita", "trash"), strict=True):
+            place = json.loads(unit["action"])["DOUBLE_CLICK"]["point"]
+            assert [*bar.names, *bar.after][bar.cell_at(place[1] * HIGH / 1000)] == name
+        orders.add((*note["after"],))
+    assert orders == {("vlc", "gimp"), ("gimp", "vlc")}
+
+
+def test_a_new_dot_looks_like_a_real_one(icons):
+    pictures = {"a": picture(icons), "b": picture(icons, open_=["calc"])}
+    notes = {}
+    for k in range(40):
+        _, new, note = move(session({"screen": "a"}, {"screen": "b"}) | {"id": f"n{k}"}, pictures, icons, {})
+        assert {*dotted(bar_of(new["a"], icons))} == {*note["dots"]} and {*dotted(bar_of(new["b"], icons))} == {"calc", *note["dots"]}
+        notes[k] = note, new["a"]
+    assert {len(note["dots"]) for note, _ in notes.values()} == {0, 1, 2, 3}
+    note, new = next(both for both in notes.values() if both[0]["dots"])
+    y = FIRST + CELL * note["is"].index(note["dots"][0])
+    dot = new[y + 30 : y + 38, 2:10].astype(int)
+    around = icons.empty["glass"][y + 30 : y + 38, 2:10]
+    assert (dot[2:6, 2:6] == (233, 84, 32)).all() and (dot[[0, -1]] == around[[0, -1]]).all() and (dot[:, [0, -1]] == around[:, [0, -1]]).all()
+
+
+@pytest.mark.parametrize(("request_", "needed", "can", "cannot"), [
+    ("Make the title bold", {"writer"}, {"browser", "vlc", "gimp", "settings"}, {"calc", "impress", "text-editor", "qpdfview", "files", "mail"}),
+    ("Change the color of the title", {"calc"}, {"browser", "vlc"}, {"gimp", "writer", "files"}),
+    ("Put the song that I like into the playlist", {"writer"}, {"kstars"}, {"vlc", "rhythmbox", "files"}),
+    ("把字体改成黑体", {"impress"}, {"browser", "vlc"}, {"settings", "terminal", "calc"}),
+    ("Rename the budget to Old Budget", {"files"}, {"vlc", "browser"}, {"terminal", "calc", "text-editor"}),
+    ("Turn on the hot corner", {"settings"}, {"vlc", "kstars"}, {"browser", "terminal", "files", "mail"}),
+    ("Open Holiday in Pictures", {"files"}, {"kstars"}, {"gimp", "vlc"}),
+    ("Turn off the outline of the subtitles", {"vlc"}, {"mail", "terminal"}, {"impress", "writer"}),
+    ("Set the artist of this song to The Night Owls", {"vlc"}, {"mail", "writer"}, {"tellico", "browser"}),
+    ("把清单移到回收站", {"files"}, {"browser", "vlc"}, {"mail"}),
+])
+def test_which_programs_can_get_a_dot(request_, needed, can, cannot):
+    found = may_run(session(request=request_), needed | {"trash"})
+    assert found >= can and not found & (cannot | needed | TRASH)
+
+
+@pytest.mark.parametrize(("request_", "clicked", "can", "cannot"), [
+    ("Make the column wider", "calc", {"mail", "kstars", "vlc", "browser"}, {"writer"}),
+    ("Delete the folder Family Trips", "files", {"browser", "kstars", "vlc"}, {"mail"}),
+    ("Show me The Old Lighthouse", "calibre", {"kstars"}, {"mail", "vlc", "gimp", "settings"}),
+    ("Show me Bread and Stone", "calibre", {"kstars"}, {"mail"}),
+    ("Save the session when I leave", "krita", set(), ALL),
+])
+def test_the_user_says_which_icon_is_meant(request_, clicked, can, cannot):
+    """If not, only programs that hardly any request fits get a dot, or none."""
+    found = may_run(session(request=request_), {clicked}, {clicked})
+    assert found >= can and not found & {*cannot}
+
+
+def test_what_is_looked_up_could_be_in_a_mail():
+    request = "Put the total from the budget file into cell B3"
+    assert may_run(session(request=request), {"files"}, {"files"}) > {"mail", "browser"}
+    found = may_run(session(request=request, functions=["look up"]), {"files"}, {"files"})
+    assert found and not found & {"mail", "browser"}
+
+
+@pytest.mark.parametrize(("request_", "needed"), [
+    ("Go back to the other window", {"writer"}),
+    ("把别的窗口都关掉", {"writer"}),
+    ("Please put this in the trash", {"files"}),
+    ("把它删掉", {"files"}),
+    ("Make the title bold", {"writer", "?"}),
+])
+def test_no_dot_if_another_program_could_be_right(request_, needed):
+    assert not may_run(session(request=request_), needed)
+
+
+def test_no_dots_where_they_would_show(icons):
+    """Not if the user has chosen another color for the desktop, and not in a session that looks at all running programs at once."""
+    blue = picture(icons, open_=["calc"])
+    y = FIRST + CELL * NAMES.index("calc")
+    blue[y + 30 : y + 36, 4:8] = 0, 115, 229
+    for k in range(20):
+        assert not move(session({"screen": "a"}) | {"id": f"n{k}"}, {"a": blue}, icons, {})[2]["dots"]
+        for action in ({"PRESS": "alt+tab"}, {"CLICK": [10, 10]}, {"CLICK": [18, 960]}):
+            assert not move(session({"screen": "a", "action": action}) | {"id": f"n{k}"}, {"a": picture(icons)}, icons, {})[2]["dots"]
+    # A program with two windows has two dots.
+    two = picture(icons)
+    two[y + 22 : y + 28, 4:8] = two[y + 38 : y + 44, 4:8] = 233, 84, 32
+    assert any(move(session({"screen": "a"}) | {"id": f"n{k}"}, {"a": two}, icons, {})[2]["dots"] for k in range(20))
+
+
+def test_a_session_with_an_order_of_its_own_only_gets_dots(icons):
+    p = picture(icons, open_=["calc"], name="calc")
+    y = FIRST + CELL * NAMES.index("terminal")
+    p[y + 14 : y + 54, 15:55] = p[y + 14 : y + 54, 15:55][::-1]
+    assert bar_of(p, icons).names[-1] is None
+    one = session({"screen": "a", "action": {"CLICK": at("calc")}}, dock=["calc.desktop"], request="Make the column bold")
+    dots = []
+    for k in range(30):
+        try:
+            units, new, note = move(one | {"id": f"n{k}"}, {"a": p}, icons, {})
+        except Stay as why:
+            assert "nothing to add" in str(why)
+            continue
+        assert units == one["units"] and note["was"] == note["is"] and {*dotted(bar_of(new["a"], icons))} == {"calc", *note["dots"]}
+        assert np.array_equal(new["a"][:, 10:], p[:, 10:])
+        dots += note["dots"]
+    assert {"settings", "browser"} == {*dots}
 
 
 def test_a_name_moves_with_its_icon_and_shows_what_was_under_it(icons):
@@ -116,6 +228,13 @@ def test_a_name_moves_with_its_icon_and_shows_what_was_under_it(icons):
     free = np.ones((HIGH, WIDE), bool)
     free[:, :BAR] = free[top : top + NAME_HIGH, BAR : end + 3] = False
     assert np.array_equal(pictures["b"][free], plain[free])
+
+
+@pytest.mark.parametrize("gray", [None, 0, 34, 69, 70, 255])
+def test_where_a_name_ends(icons, gray):
+    for wide in (56, 90, 255):
+        p = picture(icons, name="writer", wide=wide, gray=gray)
+        assert name_beside(p, bar_of(p, icons))[2] == BAR + wide - 1
 
 
 def test_a_name_that_no_picture_of_the_session_explains(icons):
@@ -133,7 +252,6 @@ def test_a_name_that_no_picture_of_the_session_explains(icons):
 
 
 @pytest.mark.parametrize(("units", "info", "why"), [
-    ([{"screen": "a"}], {"dock": ["files"]}, "an order of its own"),
     ([{"screen": "a", "action": {"CLICK": {"point": [18, 50], "button": "right"}}}], {}, "right click"),
     ([{"screen": "a", "action": {"CLICK": [18, round((FIRST + CELL * 9) * 1000 / HIGH)]}}], {}, None),
 ])
@@ -160,6 +278,11 @@ def test_the_draw():
     assert all("files" in order and 5 <= len(order) <= 13 and len({*order}) == len(order) for order in orders)
     assert {len(order) for order in orders} == {*range(5, 14)}
     assert {order.index("files") for order in orders} >= {*range(10)}
+    # If there have to be enough programs that can get a dot, only as many icons as needed are different.
+    for k, order in enumerate(orders):
+        other = draw(session(request="Open it") | {"id": f"n{k}"}, 0, NAMES, {"files"}, {"trash"}, ALL, 13, {"kstars", "marble", "step", "browser"}, 2)
+        there = lambda some: sum(name in {"kstars", "marble", "step", "browser"} for name in some)
+        assert there(other) >= 2 and sum(a != b for a, b in zip(order, other, strict=True)) == max(0, 2 - there(order))
     # Another program for the same thing could be right as well.
     assert not any("xarchiver" in order for order in orders)
     assert not any("rhythmbox" in draw(session(request="Play a song") | {"id": f"n{k}"}, 0, NAMES, set(), {"trash"}, ALL, 13) for k in range(200))
@@ -204,6 +327,12 @@ def test_a_list(written, icons, tmp_path):
     assert check(old, new, icons, 2) == (notes, {})
     text = new.read_text()
     assert make(old, new, icons, fills, [], 2) == notes and new.read_text() == text
+    # What this list doesn't show can still come from another one later.
+    there = tmp_path / "there.webp"
+    Image.fromarray(picture(icons, seed=3)).save(there, lossless=True, method=0)
+    more = there.with_suffix(".jsonl")
+    more.write_text(json.dumps(session({"screen": there.name}) | {"id": "there"}))
+    assert "stays" not in make(old, new, icons, fills, [more], 2)[2]
     with pytest.raises(SystemExit, match="already"):
         make(new, tmp_path / "third" / "list.jsonl", icons, None, [], 1)
 
@@ -214,6 +343,7 @@ def test_a_list(written, icons, tmp_path):
     (lambda s, root: s["info"].update(request="Open it"), "something else has changed"),
     (lambda s, root: _paint(root / s["units"][0]["screen"], (500, 900)), "something outside the bar has changed"),
     (lambda s, root: _paint(root / s["units"][0]["screen"], (FIRST + 20, 20)), "other icons than drawn"),
+    (lambda s, root: _dot(root / s["units"][0]["screen"]), "other dots than drawn"),
 ])
 def test_the_check_finds_what_is_wrong(written, icons, spoil, found):
     old, new = written({"plain": picture(icons)}, {"click": [shown("plain"), {"action": {"CLICK": at("files")}}]})
@@ -230,6 +360,13 @@ def _paint(path, place):
     p = np.array(Image.open(path).convert("RGB"))
     y, x = place
     p[y : y + 40, x : x + 40] = np.roll(p[y : y + 40, x : x + 40], 9, 0)
+    Image.fromarray(p).save(path, lossless=True, method=0)
+
+
+def _dot(path):
+    """One more dot in a saved picture, or one less."""
+    p = np.array(Image.open(path).convert("RGB"))
+    p[FIRST + 30 : FIRST + 38, 2:10] = GLASS if np.ptp(p[FIRST + 30 : FIRST + 38, 2:10], axis=2).max() > 60 else (233, 84, 32)
     Image.fromarray(p).save(path, lossless=True, method=0)
 
 
