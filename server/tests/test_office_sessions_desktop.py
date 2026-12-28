@@ -115,6 +115,18 @@ def test_a_search_leaves_nothing_selected_where_it_began(ada):  # noqa: F811
             assert eyes.look()["chosen"]["cells"] == ["A{0}:A{0}".format(tab["top"] + 7)]
 
 
+def test_a_click_into_the_box_beside_the_formula_selects_all_of_it(ada):  # noqa: F811
+    with Desktop(Ubuntu(for_training=True)) as desktop:
+        Started(desktop, task(ada, "supplier orders", ORDERS | {"cells": "C30", "row": 20}, step({"sheet": "Orders", "cells": "A1"}, "Bold")), ada.parent)
+        with Eyes(desktop) as eyes:
+            field = lambda: next(tool for tool in eyes.look()["tools"] if tool.get("text") == "C30")
+            assert not field()["focused"] and not field()["all"]
+            left, top, right, bottom = field()["box"]
+            desktop.act({"type": "computer.click", "at": [(left + right) // 2, (top + bottom) // 2], "button": "left", "count": 1})
+            calm(desktop)
+            assert field()["focused"] and field()["all"] and eyes.marked(field()["box"])
+
+
 def test_a_recording_becomes_a_session_that_the_training_can_read(ada, known, tmp_path):  # noqa: F811
     codec = Codec(ByteTokenizer(), Settings(max_output=400, max_speech=100))
     sound, words = np.zeros(13 * 16000, np.int16), [{"t": 0.1, "end": 0.3, "text": "Do"}, {"t": 12.1, "end": 12.3, "text": "it"}, {"t": 12.4, "end": 12.6, "text": "now"}]

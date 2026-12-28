@@ -1631,13 +1631,16 @@ class Person:
         left, top, right, bottom = box
         if any(i["role"] == "spin button" for i in here):
             right -= STEP_BUTTONS
-        # The first field of a window that has just opened is often selected already, so that one can write at once.
-        ready = any(i.get("focused") and i.get("all") for i in here) and self.eyes.marked(box)
+        # The first field of a window that has just opened is often selected already, so that one can write at once. A click into the box beside the formula selects all of it.
+        chosen = lambda: any(i.get("focused") and i.get("all") for i in fields(self.now) if i["box"][:2] == box[:2]) and self.eyes.marked(box)
+        ready = chosen()
 
-        def enter() -> Moves:
+        def enter(select: bool = False) -> Moves:
             yield from self.click([left, top, right, bottom], "click into the field", near=0.15, whole=box)
             if elsewhere():
                 yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1, whole=box)
+            if select and not chosen():
+                yield from self.press("ctrl+a", "select what stands in the field")
 
         for attempt in range(3):
             if not attempt and ready:
@@ -1646,11 +1649,11 @@ class Person:
                 yield from enter()
             elif not attempt and held(self.now) and self.slips("field"):
                 yield from enter()
-                yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
-                yield from self.press("ctrl+a", "select what stands in the field")
+                if not chosen():
+                    yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
+                    yield from self.press("ctrl+a", "select what stands in the field")
             elif attempt or self.rng.random() < 0.5:
-                yield from enter()
-                yield from self.press("ctrl+a", "select what stands in the field")
+                yield from enter(select=True)
             else:
                 yield from self.click([left, top, right, bottom], "select what stands in the field", count=3, near=0.15, whole=box)
                 if elsewhere():

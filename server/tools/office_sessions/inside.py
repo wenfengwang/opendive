@@ -301,7 +301,7 @@ def tools(root, down):
                 if where and "shown" in held:
                     one = {"bar": name, "index": index, "name": item.get_name(), "role": item.get_role_name(), "box": where, **{k: True for k in ("on", "checked") if k in held}}
                     if one["role"] == "panel" and (field := first(item, {"text"}, 8, set())):
-                        one |= {"text": words(field), "box": box(field), "focused": "focused" in states(field)}
+                        one |= {"text": words(field), "box": box(field), "focused": "focused" in states(field), "all": all_chosen(field)}
                         arrow = first(item, {"toggle button"}, 8, set())
                         one["arrow"] = box(arrow) if arrow else None
                     out.append(one)

@@ -771,16 +771,17 @@ def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
 
 
 def test_it_writes_over_what_stands_in_a_field():
-    office = SmallOffice(used=(3, 80))
-    moves = [move.action for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="B 70"), seed=next(s for s in range(50) if "go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), s))))]
-    written = next(n for n, action in enumerate(moves) if isinstance(action, TypeText))
-    assert moves[written - 1] == Press("ctrl+a") or moves[written - 1].count == 3
+    for planned, more in (((), {("select what stands in the field", 3)}), (("field",), set())):
+        some = [work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), seed, planned) for seed in range(50)]
+        some = [move for moves in some if "go there" in what(moves) for move, _ in moves[: what(moves).index("go there")]]
+        assert {(move.what, getattr(move.action, "count", 0)) for move in some} == {("click into the field", 1), ("write the new value", 0)} | more
     for seed in range(10):
         office = SmallOffice()
         office.height = ""
         moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
         moves = work(SmallOffice(), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed)
+        assert what(moves)[what(moves).index("write the new value") - 1] == "select what stands in the field"
         assert all(move.action.point[0] * 1.92 < 830 for move, _ in moves if "field" in move.what and isinstance(move.action, Click))
         ready = what(work(SmallOffice(ready=True), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert ready[ready.index("write the new value") - 1].endswith("Height...")

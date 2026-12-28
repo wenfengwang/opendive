@@ -55,7 +55,7 @@ class SmallOffice:
         self.looks, self.undo, self.given = {}, [], []
         self.tabs, self.sheet, self.chosen, self.top, self.left = ("One", "Two"), "One", [(0, 0, 0, 0)], 0, 0
         self.menus, self.window, self.deck, self.typed, self.field, self.sought, self.more, self.sticky = [], None, "Properties", "", None, None, False, False
-        self.pointer, self.commands, self.height, self.name, self.colors = (0, 0), [], "0.45 cm", "One", []
+        self.pointer, self.commands, self.height, self.name, self.colors, self.whole = (0, 0), [], "0.45 cm", "One", [], False
 
     def screen(self):
         seen = [self.sheet, self.chosen, self.top, self.left, self.menus, self.window, self.deck, self.typed, self.height, self.name, self.tabs, sorted(self.looks.items()), self.words]
@@ -68,7 +68,7 @@ class SmallOffice:
         bar = [{"name": name, "box": [80 + 90 * n, 66, 150 + 90 * n, 86], "selected": bool(self.menus) and self.menus[0][0] == name} for n, name in enumerate(MENUS)]
         menus = [[{"name": name, "box": box, "on": name not in map(shown, self.gray), "more": bool(more)} for name, box, _, more in self.entries(depth)] for depth in range(len(self.menus))]
         tools = [{"bar": bar, "index": n, "name": shown(c), "role": "push button", "on": c not in self.gray, "box": [80 + 60 * n, 100 + 30 * line, 104 + 60 * n, 124 + 30 * line]} for line, (bar, some) in enumerate(BARS.values()) for n, c in enumerate(some)]
-        tools.append({"bar": "Formula", "index": 0, "name": "", "role": "text", "on": True, "box": [80, 164, 160, 180], "text": self.field if self.field is not None else names[0].partition(":")[0] if len({*names[0].split(":")}) == 1 else names[0]})
+        tools.append({"bar": "Formula", "index": 0, "name": "", "role": "text", "on": True, "box": [80, 164, 160, 180], "text": self.field if self.field is not None else names[0].partition(":")[0] if len({*names[0].split(":")}) == 1 else names[0], "focused": self.field is not None, "all": self.whole})
         tools += [{"bar": "Find", "index": 0, "name": "Find Values", "role": "text", "on": True, "box": [80, 1000, 300, 1020], "text": self.sought}] if self.sought is not None else []
         side = [{"role": "toggle button", "name": shown(c), "on": True, "box": [1700, 200 + 40 * n, 1724, 224 + 40 * n]} for n, c in enumerate(self.side)]
         items = [{"role": "push button", "name": name, "box": [700 + 100 * n, 700, 780 + 100 * n, 724], "on": True} for n, name in enumerate(("OK", "Cancel"))]
@@ -181,7 +181,7 @@ class SmallOffice:
             self.menus = [(head,)]
         elif tool := next((t for t in (*look["tools"], *look["side"]) if inside(t["box"])), None):
             if tool.get("text") is not None:
-                self.field = tool["text"]
+                self.field, self.whole = tool["text"], tool["bar"] == "Formula"
             elif tool["name"] == "BackgroundColor":
                 self.colors = [{"role": "list item", "name": name.format(color), "box": [270 + 20 * n, 200 + 40 * line, 288 + 20 * n, 218 + 40 * line]} for line, name in enumerate(("{}", "Light {} 4", "Light {} 3")) for n, color in enumerate(PALETTE)]
             elif tool["on"]:
@@ -235,7 +235,7 @@ class SmallOffice:
         elif self.window:
             self.height = command["text"]
         elif self.field is not None:
-            self.field = command["text"]
+            self.field, self.whole = command["text"], False
         elif self.sought is not None:
             self.sought = command["text"]
         else:
