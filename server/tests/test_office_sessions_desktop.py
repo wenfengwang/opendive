@@ -2,7 +2,9 @@
 
 import json
 import random
+import shutil
 import wave
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -91,6 +93,32 @@ def test_a_task_that_changes_no_file_is_done_when_libreoffice_shows_what_was_ask
                     hurry(desktop, person, person.find(wish))
             done.append(started.look())
     assert [found["done"] for found in done] == [False, True], done
+
+
+@pytest.mark.parametrize("at, beside, way", [([1500, 300], False, "open the file on the desktop"), ([1500, 300], True, "open the file on the desktop"), ([400, 500], False, "open the file")])
+def test_a_file_is_opened_on_the_desktop_unless_a_window_covers_its_icon(ada, known, tmp_path, at, beside, way):  # noqa: F811
+    shutil.copytree(ada, tmp_path / "en000")
+    old = of_kind(ada, "supplier orders")
+    file = f"Desktop/{Path(old).name}"
+    (tmp_path / "en000/home/Desktop").mkdir(exist_ok=True)
+    (tmp_path / "en000/home" / old).rename(tmp_path / "en000/home" / file)
+    row = task(ada, "supplier orders", ORDERS, step({"sheet": "Orders", "cells": "H5"}, "value", value="0042"))
+    start = {"open": [{"file": of_kind(ada, "warehouse report"), "at": {"paragraphs": [0, 0]}}]} if beside else {"folder": ""}
+    row, done = row | {"goal": row["goal"] | {"file": file}, "start": start}, []
+    with Desktop(Ubuntu(for_training=True)) as desktop:
+        started = Started(desktop, row, tmp_path)
+        with Eyes(desktop) as eyes:
+            eyes.ask("arrange", icons={Path(file).name: at})
+            if beside:
+                name = eyes.ask("icons")[Path(file).name]["name"]
+                # The window manager chooses the first place of a window that has been maximised, whatever the program asks for.
+                for _ in range(2):
+                    eyes.ask("dress", box=[name[0] - 1002, 200, 1000, 700])
+                    calm(desktop)
+                assert 0 <= name[0] - eyes.look()["frame"][2] < 5
+            person = Person(eyes, known, random.Random(1))
+            hurry(desktop, person, person.task(row), seen=lambda move, *_: done.append(move.what))
+        assert started.look()["done"] and way in done, done
 
 
 def test_a_row_or_a_column_can_be_seen_if_nothing_of_it_is_cut_off(ada):  # noqa: F811

@@ -2530,8 +2530,16 @@ class Person:
         shown = self.eyes.ask("files")
         return next((i for i in shown["items"] if i["role"] in ("canvas", "table cell") and re.match(rf"{re.escape(name)}(\s|$)", i["name"]) and i["box"][3] < shown["box"][3] - 30), None)
 
+    def uncovered(self, file: str) -> Box | None:
+        """The icon of a file that lies on the desktop, if no window covers any of it or of the name below it."""
+        folder, _, title = file.rpartition("/")
+        if folder != "Desktop" or not (icon := self.eyes.ask("icons").get(title)):
+            return None
+        windows = [self.now.get("frame"), (self.now.get("terminal") or {}).get("box"), self.eyes.ask("files")["box"], *(w["box"] for w in self.now["windows"])]
+        return None if any(w and left < w[2] and w[0] < right and top < w[3] and w[1] < bottom for w in windows for left, top, right, bottom in icon.values()) else icon["picture"]
+
     def open(self, file: str) -> Moves:
-        """Opens a file. The request does not say where it is, so one that is not in view is searched for by its name."""
+        """Opens a file. The request does not say where it is. One that is not in view, neither in the file manager nor on the desktop, is searched for by its name."""
         folder, _, title = file.rpartition("/")
         shown = loaded = math.inf
 
@@ -2543,7 +2551,14 @@ class Person:
             loaded = min(loaded, s["t"] if title in s["open"] else math.inf)
             return own and s["front"] or not s["front"] and s["t"] - shown > UNFOCUSED or s["t"] - loaded > BEHIND
 
-        if not (self.now["manager"] and self.now["manager"]["front"]):
+        front = self.now["manager"] and self.now["manager"]["front"]
+        if not (front and self.listed(title)) and (icon := self.uncovered(file)):
+            yield from self.clear()
+            # A window takes clicks up to 10 pixels beside it, to change its size. This one lands at least 16 pixels inside the picture.
+            yield from self.click(icon, "open the file on the desktop", there, near=0.25, patience=OPENING, drawn=True, count=2)
+            yield from self.opened(file)
+            return
+        if not front:
             yield from self.clear()
             if folder == "Documents" and self.now["app"] and self.rng.random() < 0.5:
                 yield from self.dialog(OPEN[self.now["app"]])
@@ -2564,8 +2579,12 @@ class Person:
         left, top, right, bottom = entry["box"]
         spot = [left, top, right, bottom] if entry["role"] == "canvas" else [left, top, min(right, left + 7 * len(title)), bottom]
         yield from self.click(spot, "open the file", there, near=0.15, patience=OPENING, drawn=True, count=2)
+        yield from self.opened(file)
+
+    def opened(self, file: str) -> Moves:
+        """The window of a file that has just been opened can also come up behind the file manager."""
+        title = file.rpartition("/")[2]
         yield from self.awake(title)
-        # Its window can also come up behind the file manager.
         if title in self.now["open"] and self.now["manager"] and self.now["manager"]["front"]:
             yield from self.front(file)
 
