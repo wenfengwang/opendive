@@ -1,0 +1,143 @@
+name: Try the Mac program on a Mac
+
+on:
+  push:
+    branches:
+      - mac-trial
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macos-26
+            xcode: /Applications/Xcode_26.6.app
+          - system: xcode-27
+            xcode: /Applications/Xcode_27.2.app
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the two packages that the script needs
+        run: python -m pip install numpy pillow
+
+      - name: What this Mac is
+        if: always()
+        timeout-minutes: 2
+        run: |
+          sw_vers
+          swift --version
+          system_profiler SPDisplaysDataType | grep -i "resolution\|looks like\|hz\|retina" || true
+          swift trial/modes.swift || true
+          /usr/bin/python3 --version
+          for one in "$HOME"/* "$HOME"/.[a-zA-Z]*; do [ "${one##*/}" = Library ] || printf '%s %s\n' "$(find "$one" 2>/dev/null | wc -l)" "${one##*/}"; done | sort -rn | head -12
+
+      - name: Give the screen the size of the exam
+        if: always()
+        timeout-minutes: 2
+        run: swift trial/modes.swift 1920 1080 | grep "now\|changed\|no such"
+
+      - name: Build the program
+        if: always()
+        timeout-minutes: 5
+        working-directory: server/tools/desktops/mac_program
+        run: |
+          swift build -c release
+          to="$HOME/Library/MacDesktop/MacDesktop.app/Contents/MacOS"
+          mkdir -p "$to"
+          cp "$(swift build -c release --show-bin-path)/MacDesktop" "$to/"
+
+      - name: Build it with the command line tools alone
+        if: always()
+        timeout-minutes: 5
+        working-directory: server/tools/desktops/mac_program
+        run: DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release --scratch-path /tmp/tools-alone 2>&1 | tail -15
+
+      - name: Pictures
+        if: always()
+        timeout-minutes: 2
+        run: python trial/try_mac.py pictures
+
+      - name: Typing
+        if: always()
+        timeout-minutes: 3
+        run: python trial/try_mac.py typing
+
+      - name: Mouse
+        if: always()
+        timeout-minutes: 3
+        run: python trial/try_mac.py mouse
+
+      - name: Windows
+        if: always()
+        timeout-minutes: 3
+        run: python trial/try_mac.py windows
+
+      - name: Terminal
+        if: always()
+        timeout-minutes: 3
+        run: python trial/try_mac.py terminal
+
+      - name: Put a home folder back
+        if: always()
+        timeout-minutes: 4
+        run: python trial/try_mac.py reset
+
+      - name: Install the programs
+        if: always()
+        timeout-minutes: 9
+        run: |
+          begun=$SECONDS
+          PATH="/usr/bin:$PATH" sh -x server/tools/desktops/mac_program/programs.sh 2>&1 | grep -v "persistent-apps" | tail -70
+          echo "it ended with ${PIPESTATUS[0]} after $((SECONDS - begun)) s"
+
+      - name: The programs
+        if: always()
+        timeout-minutes: 7
+        run: python trial/try_mac.py programs
+
+      - name: LibreOffice
+        if: always()
+        timeout-minutes: 5
+        run: python trial/try_mac.py office
+
+      - name: A file in Documents
+        if: always()
+        timeout-minutes: 2
+        run: python trial/try_mac.py documents
+
+      - name: install.sh, up to what only a user can allow
+        if: always()
+        timeout-minutes: 4
+        run: |
+          sh server/tools/desktops/mac_program/install.sh 7070
+          sleep 5
+          launchctl print "gui/$(id -u)/dev.opendive.mac-desktop" | grep "state\|runs\|last exit" || true
+          launchctl bootout "gui/$(id -u)/dev.opendive.mac-desktop" || true
+          python trial/try_mac.py installed
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.system }}
+          path: /tmp/trial-out
+          retention-days: 1
+
+      - name: Whole tasks in the real home folder
+        if: always()
+        timeout-minutes: 8
+        run: python trial/try_mac.py whole
