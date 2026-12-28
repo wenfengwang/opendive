@@ -52,3 +52,7 @@ jobs:
 
       - name: Test
         run: swift test
+
+      - name: Test the program that makes a Mac a desktop for the exams
+        working-directory: server/tools/desktops/mac_program
+        run: swift test

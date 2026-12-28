@@ -135,6 +135,13 @@ class Desktop:
     `facts` turns the state of the application into what the log keeps of it. `pointer` is whether the screenshots show the mouse pointer.
     """
 
+    home = "/home/user"
+    python: tuple[str, ...] = ("python3", "-I")
+    folder_opener: tuple[str, ...] = ("nautilus",)
+    office_opener: tuple[str, ...] = ("soffice",)
+    err = ERR_SECONDS
+    Stopped: type[Exception] = RuntimeError
+
     def __init__(self, app: App, facts: Callable[[dict[str, Any]], dict[str, Any]] = dict, *, pointer: bool = False):
         self.app, self.facts, self.pointer = app, facts, pointer
         self._lock = threading.Lock()
@@ -158,9 +165,22 @@ class Desktop:
         self._ready: Future[float] = Future()
         self._broken: Exception | None = None
 
-        self.name = f"opendive-desktop-{secrets.token_hex(4)}"
         self._stderr = tempfile.TemporaryFile()
         self._socket, theirs = socket.socketpair()
+        self._process = self._open(theirs)
+        theirs.close()
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+        try:
+            self._greet()
+            self._ready.result(START_SECONDS)
+        except BaseException:
+            self.close()
+            raise
+
+    def _open(self, connection: socket.socket) -> subprocess.Popen:
+        """Starts the desktop with this connection to its program. What the process says goes into `_stderr`."""
+        self.name = f"opendive-desktop-{secrets.token_hex(4)}"
         folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
         if isinstance(self.app, WebApp) and self.app.data:
             folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
@@ -177,21 +197,31 @@ class Desktop:
         mounts += [arg for place in writable for arg in ("--tmpfs", f"{place}:rw,size=1g,mode=1777")]
         run = ["run", "--rm", "--pull", "never", "--name", self.name, "--hostname", "desktop", *ISOLATION, *LIMITS,
                "--log-driver", "none", "--preserve-fds=1", *mounts, image(IMAGES / kind, stage), "python3", "-I", "-c", "import sys; sys.path.insert(0, '/tools'); from desktops.inside import main; main()"]
-        self._process = podman(*run, connection=theirs.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
-        theirs.close()
-        self._reader = threading.Thread(target=self._read, daemon=True)
-        self._reader.start()
+        return podman(*run, connection=connection.fileno(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
 
+    def _greet(self) -> None:
         specs = {}
         if isinstance(self.app, WebApp):
             specs = {key: world.SPECS[key] for key in parse_qs(self.app.query).get("s", []) if key in world.SPECS}
-        try:
-            with self._lock:
-                self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs, "pointer": self.pointer})
-            self._ready.result(START_SECONDS)
-        except BaseException:
-            self.close()
-            raise
+        with self._lock:
+            self._tell({"app": type(self.app).__name__, "fields": asdict(self.app), "specs": specs, "pointer": self.pointer})
+
+    def kill(self) -> subprocess.Popen:
+        """Ends the desktop at once. Whoever waits for something from it gets an error."""
+        return podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def run(self, *command: str, data: bytes = b"") -> bytes:
+        """What a command prints that gets `data` as its input and is run by the user in the home folder. For setting a task up and checking it, never for a model."""
+        run = podman("exec", "-i", "--workdir", self.home, self.name, *command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with in_time(run):
+            out, err = run.communicate(data)
+        if run.returncode:
+            raise RuntimeError(f"{command[0]} failed: {err.decode(errors='replace')[-800:]}")
+        return out
+
+    def shortcut(self, *keys: str) -> list[str]:
+        """The keys that do here what these do on Ubuntu."""
+        return [*keys]
 
     def reset(self) -> None:
         """Throws the desktop away and starts a new one, so nothing of what was done stays."""
@@ -211,7 +241,7 @@ class Desktop:
         try:
             self._process.wait(STOP_SECONDS)
         except subprocess.TimeoutExpired:
-            killing = podman("kill", self.name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            killing = self.kill()
             with in_time(self._process), in_time(killing):
                 killing.wait()
                 self._process.wait()
@@ -294,7 +324,7 @@ class Desktop:
                 raise RuntimeError("an action is still running")
             self._actions.clear()
             self._logged = None
-            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=ERR_SECONDS, pointer=self.pointer, **extra)
+            self._log = Recorder(path, episode=episode, task=task, agent=agent, err=self.err, pointer=self.pointer, **extra)
             self._log_state(time.monotonic(), self._unseen)
             return self._log
 
@@ -325,12 +355,12 @@ class Desktop:
         if self._log:
             self._log.write(event, self._log.at(t), **fields, **({} if err is None else {"err": round(err, 6)}))
 
-    def _tell(self, message: dict[str, Any]) -> None:
+    def _tell(self, message: dict[str, Any], data: bytes = b"") -> None:
         if self._broken:
             raise self._broken
         # When the container has just died, the reader finds out why and tells everyone who waits.
         with suppress(OSError):
-            self._socket.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n")
+            self._socket.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n" + data)
 
     def _read(self) -> None:
         error = None
@@ -338,9 +368,9 @@ class Desktop:
             try:
                 while line := lines.readline():
                     message = json.loads(line)
-                    pixels = lines.read(3 * prod(message["size"])) if "size" in message else b""
+                    data = lines.read(self._follows(message))
                     with self._lock:
-                        self._handle(message, pixels)
+                        self._handle(message, data)
             except ConnectionError:
                 pass
             except Exception as problem:
@@ -348,10 +378,18 @@ class Desktop:
         self._process.wait()
         self._stderr.seek(0)
         with self._lock:
-            self._broken = error or RuntimeError(f"the desktop has stopped\n{self._stderr.read()[-2000:].decode(errors='replace')}")
-            for waiting in (self._ready, *self._screens.values(), *(a.result for a in self._actions.values())):
+            self._broken = error or self.Stopped(f"the desktop has stopped\n{self._stderr.read()[-2000:].decode(errors='replace')}")
+            for waiting in self._awaited():
                 if not waiting.done():
                     waiting.set_exception(self._broken)
+
+    def _awaited(self) -> list[Future]:
+        return [self._ready, *self._screens.values(), *(a.result for a in self._actions.values())]
+
+    @staticmethod
+    def _follows(message: dict[str, Any]) -> int:
+        """How many bytes come after the line of this message."""
+        return 3 * prod(message["size"]) if "size" in message else 0
 
     def _handle(self, message: dict[str, Any], pixels: bytes) -> None:
         now = time.monotonic()

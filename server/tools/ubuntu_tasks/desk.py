@@ -32,7 +32,9 @@ from .compare import differences, heard, same, settled
 from .switches import UNTOUCHED
 
 HERE = Path(__file__).parent
-CODE = (HERE / "inside.py").read_text(encoding="utf-8")
+CODE, STEPS = ((HERE / name).read_text(encoding="utf-8") for name in ("inside.py", "office.py"))
+# What inside.py has LibreOffice listen to.
+PIPE = "opendive-tasks"
 OFFICE = ("xlsx", "docx", "pptx")
 # As the button at the side of the screen starts it.
 BROWSER = ["/usr/bin/google-chrome", "--remote-debugging-port=1337"]
@@ -61,13 +63,8 @@ def fitted(file: str, steps: list[Row], wanted: Row) -> Row:
 
 
 def inside(desktop: Desktop, command: str, /, **ask: Any) -> Row:
-    """Runs a command of inside.py in the container of the desktop."""
-    run = podman("exec", "-i", "--workdir", "/home/user", desktop.name, "python3", "-I", "-c", CODE, command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    with in_time(run):
-        out, err = run.communicate(json.dumps(ask).encode())
-    if run.returncode:
-        raise RuntimeError(f"{command} failed: {err.decode(errors='replace')[-800:]}")
-    return json.loads(out)
+    """Runs a command of inside.py on the desktop."""
+    return json.loads(desktop.run(*desktop.python, "-c", CODE, command, data=json.dumps(ask).encode()))
 
 
 def packed(home: Path) -> bytes:
@@ -78,11 +75,7 @@ def packed(home: Path) -> bytes:
 
 
 def copy_home(desktop: Desktop, home: Path) -> None:
-    run = podman("exec", "-i", desktop.name, "tar", "-xf", "-", "-C", "/home/user", "--no-same-owner", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    with in_time(run):
-        _, err = run.communicate(packed(home))
-    if run.returncode:
-        raise RuntimeError(f"the files could not be copied: {err.decode(errors='replace')[-500:]}")
+    desktop.run("tar", "-xf", "-", "-C", desktop.home, "--no-same-owner", data=packed(home))
 
 
 class Office:
@@ -211,8 +204,8 @@ class Started:
         # Where a list has numbers already, any other numbers are what the other half asks for, and those that are there are nothing that was done.
         self.instead = [[way for way in ways if way] for ways in self.instead]
         if "folder" in start:
-            place = start["folder"] if ":" in start["folder"] else f"/home/user/{start.get('chosen') or start['folder']}".rstrip("/")
-            inside(desktop, "launch", command=["nautilus", *(["--select"] if start.get("chosen") else []), place])
+            place = start["folder"] if ":" in start["folder"] else f"{desktop.home}/{start.get('chosen') or start['folder']}".rstrip("/")
+            inside(desktop, "launch", command=[*desktop.folder_opener, *(["--select"] if start.get("chosen") else []), place])
             self._window(1)
         if "terminal" in start:
             inside(desktop, "launch", command=["gnome-terminal", f"--working-directory=/home/user/{start['terminal']}"])
@@ -222,7 +215,7 @@ class Started:
                 desktop.act({"type": "computer.text", "text": "ls"})
                 desktop.act({"type": "computer.hotkey", "keys": ["enter"]})
         for n, one in enumerate(start.get("open", ()), 1):
-            inside(desktop, "launch", command=["soffice", f"/home/user/{one['file']}"])
+            inside(desktop, "launch", command=[*desktop.office_opener, f"{desktop.home}/{one['file']}"])
             inside(desktop, "office", file=one["file"], at=one.get("at", {}))
         if "panel" in start:
             inside(desktop, "launch", command=["gnome-control-center", start["panel"]])
@@ -233,9 +226,9 @@ class Started:
             inside(desktop, "browse", page=start["browser"])
         calm(desktop)
         for keys in start.get("keys", ()):
-            desktop.act({"type": "computer.hotkey", "keys": keys})
+            desktop.act({"type": "computer.hotkey", "keys": desktop.shortcut(*keys)})
             calm(desktop)
-        inside(desktop, "launch", command=["python3", "-I", "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
+        inside(desktop, "launch", command=[*desktop.python, "-c", CODE, "watch", json.dumps({"settings": row["app"] == "settings", "web": row["app"] == "browsing"})])
 
     def _ways(self, goal: Row) -> list[Row]:
         return [reduce(or_, some) for some in product(*(self._wanted(part) for part in goal.get("parts", [goal])))]
@@ -269,6 +262,21 @@ class Started:
             if time.monotonic() > end:
                 raise TimeoutError("no window has opened")
             time.sleep(0.2)
+
+    def do(self) -> None:
+        """LibreOffice does the task in the first way that the list has for it, by itself and without the mouse and the keyboard. That shows whether it then counts as done."""
+        desktop, start = self.desktop, self.row["start"]
+        for _ in start.get("keys", ()):
+            desktop.act({"type": "computer.press", "key": "escape"})
+            calm(desktop)
+        for goal in self.row["goal"].get("parts", [self.row["goal"]]):
+            file = goal["file"]
+            if file not in (one["file"] for one in start.get("open", ())):
+                inside(desktop, "launch", command=[*desktop.office_opener, f"{desktop.home}/{file}"])
+            inside(desktop, "office", file=file)
+            steps = [step | {"args": step["args"] | {"path": f"{desktop.home}/{step['args']['path']}"}} if step.get("name") == "picture" else step for step in goal["ways"][0]]
+            desktop.run(*desktop.python, "-c", STEPS, "here", PIPE, data=json.dumps({"file": f"{desktop.home}/{file}", "steps": steps}).encode())
+            calm(desktop)
 
     def _changed(self, file: str, copy: Row) -> Row:
         with office().busy:

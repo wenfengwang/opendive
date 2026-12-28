@@ -11,6 +11,7 @@ from sd_server import eventlog
 from . import timing
 from .desktop import IMAGES, build
 from .episode import LIMIT_SECONDS, lines, nothing, reference, run
+from .mac import Keeping, described
 from .voice import clip_id, load
 
 AGENTS = {"reference": reference, "nothing": nothing}
@@ -69,6 +70,9 @@ runs.add_argument("--out", type=Path, required=True, help="a new folder for the 
 runs.add_argument("--at-once", type=int, default=1, help="how many desktops run at the same time")
 runs.add_argument("--limit", type=float, default=LIMIT_SECONDS, help="seconds after which an episode ends")
 runs.set_defaults(do=run_tasks)
+keeps = commands.add_parser("keep", help="keep the files, the settings and the screen of a Mac as they are now. They come back before every task")
+keeps.add_argument("mac", type=Path, help="the file that says how to reach it")
+keeps.set_defaults(do=lambda args: Keeping(described(args.mac)).close())
 times = commands.add_parser("timing", help="compare the times in a log with what happened, and stop actions partway")
 times.add_argument("--out", type=Path, required=True, help="a new folder for the logs and what was really seen")
 times.add_argument("--tries", type=int, default=20, help="how often each desktop does each thing")

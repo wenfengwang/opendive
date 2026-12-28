@@ -97,6 +97,26 @@ This scores each task twice, on two new desktops. Nothing is done on the first, 
 
 LibreOffice opens the correct file and saves it again before the check looks at it, as it does with the user's file. So this also shows that the check accepts what our version of LibreOffice writes.
 
+OSWorld has no correct files for some tasks, such as those that change a setting. Do such a task by hand once and keep the files that the check looks at: with `--answers FOLDER`, `FOLDER/TASK/.config/Code/User/settings.json` is the correct version of `~/.config/Code/User/settings.json` for this task.
+
+## The same tasks on a Mac
+
+```bash
+python -m osworld prove libreoffice_calc --code OSWORLD_CODE --files OSWORLD_FILES --out PROOF --mac mac.json
+python -m realtime_cost run RUNS --osworld OSWORLD_CODE OSWORLD_FILES --clips CLIPS --mac mac.json --task libreoffice_calc-6e99a1ad_en -- python -m native_eval model "$MODEL_DIR" {links} --checkpoint CHECKPOINT
+```
+
+`mac.json` says how to reach [a Mac that has the same programs](../desktops/README.md#a-mac). Tasks run there one after the other.
+
+- **OSWorld's code stays as it is.** It believes that it talks to its own server on an Ubuntu desktop. That server is [`mac.py`](mac.py) here, on the machine with the model, and does the same on the Mac.
+- **Most commands run on the Mac as they are.** The programs have their settings where they are on Ubuntu, and [`names.sh`](names.sh) stands in for the programs that only Ubuntu has. The home folder has another name, which `mac.py` replaces.
+- **What OSWorld does with the keyboard before a check** goes through the hands of the desktop, with command in the place of control. The model gets no such help.
+- **The check container has no network.** Two sockets in a folder take it to that server and to Chromium.
+
+This has been shown for 166 tasks, the ones that [MacArena](https://arxiv.org/abs/2606.06560) also has on a Mac. An Ubuntu desktop stood in for the Mac, reached in the same way and without the names of Ubuntu's programs. Every task scored 0 untouched, and the same 107 passed with OSWorld's answer as without the detour. **What a real Mac does differently, only the same proof on that Mac shows, so run it before any exam there.**
+
+A Mac is on the internet and our Ubuntu desktop isn't.
+
 ## Keep training tasks away from the tests
 
 A task for training must not be one of the tests in other words. `near` compares a list that [`ubuntu_tasks`](../ubuntu_tasks) has made with the tests and says which tasks to leave out:
