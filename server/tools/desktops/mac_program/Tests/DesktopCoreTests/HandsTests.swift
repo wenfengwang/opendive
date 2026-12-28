@@ -11,16 +11,16 @@ private final class Noted: Device, @unchecked Sendable {
 
     func note(_ what: String) { lock.withLock { said.append(what) } }
 
-    func move(to point: Point, holding button: Button?) { note("to \(point.x),\(point.y)\(button.map { " with \($0)" } ?? "")") }
-    func turn(_ button: Button, down: Bool, at point: Point) { note("\(button) \(down ? "down" : "up")") }
-    func scroll(_ notch: Notch, at point: Point) { note("scroll \(notch)") }
+    func move(to point: Spot, holding button: Button?) { note("to \(point.x),\(point.y)\(button.map { " with \($0)" } ?? "")") }
+    func turn(_ button: Button, down: Bool, at point: Spot) { note("\(button) \(down ? "down" : "up")") }
+    func scroll(_ notch: Notch, at point: Spot) { note("scroll \(notch)") }
     func strike(_ key: Key, down: Bool, held: [Key]) { note("\(down ? "+" : "-")\(key.code)\(held.map { " \($0.code)" }.joined())") }
     func write(_ character: Unicode.Scalar, down: Bool) { note("\(down ? "+" : "-")\(character)") }
 }
 
 private func done(_ commands: [[String: JSON]], commandForControl: Bool = false, stop: Int? = nil) -> [String] {
     let noted = Noted(), ended = DispatchSemaphore(value: 0)
-    let hands = Hands(device: noted, size: Point(1000, 500), commandForControl: commandForControl) { name, _, fields in
+    let hands = Hands(device: noted, size: Spot(1000, 500), commandForControl: commandForControl) { name, _, fields in
         noted.note("\(name) \(fields["action"]?.text ?? "")\(fields["status"]?.text.map { " \($0)" } ?? "")")
         if name == "action.finished" { ended.signal() }
     }
@@ -66,10 +66,10 @@ private func hotkey(_ keys: String...) -> [String: JSON] {
 
 @Test func onlyTheRowsThatHaveChangedAreSent() throws {
     var sender = Sender(), pixels = [UInt8](repeating: 7, count: 4 * 5 * 6)
-    let size = Point(5, 6)
-    #expect(sender.next(Picture(size: size, t: 0, err: 0, pixels: pixels)).rows == 0..<6)
-    #expect(sender.next(Picture(size: size, t: 0, err: 0, pixels: pixels)).packed.isEmpty)
+    let size = Spot(5, 6)
+    #expect(sender.next(Shot(size: size, t: 0, err: 0, pixels: pixels)).rows == 0..<6)
+    #expect(sender.next(Shot(size: size, t: 0, err: 0, pixels: pixels)).packed.isEmpty)
     pixels[4 * 5 * 2] = 1
     pixels[4 * 5 * 4 + 3] = 1
-    #expect(sender.next(Picture(size: size, t: 0, err: 0, pixels: pixels)).rows == 2..<5)
+    #expect(sender.next(Shot(size: size, t: 0, err: 0, pixels: pixels)).rows == 2..<5)
 }

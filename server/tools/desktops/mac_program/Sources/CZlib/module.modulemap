@@ -1,4 +1,5 @@
 module CZlib {
     header "shim.h"
+    export *
     link "z"
 }

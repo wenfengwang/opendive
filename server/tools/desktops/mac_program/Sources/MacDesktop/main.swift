@@ -5,12 +5,13 @@ let words = [String](CommandLine.arguments.dropFirst()), asked = words.first
 
 #if os(macOS)
 import AppKit
+import ApplicationServices
 
 switch asked {
 case "ask":
     // Puts the program into the two lists of the system settings where its user can allow it.
     CGRequestScreenCaptureAccess()
-    AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
 case "quit":
     // Ends every program that has windows but the Finder, without asking it to save anything.
     let open = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" }

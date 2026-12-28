@@ -1,6 +1,7 @@
 import Foundation
 
-public struct Point: Equatable, Sendable {
+/// A place on the screen, or how large something is. Apple's headers have a `Point` and a `Picture` already, and whoever imports them as well couldn't tell which one is meant.
+public struct Spot: Equatable, Sendable {
     public var x: Int
     public var y: Int
 
@@ -20,7 +21,7 @@ public enum Notch: Int, Sendable {
 }
 
 public enum Input: Equatable, Sendable {
-    case move(Point)
+    case move(Spot)
     case down(Button)
     case up(Button)
     case click(Button)
@@ -53,7 +54,7 @@ public enum Pace {
 }
 
 /// Every input that a command needs. An input is never split, so a click always lets go.
-public func plan(_ command: JSON, pointer: Point, held: Button?, size: Point) throws -> [Step] {
+public func plan(_ command: JSON, pointer: Spot, held: Button?, size: Spot) throws -> [Step] {
     guard let kind = command["type"]?.text else { throw Refused(code: "invalid_command") }
     switch kind {
     case "computer.click", "computer.move", "computer.drag":
@@ -61,7 +62,7 @@ public func plan(_ command: JSON, pointer: Point, held: Button?, size: Point) th
         if kind == "computer.move" {
             if held != nil { return path(from: pointer, to: to) }
             let beside = to.x < Pace.nearPixels ? to.x + Pace.nearPixels : to.x - Pace.nearPixels
-            return [Step(input: .move(Point(beside, to.y)), rest: Pace.near), Step(input: .move(to), rest: 0)]
+            return [Step(input: .move(Spot(beside, to.y)), rest: Pace.near), Step(input: .move(to), rest: 0)]
         }
         let button = try button(command)
         if kind == "computer.drag" {
@@ -99,11 +100,11 @@ private func chord(_ names: [JSON]) throws -> [Step] {
     return [Step(input: .chord(keys), rest: 0)]
 }
 
-private func path(from start: Point, to end: Point) -> [Step] {
+private func path(from start: Spot, to end: Spot) -> [Step] {
     let far = Double(max(abs(end.x - start.x), abs(end.y - start.y)))
     let steps = max(1, Int((far / Pace.dragPixels).rounded(.toNearestOrEven)))
     func between(_ a: Int, _ b: Int, _ k: Int) -> Int { Int((Double(a) + Double((b - a) * k) / Double(steps)).rounded(.toNearestOrEven)) }
-    return (1...steps).map { Step(input: .move(Point(between(start.x, end.x, $0), between(start.y, end.y, $0))), rest: Pace.dragStep) }
+    return (1...steps).map { Step(input: .move(Spot(between(start.x, end.x, $0), between(start.y, end.y, $0))), rest: Pace.dragStep) }
 }
 
 private func notches(_ amount: JSON?, _ positive: Notch, _ negative: Notch) throws -> [Step] {
@@ -113,17 +114,18 @@ private func notches(_ amount: JSON?, _ positive: Notch, _ negative: Notch) thro
     return Array(repeating: Step(input: .tick(pixels > 0 ? positive : negative), rest: Pace.scrollGap), count: count)
 }
 
-private func target(_ command: JSON, pointer: Point, size: Point) throws -> Point {
+private func target(_ command: JSON, pointer: Spot, size: Spot) throws -> Spot {
     if let at = command["at"] {
         guard let both = at.list?.map(\.number), both.count == 2, let x = both[0], let y = both[1] else { throw Refused(code: "invalid_command") }
-        return Point(clamp(x, size.x), clamp(y, size.y))
+        return Spot(clamp(x, size.x), clamp(y, size.y))
     }
-    return Point(axis(command["x"], pointer.x, size.x), axis(command["y"], pointer.y, size.y))
+    return Spot(axis(command["x"], pointer.x, size.x), axis(command["y"], pointer.y, size.y))
 }
 
 private func axis(_ value: JSON?, _ now: Int, _ size: Int) -> Int {
     if let number = value?.number { return clamp(number, size) }
-    return clamp((value?["absolute"]?.number ?? Double(now)) + (value?["relative"]?.number ?? 0), size)
+    let from = value?["absolute"]?.number ?? Double(now), by = value?["relative"]?.number ?? 0
+    return clamp(from + by, size)
 }
 
 private func clamp(_ value: Double, _ size: Int) -> Int {

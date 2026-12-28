@@ -2,12 +2,12 @@ import Foundation
 
 /// What the program needs to know from the system that it runs on.
 public protocol Desk: AnyObject {
-    var size: Point { get }
+    var size: Spot { get }
     var device: Device { get }
     /// The titles of the open windows.
     var windows: [String] { get }
     /// What the screen shows, without the pointer.
-    var picture: Picture { get }
+    var picture: Shot { get }
     /// Calls `change` with the time whenever the screen shows something new. Only the last one that has asked for it gets it.
     func watch(_ change: @escaping @Sendable (Double) -> Void)
 }

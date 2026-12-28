@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+import CoreMedia
+import CoreVideo
 import DesktopCore
 import ScreenCaptureKit
 
@@ -9,7 +11,7 @@ final class Mac: NSObject, Desk, SCStreamOutput, SCStreamDelegate, @unchecked Se
     private static let late = 0.05
     private static let framesPerSecond: Int32 = 60
 
-    let size: Point
+    let size: Spot
     let device: Device = Inputs()
     private let lock = NSLock()
     private var pixels: [UInt8] = []
@@ -17,7 +19,7 @@ final class Mac: NSObject, Desk, SCStreamOutput, SCStreamDelegate, @unchecked Se
     private var stream: SCStream?
 
     private init(_ display: SCDisplay) {
-        size = Point(display.width, display.height)
+        size = Spot(display.width, display.height)
     }
 
     static func open() async throws -> Mac {
@@ -45,8 +47,8 @@ final class Mac: NSObject, Desk, SCStreamOutput, SCStreamDelegate, @unchecked Se
             .map { "\($0[kCGWindowName as String] as? String ?? "") - \($0[kCGWindowOwnerName as String] as? String ?? "")" }
     }
 
-    var picture: Picture {
-        Picture(size: size, t: now() - Mac.late, err: Mac.late, pixels: lock.withLock { pixels })
+    var picture: Shot {
+        Shot(size: size, t: now() - Mac.late, err: Mac.late, pixels: lock.withLock { pixels })
     }
 
     func watch(_ change: @escaping @Sendable (Double) -> Void) {

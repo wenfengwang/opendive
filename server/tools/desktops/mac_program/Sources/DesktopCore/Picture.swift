@@ -2,13 +2,13 @@ import CZlib
 import Foundation
 
 /// What a screen shows: rows of blue, green, red and a fourth byte without a meaning. It was taken between `t` and `t + err`.
-public struct Picture: Sendable {
-    public let size: Point
+public struct Shot: Sendable {
+    public let size: Spot
     public let t: Double
     public let err: Double
     public let pixels: [UInt8]
 
-    public init(size: Point, t: Double, err: Double, pixels: [UInt8]) {
+    public init(size: Spot, t: Double, err: Double, pixels: [UInt8]) {
         self.size = size
         self.t = t
         self.err = err
@@ -21,13 +21,13 @@ struct Sender {
     private var last: [UInt8] = []
 
     /// The numbers of these rows, and red, green and blue of all their points, compressed.
-    mutating func next(_ picture: Picture) -> (rows: Range<Int>, packed: Data) {
+    mutating func next(_ picture: Shot) -> (rows: Range<Int>, packed: Data) {
         let rows = changed(picture)
         last = picture.pixels
         return (rows, rows.isEmpty ? Data() : packed(picture, rows))
     }
 
-    private func changed(_ picture: Picture) -> Range<Int> {
+    private func changed(_ picture: Shot) -> Range<Int> {
         let width = 4 * picture.size.x, height = picture.size.y
         if last.count != picture.pixels.count { return 0..<height }
         return last.withUnsafeBytes { old in
@@ -39,7 +39,7 @@ struct Sender {
         }
     }
 
-    private func packed(_ picture: Picture, _ rows: Range<Int>) -> Data {
+    private func packed(_ picture: Shot, _ rows: Range<Int>) -> Data {
         let points = rows.count * picture.size.x
         var colors = [UInt8](repeating: 0, count: 3 * points)
         picture.pixels.withUnsafeBufferPointer { from in

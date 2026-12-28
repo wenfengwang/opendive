@@ -9,7 +9,7 @@ import Testing
     #expect(cases.count > 100)
     for one in cases {
         let command = try #require(one["command"]), pointer = try #require(point(one["pointer"]))
-        let does = Result { try plan(command, pointer: pointer, held: one["held"]?.integer.flatMap(Button.init), size: Point(1920, 1080)) }
+        let does = Result { try plan(command, pointer: pointer, held: one["held"]?.integer.flatMap(Button.init), size: Spot(1920, 1080)) }
         switch does {
         case .success(let steps): #expect(try steps == inputs(one), "\(command)")
         case .failure(let error): #expect((error as? Refused)?.code == one["refused"]?.text, "\(command)")
@@ -18,13 +18,13 @@ import Testing
 }
 
 @Test func commandIsAKeyOfItsOwn() throws {
-    let steps = try plan(.object(["type": .text("computer.hotkey"), "keys": .list([.text("cmd"), .text("ctrl"), .text("command"), .text("c")])]), pointer: Point(0, 0), held: nil, size: Point(10, 10))
+    let steps = try plan(.object(["type": .text("computer.hotkey"), "keys": .list([.text("cmd"), .text("ctrl"), .text("command"), .text("c")])]), pointer: Spot(0, 0), held: nil, size: Spot(10, 10))
     #expect(steps == [Step(input: .chord([.command, .control, Key(code: 8)]), rest: 0)])
 }
 
-private func point(_ value: JSON?) -> Point? {
+private func point(_ value: JSON?) -> Spot? {
     guard let both = value?.list?.compactMap(\.integer), both.count == 2 else { return nil }
-    return Point(both[0], both[1])
+    return Spot(both[0], both[1])
 }
 
 private func inputs(_ one: JSON) throws -> [Step] {

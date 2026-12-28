@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import ApplicationServices
 import DesktopCore
 import UniformTypeIdentifiers
 

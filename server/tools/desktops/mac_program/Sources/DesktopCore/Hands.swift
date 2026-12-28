@@ -2,9 +2,9 @@ import Foundation
 
 /// The mouse and the keyboard of the system.
 public protocol Device: AnyObject {
-    func move(to point: Point, holding button: Button?)
-    func turn(_ button: Button, down: Bool, at point: Point)
-    func scroll(_ notch: Notch, at point: Point)
+    func move(to point: Spot, holding button: Button?)
+    func turn(_ button: Button, down: Bool, at point: Spot)
+    func scroll(_ notch: Notch, at point: Spot)
     /// `held` has the modifiers that are down once this has happened.
     func strike(_ key: Key, down: Bool, held: [Key])
     /// A character that isn't on the keyboard.
@@ -27,21 +27,21 @@ final class Hands: @unchecked Sendable {
     typealias Emit = @Sendable (String, Double, [String: JSON]) -> Void
 
     private let device: Device
-    private let size: Point
+    private let size: Spot
     private let commandForControl: Bool
     private let emit: Emit
     private let jobs = Queue<Job?>()
-    private var pointer: Point
+    private var pointer: Spot
     private var held: Button?
-    private var heldFrom: Point
+    private var heldFrom: Spot
     private var rest = 0.0
 
-    init(device: Device, size: Point, commandForControl: Bool, emit: @escaping Emit) {
+    init(device: Device, size: Spot, commandForControl: Bool, emit: @escaping Emit) {
         self.device = device
         self.size = size
         self.commandForControl = commandForControl
         self.emit = emit
-        pointer = Point(size.x / 2, size.y / 2)
+        pointer = Spot(size.x / 2, size.y / 2)
         heldFrom = pointer
     }
 

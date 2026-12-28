@@ -9,13 +9,13 @@ final class Inputs: Device {
     private static let nearPixels = 3
 
     private let source = CGEventSource(stateID: .privateState)
-    private var clicks = (count: 0, at: Point(0, 0), t: -Double.infinity)
+    private var clicks = (count: 0, at: Spot(0, 0), t: -Double.infinity)
 
-    func move(to point: Point, holding button: Button?) {
+    func move(to point: Spot, holding button: Button?) {
         mouse(button.map { [.left: CGEventType.leftMouseDragged, .right: .rightMouseDragged, .middle: .otherMouseDragged][$0]! } ?? .mouseMoved, button ?? .left, point)
     }
 
-    func turn(_ button: Button, down: Bool, at point: Point) {
+    func turn(_ button: Button, down: Bool, at point: Spot) {
         if down {
             // With a real mouse, the system counts the clicks that follow each other.
             let t = now(), near = max(abs(point.x - clicks.at.x), abs(point.y - clicks.at.y)) <= Inputs.nearPixels
@@ -25,7 +25,7 @@ final class Inputs: Device {
         mouse(down ? types.down : types.up, button, point, clicks.count)
     }
 
-    func scroll(_ notch: Notch, at point: Point) {
+    func scroll(_ notch: Notch, at point: Spot) {
         let lines = [.up, .left].contains(notch) ? Inputs.linesPerNotch : -Inputs.linesPerNotch, along = [.up, .down].contains(notch)
         let event = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2, wheel1: along ? lines : 0, wheel2: along ? 0 : lines, wheel3: 0)
         event?.location = CGPoint(x: point.x, y: point.y)
@@ -48,7 +48,7 @@ final class Inputs: Device {
         event?.post(tap: .cghidEventTap)
     }
 
-    private func mouse(_ type: CGEventType, _ button: Button, _ point: Point, _ clicks: Int = 0) {
+    private func mouse(_ type: CGEventType, _ button: Button, _ point: Spot, _ clicks: Int = 0) {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: CGPoint(x: point.x, y: point.y), mouseButton: [.left: .left, .right: .right, .middle: .center][button]!)
         event?.flags = []
         event?.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))

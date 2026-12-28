@@ -4,12 +4,12 @@ import Foundation
 
 /// Stands in for a Mac on other systems, so that both sides can be tested there: a gray screen on which every input leaves a mark where the pointer is.
 final class Pretend: Desk, Device, @unchecked Sendable {
-    let size = Point(320, 200)
+    let size = Spot(320, 200)
     var device: Device { self }
     private let lock = NSLock()
     private var pixels: [UInt8]
     private var change: (@Sendable (Double) -> Void)?
-    private var pointer = Point(0, 0)
+    private var pointer = Spot(0, 0)
     private var written = ""
 
     init() {
@@ -18,25 +18,25 @@ final class Pretend: Desk, Device, @unchecked Sendable {
 
     var windows: [String] { lock.withLock { ["\(written) - Pretend"] } }
 
-    var picture: Picture {
+    var picture: Shot {
         let t = now()
-        return lock.withLock { Picture(size: size, t: t, err: 0, pixels: pixels) }
+        return lock.withLock { Shot(size: size, t: t, err: 0, pixels: pixels) }
     }
 
     func watch(_ change: @escaping @Sendable (Double) -> Void) {
         lock.withLock { self.change = change }
     }
 
-    func move(to point: Point, holding button: Button?) {
+    func move(to point: Spot, holding button: Button?) {
         lock.withLock { pointer = point }
         if button != nil { mark(200, 0, 0) }
     }
 
-    func turn(_ button: Button, down: Bool, at point: Point) {
+    func turn(_ button: Button, down: Bool, at point: Spot) {
         if down { mark(0, 0, UInt8(80 * button.rawValue)) }
     }
 
-    func scroll(_ notch: Notch, at point: Point) { mark(0, UInt8(40 * notch.rawValue), 0) }
+    func scroll(_ notch: Notch, at point: Spot) { mark(0, UInt8(40 * notch.rawValue), 0) }
 
     func strike(_ key: Key, down: Bool, held: [Key]) {
         if down { note("\(held.filter { $0 != key }.map { "\($0.code)+" }.joined())\(key.code) ") }
