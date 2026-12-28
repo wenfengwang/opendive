@@ -8,7 +8,8 @@ cloned from, the words said in it, where it comes from and its license. The comm
 <VOICES_HOME>.
 
   English   LibriTTS-R (CC BY 4.0): train-clean-100 for training, dev-clean and test-clean for tests. It gives no ages.
-  Mandarin  AISHELL-3 (Apache-2.0): people of 26 and older, from its training part for training, all others for tests.
+  Mandarin  AISHELL-3 (Apache-2.0, and no commercial use without permission; refs/README.md has both statements): people
+            of 26 and older, from its training part for training, all others for tests.
             The groups under 26 are never used: people from 14 to 25 may be under 18.
             Voices made by design.py (Apache-2.0) with nobody behind them, because few of these people are men. No
             archive has their clips: the command says which are missing.
@@ -33,7 +34,7 @@ CLIP_RATE = 24_000
 DESIGNED = "design"
 CORPORA = {
     "libritts": {"name": "LibriTTS-R", "version": "OpenSLR 141", "license": "CC-BY-4.0"},
-    "aishell3": {"name": "AISHELL-3", "version": "13ba8ea6d75d7e8cc3565f5bb2f6345f26fb2b93", "license": "Apache-2.0"},
+    "aishell3": {"name": "AISHELL-3", "version": "13ba8ea6d75d7e8cc3565f5bb2f6345f26fb2b93", "license": "Apache-2.0; its publisher also says: free for academic research, no commercial use without permission"},
     DESIGNED: {"name": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", "version": "5ecdb67327fd37bb2e042aab12ff7391903235d3", "license": "Apache-2.0"},
 }
 DESIGN_URL = "https://huggingface.co/{name}/tree/{version}".format_map(CORPORA[DESIGNED])
