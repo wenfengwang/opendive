@@ -1,6 +1,5 @@
-# Which requests may be used for what. None of them goes into training, because a closed model wrote the requests, the content on the
-# screen and the checkers. The pages themselves are software, and new training tasks may use them. A family is a set of requests that
-# need the same skill, and it belongs to one group.
+# Which requests may be used for what. None of them goes into training, but new training tasks may use the same pages. A family
+# is a set of requests that need the same skill, and it belongs to one group.
 #
 #   familiar   uses the same functions as the training tasks, with other content and other words; reported on its own
 #   practice   for choosing settings and trying things out
@@ -9,7 +8,7 @@
 # This is frozen: new families may be added, but none may move or lose a request.
 
 # Only for the test: their tasks, their start files and everything made from them. OSWorld is what we compare ourselves with.
-# Closed models wrote the requests, start files and checkers of CUA-Gym.
+# More than a quarter of CUA-Gym's tasks come close to one of them.
 test_only_sources = ["OSWorld", "CUA-Gym"]
 
 # In this pool, only the tasks for testing open these applications. gimp, thunderbird and vlc are the real programs, and the two

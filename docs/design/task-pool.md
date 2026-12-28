@@ -2,7 +2,7 @@
 
 [`tools/task_pool/`](../../server/tools/task_pool/) has 1,628 desktop tasks whose result a program can check. Somebody sits at a computer and asks for something out loud, in English or Mandarin. In half of the tasks there is more to it than one plain request: the user pauses, adds something, changes their mind, says stop, or talks to somebody else. The pool has the words, the page that each task starts from, when the user says the next thing, and what has to be true at the end. The tasks run on the eight web applications of [`tools/closed_loop/`](../../server/tools/closed_loop/).
 
-**None of these tasks may be used for training.** Claude, a closed model, wrote the requests, the contents of the pages and the goals. The [roadmap](https://github.com/wenfengwang/opendive/issues/43) keeps all of that out of training data. The pages themselves are software, and the training tasks of [`tools/task_maker/`](../../server/tools/task_maker/) use them with other contents.
+The training tasks of [`tools/task_maker/`](../../server/tools/task_maker/) use the same pages with other contents.
 
 ## Groups
 
@@ -27,7 +27,7 @@ A *kind* is one thing that a user can want, such as archiving an email. A *goal*
 
 The split is frozen. New families may be added, but none may move or lose a request. A test compares it with a stored digest.
 
-`split.toml` also names sources and applications that only the test may use, wherever a task comes from. OSWorld is there because we compare ourselves with it. CUA-Gym is there because closed models wrote its requests, start files and checkers.
+`split.toml` also names sources and applications that only the test may use, wherever a task comes from. OSWorld is there because we compare ourselves with it. CUA-Gym is there because more than a quarter of its tasks come close to one of OSWorld.
 
 ## A task
 
@@ -178,7 +178,7 @@ What it is made of:
 
 | | Made by | License |
 | --- | --- | --- |
-| Requests, goals, wrong solutions and the contents of the pages | Claude, for this project | MIT, like our code, but never for training |
+| Requests, goals, wrong solutions and the contents of the pages | Claude, for this project | MIT, like our code |
 | Pages, emoji and checks | Claude, for this project | MIT |
 | Icons | Many have the shapes of [Feather](https://github.com/feathericons/feather) | MIT |
 | Fonts of the desktop: DejaVu, Liberation, Noto Sans CJK, Noto Color Emoji | Packages of Debian | Bitstream Vera and SIL Open Font License 1.1 |
@@ -198,7 +198,7 @@ A test does the same for the facts alone, without a desktop.
 
 A program also stood in for the model in 123 tasks that went through `realtime_cost`, a third of them from each group, with noise in place of speech. It passed all of them. That shows that the desktop, the moments and the verdict work together, and nothing about a model.
 
-Claude wrote the requests, so a program checked them, too: that each names what a listener needs to tell the goal from others like it, that no two are the same, and that `voices/request.py` can turn each into speech.
+A program also checked the requests: that each names what a listener needs to tell the goal from others like it, that no two are the same, and that `voices/request.py` can turn each into speech.
 
 ## Known gaps
 
@@ -212,4 +212,4 @@ Claude wrote the requests, so a program checked them, too: that each names what 
 - Nobody says stop on purpose in the middle of scrolling or dragging. The pages don't tell how far they have been scrolled, and a drag is over before anybody could say something.
 - No task needs a right click, and only the practice group has dragging.
 - The sheet takes the name of a new tab in the middle of typing if something else in it changed less than a second before. A person would hardly notice, but a program that works that fast does.
-- CUA-Gym is not connected. More than a quarter of its tasks come close to one of OSWorld, and closed models wrote all of them.
+- CUA-Gym is not connected. More than a quarter of its tasks come close to one of OSWorld.

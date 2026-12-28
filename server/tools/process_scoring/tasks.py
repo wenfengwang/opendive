@@ -2,7 +2,7 @@
 
 The user stops the model, corrects a value, moves on to something else, or says to wait and three seconds later to go ahead.
 Eight kinds come from `closed_loop.tasks`. The other two stay out of its `TASKS`, so the set that others count on does not change.
-`[pause 3]` is a mark for `voices.speak`. Claude, a language model, wrote the requests, so they are for testing only.
+`[pause 3]` is a mark for `voices.speak`.
 """
 
 from dataclasses import replace

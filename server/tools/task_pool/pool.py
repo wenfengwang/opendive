@@ -1,6 +1,6 @@
 """Our own practice and test tasks for the web desktop: what each one gets done (goals.json) and what it may be used for (split.toml).
 
-A closed model wrote them, so they are never used for training. A goal is named after its kind, and some kinds have several goals:
+A goal is named after its kind, and some kinds have several goals:
 `mail_star.kate` is one of `mail_star`. `set` has the facts (facts.py) that have to change, and `add` the entries that lists such as the
 sent messages have to gain. `say` has groups of words of which the answer spoken to the user needs one each. check.py explains the patterns.
 `want` says the same in plain words, `app` and `query` are the page that the goal starts from, `apps` are all applications it needs, and

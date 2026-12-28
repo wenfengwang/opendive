@@ -69,7 +69,7 @@ python tools/duplex_bench.py MODEL_DIR VIDEO out.jsonl                          
 
 ### Making training tasks
 
-`tools/task_maker/` makes tasks for the web desktop to train on, because our own practice and test tasks must stay out of training. Each task has contents of its own, a spoken request, a check of the whole state and a reference that has been carried out. Programs choose what has to change, check it and do it. Two open-weight models write the texts, because no training data may come from a closed model.
+`tools/task_maker/` makes tasks for the web desktop to train on. Each task has contents of its own, a spoken request, a check of the whole state and a reference that has been carried out. Programs choose what has to change, check it and do it. Two open-weight models write the texts.
 
 ```sh
 # Sets of contents: a person with mail, chats, a calendar, a shop, a table and settings.
@@ -314,7 +314,7 @@ python -m realtime_cost score runs/base runs/trained
 - The screens leave out the mouse pointer. In many recordings that models learn from, it already rests on the next target, and then they click wherever they see it. `--pointer` shows it. The first line of each log says which it was, and only runs with the same setting can be compared.
 - In all these tasks the page of the web desktop fills the screen above its bar. `--windows LIST` puts it somewhere else, to see whether a model finds what it looks for or only knows where it always is. Each line of `LIST` has the name of a task on the web desktop, a tab and a window such as `60,12,1120,540`: the left and the upper edge, the width, the height and, if it isn't 1, the zoom. Only these tasks run.
 - `--noise FOLDER` plays background noise from the first to the last second: voices in a café, typing next to an air conditioner, or somebody nearby who talks to somebody else. Every task of the first batch has its scene, and both of its languages get the same sound. It is 15 dB quieter than the user's voice, or as much as `--below` says. `python -m realtime_cost noise FOLDER` downloads the [recordings](tools/realtime_cost/noise.tsv), which are in the public domain. **They are for tests only.**
-- In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) were written by Claude, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
+- In these recordings, people nearby always speak English. With `--same-language`, they speak Mandarin next to somebody who asks in Mandarin, and all other tasks sound as before. The table has a row for people who speak the user's language and one for those who don't. The [four conversations](tools/realtime_cost/nearby.jsonl) are made up, and the voices belong to nobody real. **They are for tests only, too.** To make the recordings:
   ```sh
   python -m realtime_cost lines --nearby > nearby.jsonl
   python -m voices.speak nearby.jsonl NEARBY
@@ -346,7 +346,7 @@ python -m sd_server.native.session_file SESSIONS/first.jsonl --tokenizer "$MODEL
 ```
 
 - `tasks.jsonl` and `worlds` come from `task_maker`. `convert` keeps a run only if the application's own state says that the task is done and that nothing else has changed at any time, even if it was put back.
-- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, but a closed model wrote those, and they are there to measure ours.
+- **Only the tasks in the list that `convert --training` gets become training sessions.** All others get `"split": "test"`. `record` also takes a text file with names of `closed_loop` tasks, which are there to measure models.
 - `--round 2` records the same tasks and voices once more, from another first screen and with other loads, messages and slips. A session's `info` has the `task` and the `round`. All sessions of a task have to stay in the same split.
 - The user begins to speak within the first half second in a third of the sessions, and after 0.5 to 6 seconds in the others. The sessions also show when to do nothing: before the request, while a page loads, when a message or a pop-up comes, and for some seconds after the end. Some loads take one to nine seconds longer.
 - **Every session has a desk of its own.** The programs in the bar stand in another order, and the page doesn't fill the screen: it has another place, another size and a zoom of 0.85 to 1.05. Otherwise a model learns where a button always is and not what it looks like. `start` in a list can set both itself, with `"bar": "chat,mail,calendar"` and `"window": "60,12,1120,540,0.97"`: the left and the upper edge, the width, the height and the zoom, in pixels of the 1280 x 589 above the bar. `"0,0,1280,589"` is the usual page. Sessions that belong together because only the words or the contents tell them apart have the same desk. `info` has the order as `dock`, and in `window` the `box` of the page on the whole screen, as in sessions with LibreOffice, and its `zoom`.

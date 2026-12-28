@@ -4,7 +4,7 @@ Some parts have no request, and the user does them alone: steps that can't be le
 dictate, steps about which two looks at the screen disagree, and parts for which no request passes the checks.
 
 For each request the model sees the recorded actions with their screens, the screen after the last one, and the earlier
-requests of the same session. Nothing that a closed model wrote is used.
+requests of the same session.
 
 With a table of the steps that went to a wrong place, only these places are used. The request is for what the person did right after
 leaving them, and the model that writes it doesn't see the wrong turn.
