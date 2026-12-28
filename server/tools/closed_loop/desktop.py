@@ -89,6 +89,10 @@ class Desktop:
     def maximize(self, needle: str) -> None:
         subprocess.run(["wmctrl", "-r", needle, "-b", "add,maximized_vert,maximized_horz"], env=self.env, capture_output=True)
 
+    def place(self, needle: str, x: int, y: int, width: int, height: int) -> None:
+        for change in (("-b", "remove,maximized_vert,maximized_horz"), ("-e", f"0,{x},{y},{width},{height}")):
+            subprocess.run(["wmctrl", "-r", needle, *change], env=self.env, capture_output=True)
+
     def window_titles(self) -> str:
         return " | ".join(self.windows())
 

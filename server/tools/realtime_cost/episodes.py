@@ -27,7 +27,7 @@ from sd_server.native.format import ACTION, Action, Click, Reply, Result, Screen
 from sd_server.native.stream import Step
 from unseen_programs import tasks as unseen
 
-from . import apps, office
+from . import apps, office, pages
 from .ask import read, seed_for, spell, split_thought, written_actions
 from .model import ModelFailed
 
@@ -53,6 +53,7 @@ class Limits(NamedTuple):
 
 OSWORLD_LIMITS = Limits(actions=100, seconds_without_action=30, seconds=360)
 NOBODY_LIMITS = Limits(actions=24, seconds_without_action=60, seconds=60, after=60)
+PAGE_LIMITS = Limits(actions=24, seconds=90, after=90)
 
 
 def settled(desktop: Desktop) -> tuple[Screen, Obs]:
@@ -137,6 +138,9 @@ def one_at_a_time(task: Task, limit: int, condition: str, ask: Ask, request: str
             log.write("model.step", log.at(asked), id=step, end=log.at(answered), screens=[trial.screen.id], **results)
             trial.keep(trial.screen)
             kind = trial.take(step, reply, answered)
+            if isinstance(task, pages.Task) and task.judged(trial.obs):
+                kind = "judged"
+                break
             unusable = 0 if kind == "action" else unusable + 1
             if kind == "finish" or unusable == TRIES:
                 break
@@ -176,6 +180,14 @@ class Ending:
         if self.actions == self.limit:
             return "action limit"
         return "silent" if self.units - self.since >= self.wait else None
+
+
+class Judged(Ending):
+    """A live run on a page that judges itself goes on until it has, whatever the model says or does."""
+
+    @property
+    def reason(self) -> str | None:
+        return "time limit" if self.session.over.is_set() else "judged" if self.session.task.judged(self.session.desktop.observe()) else None
 
 
 def in_real_time(task: Task, limits: Limits, ask: Ask, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False) -> dict[str, Any]:
@@ -275,7 +287,7 @@ class Watched:
         return done
 
 
-def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.Task | alone.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
+def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.Task | alone.Task | pages.Task, limits: Limits, engine: Remote, clips: Mapping[str, Clip], folder: Path, agent: str, pointer: bool = False,
             background: np.ndarray | None = None, waits: bool = False, ends: Callable[..., Ending] = Ending, turn: AbstractContextManager = nullcontext()) -> dict[str, Any]:
     """A trained model in the format and the loop that all trained models use, under the same rules as in_real_time. `ends` says when the run is over, and `turn` is for office.run and alone.run."""
     about = {}
@@ -293,7 +305,7 @@ def trained(task: Task | osworld.tasks.Task | office.Task | unseen.Task | apps.T
 
     act.__name__ = agent
     path = folder / f"{folder.name}.jsonl"
-    if isinstance(task, Task):
+    if isinstance(task, Task | pages.Task):
         result = {"success": run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, background=background)}
     elif isinstance(task, office.Task):
         result = office.run(task, act, path, clips=clips, limit=limits.seconds, pointer=pointer, turn=turn)

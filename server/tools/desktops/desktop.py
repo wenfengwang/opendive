@@ -21,7 +21,7 @@ from urllib.parse import parse_qs
 
 import numpy as np
 from closed_loop import world
-from closed_loop.apps import App, MadeApp, Ubuntu, WebApp
+from closed_loop.apps import App, MadeApp, SmallPage, Ubuntu, WebApp
 from closed_loop.tasks import Obs, to_obs
 from sd_server.eventlog import Recorder
 
@@ -164,6 +164,8 @@ class Desktop:
         folders = [(TOOLS / name, f"/tools/{name}") for name in VISIBLE]
         if isinstance(self.app, WebApp) and self.app.data:
             folders += [(self.app.data, "/tools/closed_loop/static/world/data")]
+        if isinstance(self.app, SmallPage):
+            folders += [(self.app.pages, "/tools/closed_loop/static/miniwob")]
         kind, stage, writable = "desktop", "", ("/tmp", "/user")
         if isinstance(self.app, Ubuntu):
             kind, stage, writable = self.app.image, "training" if self.app.for_training else "", ("/tmp", "/home", "/run/user")

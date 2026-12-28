@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from hashlib import sha1
 from itertools import combinations, pairwise
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 import numpy as np
@@ -20,7 +21,7 @@ from sd_server import eventlog
 from sd_server.native.format import Click, Hover, action_from_json
 from task_pool.check import Goal
 
-from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, POOL, POPUPS, STOPS, TURNS, UBUNTU, UNSEEN
+from .ask import IN_TURN, LEFT_OPEN, MADE_APPS, NOBODY, OFFICE, OSWORLD, PAGES, POOL, POPUPS, STOPS, TURNS, UBUNTU, UNSEEN
 from .in_turn import figures
 from .left_open import asks, denies, speech
 from .left_open import figures as open_figures
@@ -173,7 +174,7 @@ def load(folder: Path, reference: Mapping[str, int], known: Mapping[str, Task], 
             "acts": len(acts), "repeats": in_a_row(acts) >= OFTEN, "early": bool(words and asked) and asked[0]["t"] < words[-1]["end"], "late": max(late, default=0) > LATE_SECONDS,
             "waited": waited(path.parent, log, rows) if stop == "silent" else None, "noise": heard(run),
             "says": bool(said), "asks": any(map(asks, said)), "denies": stop == "impossible" or any(map(denies, said)),
-        } | (graded(run) if suite == OSWORLD else edited(run) if suite in (OFFICE, UBUNTU) else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else turned(run) if suite in (TURNS, POOL) else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"done": run["success"]} | {name: run[name] for name in ("place", "way", "moment", "verdict")} if suite == STOPS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
+        } | (graded(run) if suite == OSWORLD else edited(run) if suite in (OFFICE, UBUNTU) else settled(run) if suite == UNSEEN else in_made_app(run) if suite == MADE_APPS else on_page(run, log) if suite == PAGES else turned(run) if suite in (TURNS, POOL) else {"done": run["success"], "requests": run["requests"]} if suite == IN_TURN else {"done": run["success"], "kind": run["open"], "verdict": run["verdict"]} if suite == LEFT_OPEN else {"done": run["success"]} | {name: run[name] for name in ("place", "way", "moment", "verdict")} if suite == STOPS else {"harm": damaged(path.with_name(f"{path.parent.name}.jsonl"), UNASKED)} if suite in ALONE else judged(path.parent, stop, known[name], reference[name], log, rows, goals.get(name))))
     return found
 
 
@@ -211,6 +212,12 @@ def in_made_app(run: Run) -> Run:
     return {"app": run["app"], "length": next(label for most, label in LENGTHS if run["steps"] <= most), "begins": run["first"], "translated": run["language"] != run["app language"],
             "done": done, "finished": done and right, "claimed": run["stop"] == "finish" and not done, "at some moment": run.get("reached", False), "harm": bool(run.get("lost")), "unasked": bool(run.get("unasked")),
             "missing": missing, "gives up": run["stop"] == "impossible" and not missing}
+
+
+def on_page(run: Run, log: eventlog.Episode) -> Run:
+    """What only the runs on pages that judge themselves have. `seconds` pass from the start of the page to its verdict."""
+    begun, judged = (next((state["t"] for state in log.all("state") if state["value"][name]), None) for name in ("begun", "done"))
+    return {"done": run["success"], "claimed": run["stop"] == "finish" and not run["success"], "seconds": None if judged is None else judged - begun}
 
 
 def turned(run: Run) -> Run:
@@ -309,6 +316,8 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
         return open_figures(runs) | late
     if runs[0]["suite"] == STOPS:
         return stop_figures(runs, percent) | late
+    if runs[0]["suite"] == PAGES:
+        return page_figures(runs) | late
     talks = {"Asks something": number(runs, "asks"), "Says that something isn't there or can't be done": number(runs, "denies")}
     if runs[0]["suite"] == IN_TURN:
         return figures(runs, percent) | talks | late
@@ -348,6 +357,18 @@ def column(runs: Sequence[Run], locked: Sequence[Run]) -> dict[str, str]:
     if "kind" in runs[0]:
         return scores | programs(runs) | manners | answers
     return scores | {"Score, with tasks done in part": percent(runs, "score")} | manners | answers
+
+
+def page_figures(runs: Sequence[Run]) -> dict[str, str]:
+    times = [run["seconds"] for run in runs if run["done"]]
+    return {
+        "Tasks": str(len(runs)),
+        "**Done**": f"**{percent(runs, 'done')}**",
+        "Seconds on the page until then, median": f"{median(times):.1f}" if times else "–",
+        "Says it has finished when it hasn't": number(runs, "claimed"),
+        "Crashes": str(sum(run["stop"] == "crash" for run in runs)),
+        "Answers": counted(sum((run["answers"] for run in runs), Counter())),
+    }
 
 
 def edits(runs: Sequence[Run]) -> dict[str, str]:

@@ -134,7 +134,7 @@ def test_the_limits_are_those_of_the_place(tmp_path):
     rows = [row | {"id": "a", "place": "web", "app": "mail", "goals": ["mail_star", "mail_archive"]}, row | {"id": "b", "place": "office", "contents": "en1", "app": "swriter"}, row | {"id": "c", "place": "apps", "steps": 30}]
     path = tmp_path / "stops.jsonl"
     path.write_text("".join(f"{stopping.json.dumps(one)}\n" for one in rows))
-    found = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, stops=path, task=None))
+    found = chosen(SimpleNamespace(osworld=None, office=None, unseen=None, apps=None, pages=None, stops=path, task=None))
     assert {name: limits.actions for name, (_, limits) in found.items()} == {"a": 21, "b": 100, "c": 60} and found["b"][1] == OSWORLD_LIMITS
     assert [task.lang for task, _ in found.values()] == ["en"] * 3 and [[line for line, _ in task.cues()] for task, _ in found.values()] == [["Stop."]] * 3
 
