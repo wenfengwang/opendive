@@ -1,6 +1,6 @@
 """People nearby who speak Mandarin. In the recordings that noise.tsv lists, they only speak English.
 
-nearby.jsonl has their four conversations. Claude wrote them, so they are for tests only. The voices belong to nobody real (voices/design.py).
+nearby.jsonl has their four conversations. The voices belong to nobody real (voices/design.py).
 """
 
 import json

@@ -104,7 +104,7 @@ So about half of what they name is fine. We accept this, because it only costs s
 
 ### Who decides
 
-**From the fourth training list on, only open models and programs decide what is left out.** Claude is a closed model, and those must not choose our training data. For the first three trainings, it had decided some cases after looking at the screens. The open model was asked about all of them again:
+**From the fourth training list on, only open models and programs decide what is left out.** For the first three trainings, Claude had decided some cases after looking at the screens. The open model was asked about all of them again:
 
 | Decided by Claude | When we asked again |
 | --- | --- |
@@ -196,7 +196,7 @@ After each look, the open model or a program searched all sessions for the same 
 
 **The sentences didn't help enough, so later lists have none.** A second version of the sessions has a short thought before every action, such as "Open the Extensions menu." Everything else is the same. The same model was trained with and without them ([result in #50](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8079822832)). With them, 3.0 points fewer clicks were close to the recorded place (95% interval: 0.2 to 6.0 fewer). On 507 desktop tasks there was [no clear difference](https://github.com/wenfengwang/opendive/issues/50#issuecomment-8084594261): 169 were done with sentences and 158 without.
 
-**Who writes it.** An open vision model, [Qwen3.6-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8/tree/c653bba46dfa06e9658dcc0b0dc87fe4685f14a2) (Apache-2.0). AgentNet has thoughts of its own, but a closed model wrote them, so we don't read them.
+**Who writes it.** An open vision model, [Qwen3.6-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8/tree/c653bba46dfa06e9658dcc0b0dc87fe4685f14a2) (Apache-2.0). AgentNet's own thoughts aren't used.
 
 **What the model sees.** The request, the earlier actions with its own sentences, the screen before the action with a ring around the recorded point, a close-up of that place, and the screen right after the action. It never sees anything later. The screen after the action is there so that the model knows what was clicked. The sentence may only say what can be known before.
 
