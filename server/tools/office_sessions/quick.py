@@ -12,7 +12,7 @@ from ubuntu_tasks.desk import Started, calm
 
 from .eyes import Eyes, Row
 from .helper import Helper
-from .person import COLORS, SIZE, Moves, Person, Stuck, dialogs, hurry, label
+from .person import COLORS, SIZE, Moves, Person, Stuck, dialogs, hurry, label, steps_in
 from .typist import somebody
 
 MOST = 120
@@ -99,8 +99,7 @@ def only(moves: Moves, count: int) -> Moves:
 def mislead(row: Row, worlds: Path, catalog: Row, seed: int = 1, **options: Any) -> Row:
     """Does some of the steps right, one of them wrong, and perhaps the next one right or wrong as well. Sometimes it stops in the middle of that. The helper does the rest."""
     rng = random.Random(f"mislead/{seed}/{row['id']}")
-    parts = row["goal"].get("parts", [row["goal"]])
-    every = [(part["file"], step) for part in parts for step in part["ways"][0]]
+    every = steps_in(row["goal"])
     at, onward = rng.randrange(len(every)), rng.choice(("", "", "right", "wrong"))
     begun = every[: at + 1 + bool(onward)]
     onward = onward if len(begun) > at + 1 else ""

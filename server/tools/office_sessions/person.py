@@ -269,9 +269,15 @@ def moves_others(step: Row) -> bool:
     return bool(re.match("(?i)insert|delete|remove|hide|move|sort|merge|split|duplicate|add|picture|table$|header|footer", step.get("command") or step["name"])) or not {"sheet", "paragraphs", "slide"} & {*step["at"]}
 
 
+def way_of(part: Row) -> list[Row]:
+    """The steps that a person takes. A picture in a text gets a line of its own, so whatever comes after it is counted from there."""
+    own_line = lambda step: step.get("name") != "picture" or "paragraphs" not in step["at"] or step["args"].get("below")
+    return next((way for way in part["ways"] if all(map(own_line, way))), part["ways"][0])
+
+
 def steps_in(goal: Row) -> list[tuple[str, Row]]:
     """All steps to a goal, each with its file."""
-    return [(part["file"], step) for part in goal.get("parts", [goal]) for step in part["ways"][0]]
+    return [(part["file"], step) for part in goal.get("parts", [goal]) for step in way_of(part)]
 
 
 def colors_in(look: Row) -> list[Row]:
@@ -807,6 +813,8 @@ class Person:
 
     def ticks(self, first: int, last: int, begin: int, end: int, fixed: int, step: int) -> int:
         """How far the wheel has to go for these rows or columns. Positive is towards the beginning."""
+        if first < fixed <= last < begin:
+            first = last
         if first < fixed or first >= begin and (last <= end - 1 or first <= begin + step):
             return 0
         if first >= end or first < begin and last < begin:
@@ -1623,13 +1631,16 @@ class Person:
         left, top, right, bottom = box
         if any(i["role"] == "spin button" for i in here):
             right -= STEP_BUTTONS
-        # The first field of a window that has just opened is often selected already, so that one can write at once.
-        ready = any(i.get("focused") and i.get("all") for i in here) and self.eyes.marked(box)
+        # The first field of a window that has just opened is often selected already, so that one can write at once. A click into the box beside the formula selects all of it.
+        chosen = lambda: any(i.get("focused") and i.get("all") for i in fields(self.now) if i["box"][:2] == box[:2]) and self.eyes.marked(box)
+        ready = chosen()
 
-        def enter() -> Moves:
+        def enter(select: bool = False) -> Moves:
             yield from self.click([left, top, right, bottom], "click into the field", near=0.15, whole=box)
             if elsewhere():
                 yield from self.click([left, top, left + (right - left) * 0.4, bottom], "click into the field again", near=0.1, whole=box)
+            if select and not chosen():
+                yield from self.press("ctrl+a", "select what stands in the field")
 
         for attempt in range(3):
             if not attempt and ready:
@@ -1638,11 +1649,11 @@ class Person:
                 yield from enter()
             elif not attempt and held(self.now) and self.slips("field"):
                 yield from enter()
-                yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
-                yield from self.press("ctrl+a", "select what stands in the field")
+                if not chosen():
+                    yield from self.write(text, "write without selecting", lambda s: held(s) == text, slip="field")
+                    yield from self.press("ctrl+a", "select what stands in the field")
             elif attempt or self.rng.random() < 0.5:
-                yield from enter()
-                yield from self.press("ctrl+a", "select what stands in the field")
+                yield from enter(select=True)
             else:
                 yield from self.click([left, top, right, bottom], "select what stands in the field", count=3, near=0.15, whole=box)
                 if elsewhere():
@@ -2688,14 +2699,14 @@ class Person:
         parts = row["goal"].get("parts", [row["goal"]])
         self.know(row["changes"])
         wanted = self.elsewhere
-        left = sum(len(part["ways"][0]) for part in parts)
-        every = [step for part in parts for step in part["ways"][0]]
+        every = [step for part in parts for step in way_of(part)]
+        left = len(every)
         sought, hard = every[row["looks_at"]] if row.get("looks") else None, every[row["dead_at"]] if row.get("dead") else None
         early = {name for part in row.get("first", ()) for name in part["asks"]}
         if "close" in early:
             yield from self.clear()
         for part in parts:
-            todo = [*part["ways"][0]]
+            todo = [*way_of(part)]
             while todo:
                 known = todo
                 if first := wanted.get(str(todo[0]["at"])):

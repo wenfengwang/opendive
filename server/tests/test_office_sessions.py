@@ -27,7 +27,7 @@ from office_sessions.finds import misnamed, unspoken, wrong_places
 from office_sessions.helper import Helper, Progress, place_of
 from office_sessions.kept_out import asks_for, draw, groups, read
 from office_sessions.mix import do_in_vain, look_elsewhere, top
-from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way
+from office_sessions.person import Person, Stuck, can_fail, corners, grid, hurry, letter, on_the_way, steps_in
 from office_sessions.record import as_expected, fill_dock, later, luck, plan, said_later
 from office_sessions.shown import missing
 from office_sessions.survey import effect
@@ -379,6 +379,12 @@ def test_the_wheel_changes_its_direction_only_once_from_the_middle_of_a_table():
         rows = [row for *_, row in before_writing(office, task(typed("formula", "=SUM(B2:B121)", "F2"), begins="selected"), seed)]
         highest = rows.index(max(rows))
         assert max(rows) > 120 and rows[: highest + 1] == sorted(rows[: highest + 1]) and rows[highest:] == sorted(rows[highest:], reverse=True) and office.top == 0
+
+
+def test_the_first_row_below_frozen_headings_is_brought_back_although_the_headings_are_in_view():
+    ticks = Person(SmallOffice(), KNOWN, random.Random(1)).ticks
+    assert ticks(3, 4, 120, 150, 4, 3) > 0
+    assert not any(ticks(first, last, 120, 150, 4, 3) for first, last in ((0, 3), (-1, -1), (3, 130), (3, 500)))
 
 
 def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch):
@@ -765,16 +771,17 @@ def test_nobody_looks_for_a_sheet_by_the_name_that_it_had_before():
 
 
 def test_it_writes_over_what_stands_in_a_field():
-    office = SmallOffice(used=(3, 80))
-    moves = [move.action for move, _ in work(office, task(step("Italic", {"cells": "B70"}), request="B 70"), seed=next(s for s in range(50) if "go there" in what(work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), s))))]
-    written = next(n for n, action in enumerate(moves) if isinstance(action, TypeText))
-    assert moves[written - 1] == Press("ctrl+a") or moves[written - 1].count == 3
+    for planned, more in (((), {("select what stands in the field", 3)}), (("field",), set())):
+        some = [work(SmallOffice(used=(3, 80)), task(step("Italic", {"cells": "B70"}), request="B 70"), seed, planned) for seed in range(50)]
+        some = [move for moves in some if "go there" in what(moves) for move, _ in moves[: what(moves).index("go there")]]
+        assert {(move.what, getattr(move.action, "count", 0)) for move in some} == {("click into the field", 1), ("write the new value", 0)} | more
     for seed in range(10):
         office = SmallOffice()
         office.height = ""
         moves = what(work(office, task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert "select what stands in the field" not in moves and moves[moves.index("click into the field") + 1] == "write the new value"
         moves = work(SmallOffice(), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed)
+        assert what(moves)[what(moves).index("write the new value") - 1] == "select what stands in the field"
         assert all(move.action.point[0] * 1.92 < 830 for move, _ in moves if "field" in move.what and isinstance(move.action, Click))
         ready = what(work(SmallOffice(ready=True), task(step("RowHeight", {"rows": [2, 5]}, RowHeight=1000)), seed))
         assert ready[ready.index("write the new value") - 1].endswith("Height...")
@@ -1092,6 +1099,15 @@ class Naming(SmallOffice):
             pixels[y + 20 : y + 64, x - 30 : x + 30] = 20
             pixels[y + 35 : y + 50, x - 20 : x + 20 : 4] = 255
         return SimpleNamespace(pixels=pixels)
+
+
+def test_a_picture_in_a_text_gets_a_line_of_its_own_and_what_comes_after_it_is_counted_from_there():
+    picture = lambda at, **more: {"at": at, "name": "picture", "args": {"path": "a.png"} | more}
+    bold = lambda n: {"at": {"paragraphs": [n, n]}, "command": "Bold", "args": {}}
+    text, slide = {"paragraphs": [2, 2]}, {"slide": 2}
+    assert steps_in({"file": "a.docx", "ways": [[picture(text), bold(5)], [picture(text, below=True), bold(6)]]}) == [("a.docx", picture(text, below=True)), ("a.docx", bold(6))]
+    assert steps_in({"file": "a.docx", "ways": [[bold(5)], [bold(6)]]}) == [("a.docx", bold(5))]
+    assert steps_in({"file": "a.pptx", "ways": [[picture(slide)], [picture(slide, below=True)]]}) == [("a.pptx", picture(slide))]
 
 
 def test_letters_are_only_where_the_picture_shows_them():
