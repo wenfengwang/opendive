@@ -48,6 +48,7 @@ FILES = (
     "Never hold a key while you click, because ctrl+click and shift+click only arrive as a plain click. If several files are concerned, do one after the other. "
     "After something has gone to the trash, wait until the notification is gone, and then look again where the files are, because the others have moved."
 )
+SORTING = "To sort a folder, click the small arrow beside the button that changes the view, and choose there. Do not change the view itself unless the user asks for that."
 UNDO = (
     "In the file manager ctrl+z takes back only the very last thing that was done, and pressing it once more does nothing. Before you press it, close a menu or a dialog that is still open, "
     "but not the window. Do not use the Undo button of the notification, because it is soon gone. If it asks whether something may be deleted for good then, click Delete. "
@@ -193,7 +194,7 @@ class Repeats:
 
 
 def hint(functions: Sequence[str]) -> str:
-    return " ".join(HINTS[name] for name in functions if name in HINTS)
+    return " ".join([*(HINTS[name] for name in functions if name in HINTS), *([SORTING] if any(switches.SORT in name for name in functions) else [])])
 
 
 def heard(row: dict[str, Any], number: int) -> tuple[str, str]:
