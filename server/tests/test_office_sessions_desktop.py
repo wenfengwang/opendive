@@ -1,6 +1,7 @@
 """What only LibreOffice itself can show: whole tasks on a real desktop."""
 
 import json
+import random
 import wave
 
 import numpy as np
@@ -9,9 +10,10 @@ from desktops.desktop import Desktop, Ubuntu
 from desktops.voice import Clip
 from office_sessions.convert import convert
 from office_sessions.eyes import Eyes
-from office_sessions.person import WAYS, letter
+from office_sessions.person import WAYS, Person, hurry, letter
 from office_sessions.quick import do
 from office_sessions.record import read_catalog, record
+from office_sessions.shown import Shown
 from PIL import Image
 from sd_server.native import session_file
 from sd_server.native.format import Click, Codec, Settings, Status, TypeText
@@ -70,6 +72,25 @@ def test_a_task_in_the_terminal_is_typed_line_by_line(ada, known, behind):  # no
     }
     out = do(row, ada.parent, known)
     assert out["done"] and not out["problem"] and not out["missed"], out
+
+
+@pytest.mark.parametrize("name, begin, command, path, effect, goal", [
+    ("warehouse report", {"paragraphs": [0, 0]}, ".uno:GridVisible", ["View", "Grid and Helplines", "Display Grid"], "view", {"switch": {".uno:GridVisible": True}}),
+    ("supplier orders", {"sheet": "Orders", "cells": "B7", "row": 6}, ".uno:SelectRow", ["Edit", "Select", "Select Row"], "view", {"chosen": {"cells": ["A7:AMJ7"]}}),
+    ("supplier orders", ORDERS, ".uno:FormatCellDialog", ["Format", "Cells..."], "dialog", {"window": "Format Cells"}),
+])
+def test_a_task_that_changes_no_file_is_done_when_libreoffice_shows_what_was_asked_for(ada, known, name, begin, command, path, effect, goal):  # noqa: F811
+    row, done = task(ada, name, begin) | {"goal": {"ways": [{}]} | goal}, []
+    wish = row | {"goal": {"file": of_kind(ada, name)}, "command": command, "path": path, "effect": effect, "place": None}
+    for acts in (False, True):
+        with Desktop(Ubuntu(for_training=True)) as desktop:
+            started = Shown(desktop, row, ada.parent)
+            if acts:
+                with Eyes(desktop) as eyes:
+                    person = Person(eyes, known, random.Random(1))
+                    hurry(desktop, person, person.find(wish))
+            done.append(started.look())
+    assert [found["done"] for found in done] == [False, True], done
 
 
 def test_a_row_or_a_column_can_be_seen_if_nothing_of_it_is_cut_off(ada):  # noqa: F811

@@ -11,6 +11,7 @@
     {"ask": "choose", "things": ["Image1"]}  selects pictures, shapes or charts by their names or their numbers, before a recording begins
     {"ask": "decks"}                        the buttons that open the parts of the side bar
     {"ask": "menus"}                        the names of all entries of the menus
+    {"ask": "switches", "commands": [".uno:GridVisible"]}    whether these commands are on
     {"ask": "focus", "title": ...}          gives a window the keyboard back, which saving copies takes away
 
 Positions come from the accessibility interface, all others from UNO. Only `dress`, `choose` and `focus` change anything. LibreOffice crashes when a second process
@@ -36,6 +37,7 @@ PIPE = "opendive-tasks"
 FILE_MANAGER, TERMINAL = "org.gnome.Nautilus", "gnome-terminal-server"
 FAR = -100000
 LIMIT_SECONDS = 45
+STATE_SECONDS = 0.4
 TRIES = 3
 BY_VALUE = 3
 AS_TEXT = 256
@@ -801,12 +803,40 @@ def entries_shown(ask):
     return {"menus": tree(first(office.frame()[0], {"menu bar"}, 6, CLOSED - {"menu bar"}))}
 
 
+def switches(ask):
+    """Whether each of these commands is on: true, false, or null for one that is no switch or has nothing to work on."""
+    import unohelper
+    from com.sun.star.frame import XStatusListener
+
+    heard, out, urls = [], {}, office.make("com.sun.star.util.URLTransformer")
+
+    class Ear(unohelper.Base, XStatusListener):
+        def statusChanged(self, event):
+            heard.append(event.State)
+
+        def disposing(self, _):
+            pass
+
+    for command in ask["commands"]:
+        _, url = urls.parseStrict(uno.createUnoStruct("com.sun.star.util.URL", Complete=command))
+        way, ear = office.doc().CurrentController.Frame.queryDispatch(url, "", 0), Ear()
+        heard.clear()
+        if way:
+            way.addStatusListener(ear, url)
+            end = time.monotonic() + STATE_SECONDS
+            while not heard and time.monotonic() < end:
+                time.sleep(0.02)
+            way.removeStatusListener(ear, url)
+        out[command] = heard[-1] if heard and isinstance(heard[-1], bool) else None
+    return {"on": out}
+
+
 def answer(ask):
     # What has just closed ends the first try.
     for left in reversed(range(TRIES)):
         try:
             office.fresh()
-            return {"look": look, "place": place, "files": files, "entry": entry, "headed": headed, "taken": taken, "catalog": catalog, "dress": dress, "choose": choose, "decks": decks, "focus": focus, "menus": entries_shown}[ask["ask"]](ask)
+            return {"look": look, "place": place, "files": files, "entry": entry, "headed": headed, "taken": taken, "catalog": catalog, "dress": dress, "choose": choose, "decks": decks, "focus": focus, "menus": entries_shown, "switches": switches}[ask["ask"]](ask)
         except Exception as problem:
             if not left:
                 return {"error": f"{type(problem).__name__}: {problem}", "trace": traceback.format_exc()[-1500:]}
