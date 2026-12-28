@@ -3,24 +3,28 @@
     {"ask": "look"}                         windows, open menus, tool bars and what is selected, and what stands in the terminal
     {"ask": "place", "at": {...}}           where a cell, a paragraph or a slide is on the screen, and which part of the file is
     {"ask": "files"}                        what the window of the file manager shows
+    {"ask": "icons"}                        the files that lie on the desktop itself
     {"ask": "entry", "heading": "", "name": ""}    the cell below this heading in the row that begins with this name
     {"ask": "headed", "title": "", "headings": "Name, City"}    whether these are in the first row of the table in this file, also while a dialog is in front
     {"ask": "taken", "cell": [1, 3], "text": "Off"}    what LibreOffice makes of these letters when they are typed into this cell
     {"ask": "catalog"}                      the menus, tool bars and shortcuts as LibreOffice's own configuration has them
     {"ask": "dress", "box": [...], "zoom": 80, "side": true}    the place and size of the window, the zoom and the side bar, before a recording begins
     {"ask": "choose", "things": ["Image1"]}  selects pictures, shapes or charts by their names or their numbers, before a recording begins
+    {"ask": "arrange", "icons": {"guests.xlsx": [900, 400]}}    puts files to other places on the desktop, before a recording begins
     {"ask": "decks"}                        the buttons that open the parts of the side bar
     {"ask": "menus"}                        the names of all entries of the menus
     {"ask": "switches", "commands": [".uno:GridVisible"]}    whether these commands are on
     {"ask": "focus", "title": ...}          gives a window the keyboard back, which saving copies takes away
 
-Positions come from the accessibility interface, all others from UNO. Only `dress`, `choose` and `focus` change anything. LibreOffice crashes when a second process
+Positions come from the accessibility interface, all others from UNO. Only `dress`, `choose`, `arrange` and `focus` change anything. LibreOffice crashes when a second process
 asks for its accessible parts after a list of colors has closed, so this one stays for as long as the desktop does.
 """
 
 import json
+import os
 import re
 import signal
+import subprocess
 import sys
 import time
 import traceback
@@ -34,9 +38,12 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
 
 PIPE = "opendive-tasks"
-FILE_MANAGER, TERMINAL = "org.gnome.Nautilus", "gnome-terminal-server"
+FILE_MANAGER, TERMINAL, ICONS = "org.gnome.Nautilus", "gnome-terminal-server", "gjs"
 FAR = -100000
 LIMIT_SECONDS = 45
+# The desktop counts places without the dock and the bar at the top. How far the middle of an icon can be from any point of its place in the grid. The mark for a line break in front of the ending of a name.
+MARGINS, CELL, BREAK = (70, 27), 80, "\u200b"
+ARRANGED_SECONDS = 10
 STATE_SECONDS = 0.4
 TRIES = 3
 BY_VALUE = 3
@@ -187,7 +194,7 @@ class Office:
         while context.pending():
             context.iteration(False)
         self.desktop.clear_cache()
-        for name in ("soffice", FILE_MANAGER, TERMINAL):
+        for name in ("soffice", FILE_MANAGER, TERMINAL, ICONS):
             if app := self.app(name):
                 app.clear_cache()
 
@@ -661,6 +668,35 @@ def files(ask):
     return {"items": widgets(window), "box": box(window)} if window else {"items": [], "box": None}
 
 
+def icons(ask):
+    window, out, picture = office.window(ICONS), {}, None
+    for one in widgets(window) if window else []:
+        if one["role"] == "icon":
+            picture = one["box"]
+        elif one["role"] == "label" and picture:
+            out[one["name"].replace(BREAK, "")], picture = {"picture": picture, "name": one["box"]}, None
+    return out
+
+
+def arrange(ask):
+    """Each file gets the place in the grid of the desktop that has this point in it. The desktop asks for the places again once something happens to a file."""
+    paths = {name: Path("/home/user/Desktop") / name for name in ask["icons"]}
+    for name, (x, y) in ask["icons"].items():
+        subprocess.run(["gio", "set", "-t", "string", paths[name], "metadata::nautilus-icon-position", f"{x - MARGINS[0]},{y - MARGINS[1]}"], check=True, stdout=subprocess.DEVNULL)
+    end = time.monotonic() + ARRANGED_SECONDS
+    while True:
+        for path in paths.values():
+            os.utime(path)
+        for _ in range(10):
+            time.sleep(0.1)
+            office.fresh()
+            now = icons(ask)
+            if all(name in now and max(abs(sum(now[name]["picture"][side::2]) / 2 - at[side]) for side in (0, 1)) < CELL for name, at in ask["icons"].items()):
+                return {}
+        if time.monotonic() > end:
+            raise RuntimeError(f"the icons do not go to their places: {now}")
+
+
 def entry(ask):
     for sheet in office.doc(office.frame()[0].get_name()).Sheets:
         end = sheet.createCursor()
@@ -836,7 +872,7 @@ def answer(ask):
     for left in reversed(range(TRIES)):
         try:
             office.fresh()
-            return {"look": look, "place": place, "files": files, "entry": entry, "headed": headed, "taken": taken, "catalog": catalog, "dress": dress, "choose": choose, "decks": decks, "focus": focus, "menus": entries_shown, "switches": switches}[ask["ask"]](ask)
+            return {"look": look, "place": place, "files": files, "icons": icons, "arrange": arrange, "entry": entry, "headed": headed, "taken": taken, "catalog": catalog, "dress": dress, "choose": choose, "decks": decks, "focus": focus, "menus": entries_shown, "switches": switches}[ask["ask"]](ask)
         except Exception as problem:
             if not left:
                 return {"error": f"{type(problem).__name__}: {problem}", "trace": traceback.format_exc()[-1500:]}

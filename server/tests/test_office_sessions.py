@@ -399,6 +399,26 @@ def test_a_window_without_the_keyboard_counts_as_open_a_moment_later(monkeypatch
     assert [behind(look(t, open=["List.xlsx"])) for t in range(4)] == [False, False, False, True]
 
 
+@pytest.mark.parametrize("files, frame, listed, first", [
+    ([105, 240, 885, 790], None, None, "open the file on the desktop"),
+    ([105, 240, 1010, 790], None, None, "open the file on the desktop"),
+    ([105, 240, 1011, 790], None, None, "search for the file"),
+    ([105, 240, 1100, 790], None, None, "search for the file"),
+    ([105, 240, 993, 460], [72, 27, 1920, 1080], None, "search for the file"),
+    ([105, 240, 800, 790], None, {"role": "canvas", "name": "List.xlsx", "box": [600, 300, 700, 400]}, "open the file"),
+])
+def test_a_file_whose_icon_nothing_covers_is_opened_on_the_desktop(monkeypatch, files, frame, listed, first):
+    person, icon = Person(SmallOffice(), KNOWN, random.Random(3)), {"picture": [1028, 400, 1092, 464], "name": [1010, 470, 1110, 516]}
+    monkeypatch.setattr(person.eyes, "ask", lambda what, **_: {"icons": {"List.xlsx": icon}, "files": {"items": [], "box": files}}[what], raising=False)
+    monkeypatch.setattr(Person, "listed", lambda *_: listed)
+    monkeypatch.setattr(person.rng, "random", lambda: 0.9)
+    person.now |= {"manager": {"title": "Home", "front": True}, "title": "", "open": [], "windows": [], "frame": frame}
+    move = next(person.open("Desktop/List.xlsx"))
+    assert move.what == first
+    if first == "open the file on the desktop":
+        assert move.action.count == 2 and move.box == icon["picture"]
+
+
 def test_a_new_window_is_clicked_on_at_its_title_whatever_libreoffice_says_about_its_place():
     person, old, full = Person(SmallOffice(), KNOWN, random.Random(1)), [347, 44, 2001, 1032], [72, 27, 1920, 1080]
     for others, frame, title in (([], full, [272, 39, 772, 55]), ([], [267, 149, 2115, 1202], [272, 39, 772, 55]), ([], [267, 149, 1467, 949], [467, 161, 967, 177]), ([("New.docx - LibreOffice Writer", full), ("Notes.docx - LibreOffice Writer", old)], old, [272, 39, 772, 55])):

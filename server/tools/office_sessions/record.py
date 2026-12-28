@@ -215,7 +215,7 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
 
     With `points` in the row, the request and each line only ask for a place in the table, one after the other.
     With `as_before`, the window is dressed and the dock is filled as in another recording of this task, and the user begins to speak at the same moment.
-    With `dock` in `start`, these programs are in the dock.
+    With `dock` in `start`, these programs are in the dock, and with `icons`, the files on the desktop have these places.
     With `first`, somebody begins before the request is over, see `at_once`.
     """
     folder.mkdir(parents=True)
@@ -234,6 +234,9 @@ def record(row: Row, worlds: Path, folder: Path, clips: Sequence[Clip], codec: C
         started = Started(desktop, row | {"goal": further[-1]["goal"]} if further else row, worlds)
         order = [program for program, icon in dock.icons(desktop).items() if icon.own and program.endswith(".desktop")]
         with Eyes(desktop) as eyes:
+            if icons := row["start"].get("icons"):
+                eyes.ask("arrange", icons=icons)
+                calm(desktop)
             app = eyes.look()["app"]
             clothes = before["dress"] if before else row["dress"] if points or row.get("look") else dress(rng, app, steps_of(row)) | row.get("dress", {}) if app and "commands" not in row else {}
             if clothes:
