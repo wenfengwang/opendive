@@ -16,7 +16,7 @@ each from one clip of 4 to 10 seconds:
 | Language | Where the voices come from | License | Training | Test |
 |---|---|---|---|---|
 | English | LibriTTS-R | CC BY 4.0 | 106 women, 97 men | 25 women, 32 men |
-| Mandarin | AISHELL-3, people of 26 and older | Apache-2.0 | 28 women, 9 men | 6 women |
+| Mandarin | AISHELL-3, people of 26 and older | Apache-2.0, and no commercial use without permission (see below) | 28 women, 9 men | 6 women |
 | Mandarin | made from descriptions, nobody behind them | Apache-2.0 | 45 women, 32 men | 12 women, 18 men |
 
 The licenses cover the recordings. They do not show that anyone agreed to have
@@ -27,6 +27,12 @@ their voice cloned, and the people on the list have not been asked. Therefore:
 - Their reference clips, speech made from them and voice embeddings are not
   published. Neither is data or a model trained on them until that has been
   decided separately.
+- The publisher of AISHELL-3 says two things on
+  [one page](https://web.archive.org/web/20230401223314/https://www.aishelltech.com/aishell_3):
+  "License: Apache License v.2.0" and "支持学术研究，未经允许禁止商用", that is, free
+  for academic research, no commercial use without permission.
+  [OpenSLR](https://www.openslr.org/93/) has only the first. No model trained on
+  these voices is published before this is settled.
 - The list in this repository has corpus ids, gender, age group, accent, the
   words said in each clip, where the clip comes from and its checksum. It has
   no audio and no names.

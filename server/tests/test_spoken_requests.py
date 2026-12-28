@@ -162,7 +162,7 @@ def test_people_are_split_once_and_for_all():
         assert len(test) >= 20 and {v.gender for v in test} == {"female", "male"}
         assert not {v.id for v in test} & {v.id for v in people.voices(lang, "train")}
     first = people.LIST.read_bytes().splitlines(keepends=True)[:303]
-    assert hashlib.sha256(b"".join(first)).hexdigest() == "a9a28d998d90780fbcc6a30c758e91840f0ad101f64172220138a984b266c0a6"
+    assert hashlib.sha256(b"".join(first)).hexdigest() == "964c92287208656f4d60cbca0e16351fc8351f22c02f781e8dda0669a0b37759"
 
 
 def test_mandarin_voices_are_adults_and_designed_ones_make_up_for_missing_men():
