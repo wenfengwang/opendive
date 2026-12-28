@@ -110,6 +110,59 @@ What else to know about this desktop:
 - The archive manager opens no window in the first seconds after the start, whether from the dock or in another way.
 - One desktop with one application open holds up to 14 inotify instances, with which programs watch files. All desktops of an account share `fs.inotify.max_user_instances`, and Linux sets it to 128. With `sudo sysctl fs.inotify.max_user_instances=8192` hundreds fit. When none are left, a start fails and says so.
 
+## A Mac
+
+```python
+from pathlib import Path
+
+from desktops.mac import described, open_desktop
+
+with open_desktop(described(Path("mac.json"))) as desktop:
+    desktop.act({"type": "computer.click", "at": [960, 540]})
+```
+
+A Mac can take the place of the Ubuntu desktop, to see what a model loses when only the system changes. It has the same commands, screenshots, logs and limits. One small program there does it all, and one connection carries everything.
+
+**Every time a desktop opens, all programs on the Mac end without saving, and whatever has come into the home folder since `keep` is deleted.** So this is only for a Mac that nobody needs for anything else.
+
+On the Mac, with the command line tools of Xcode and a screen of 1920 x 1080:
+
+```bash
+mac_program/install.sh 7070
+mac_program/programs.sh
+```
+
+- `install.sh` builds the program and starts it whenever this user logs in. The program needs two things that only the user can allow, in the system settings under Privacy & Security: to record the screen and to control the computer. Without them it does not start. It listens only to the Mac itself.
+- `programs.sh` installs LibreOffice, Chromium, Thunderbird, VSCodium and GIMP in the versions that Ubuntu has here, or the closest there are. It gives them the same settings, puts them into the Dock in the same order, and turns off their search for new versions. It also gives the Mac's Python the two packages for pictures that Ubuntu's has.
+- By hand: a wallpaper that looks the same all day, and Do Not Disturb.
+
+On the machine that the model runs on, a file such as `mac.json` says how to get there. It isn't for the repository.
+
+```json
+{"link": ["ssh", "-F", "mac.config", "-W", "127.0.0.1:{port}", "mac"], "port": 7070}
+```
+
+- `link` is a command. Its input and output are a connection to `{port}` on the Mac.
+- `restore`, if there is one, is a command that brings back a whole earlier state of the Mac, such as a snapshot of a rented one. It ends once the program there answers again. Then nothing else is put back.
+- With `"command_for_control": true`, command is pressed wherever somebody asks for control.
+
+Then keep the state that every task starts from:
+
+```bash
+python -m desktops keep mac.json
+```
+
+After that, open each program once and answer whatever the system asks about it. Its answers stay, and what the programs have written down is put back.
+
+What is different from Ubuntu:
+
+- `ctrl` is the control key and `cmd` the command key. Most shortcuts want command on a Mac.
+- A run starts only when the screen looks as it did when the state was kept. After a minute, `CutOff` is raised.
+- `CutOff` is also raised when the connection breaks, so such a run does not count either.
+- All times are converted into those of the machine with the model. The log's `err` says how exact that is. For each picture, the log also has `behind`: how many seconds after it was taken it came.
+- The mouse pointer is never in the pictures.
+- Tasks that ask what LibreOffice shows, and not what is in a file, can only be judged on Ubuntu.
+
 ## Commands
 
 Coordinates are pixels.
@@ -123,7 +176,7 @@ Coordinates are pixels.
 | `{"type": "computer.scroll", "dx": 0, "dy": 100}` | Turns the mouse wheel: one tick for every 50 pixels, and at least one. Positive `dy` is down, positive `dx` is right. How far a tick moves the content is up to the application. In Chromium it is 120 pixels. |
 | `{"type": "computer.text", "text": "Hi\n"}` | Types about 30 characters a second. A newline is Enter. With characters that the keyboard lacks, such as Chinese ones, typing can start 50 ms later. |
 | `{"type": "computer.press", "key": "enter"}` | Presses one key. |
-| `{"type": "computer.hotkey", "keys": ["ctrl", "s"]}` | `cmd` is the same as `ctrl`. |
+| `{"type": "computer.hotkey", "keys": ["ctrl", "s"]}` | `cmd` is the same as `ctrl`, but not on a Mac. |
 
 A command ends as `succeeded`, `interrupted` (stopped partway), `skipped` (stopped before any input) or `failed` with a code.
 
@@ -245,6 +298,8 @@ python -m pytest -m container
 ```
 
 These start real desktops and need both images. An ordinary `python -m pytest` leaves them out.
+
+The tests for a Mac need no Mac. On Linux, the program from [`mac_program`](mac_program) shows a plain gray screen on which every input leaves a mark. Swift builds it, and without Swift these tests are left out.
 
 ## What the container allows
 

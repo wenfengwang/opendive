@@ -96,8 +96,10 @@ def stand_in(tmp_path, monkeypatch):
     lambda desktop, folder: Exam.save_files(SimpleNamespace(desktop=desktop, _log=None), folder / "files.tar"),
 ], ids=["inside", "copy_home", "unseen programs", "dock", "save_files"])
 def test_a_command_that_does_not_end_cuts_the_run_off(wait, stand_in, tmp_path):
+    desktop = desktops.Desktop.__new__(desktops.Desktop)
+    desktop.name = "a"
     with pytest.raises(desktops.CutOff, match="a command of podman has not ended after"):
-        wait(SimpleNamespace(name="a"), tmp_path)
+        wait(desktop, tmp_path)
 
 
 def test_an_office_that_hangs_ends_and_the_next_question_gets_a_new_one(stand_in, monkeypatch):
@@ -111,7 +113,7 @@ def test_an_office_that_hangs_ends_and_the_next_question_gets_a_new_one(stand_in
 
 
 def test_an_examiner_that_hangs_ends_before_its_desktop_does(stand_in, tmp_path):
-    task = SimpleNamespace(spec={}, copies=SimpleNamespace(code="code", files="files"))
+    task = SimpleNamespace(spec={}, copies=SimpleNamespace(code="code", files="files", answers=None))
     with pytest.raises(desktops.CutOff), Exam(task, SimpleNamespace(name="a", app=WebApp("form.html")), tmp_path / "log") as exam:
         exam.score()
     assert "kill a-examiner" in (stand_in / "podman.calls").read_text()

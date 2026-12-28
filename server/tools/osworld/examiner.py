@@ -5,9 +5,12 @@ import logging
 import re
 import signal
 import socket
+import socketserver
 import sys
+import threading
 import time
 import traceback
+from contextlib import suppress
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -15,10 +18,10 @@ from urllib.parse import unquote
 
 import requests
 
-CODE, CACHE = Path("/osworld"), "/tmp/cache"
+CODE, CACHE, WAYS, ANSWERS = Path("/osworld"), "/tmp/cache", Path("/ways"), Path("/answers")
 HUB = "https://huggingface.co/datasets/xlangai/ubuntu_osworld_file_cache/resolve"
 INSIDE_CODE = f"{CODE.as_uri()}/"
-COPIES = {f"{HUB}/main/": Path("/files"), f"{HUB}/e28460ae734cb1b33901d232cef8747c20ccd677/": Path("/files"), INSIDE_CODE: CODE}
+COPIES = {f"{HUB}/main/": Path("/files"), f"{HUB}/e28460ae734cb1b33901d232cef8747c20ccd677/": Path("/files"), INSIDE_CODE: CODE, f"{ANSWERS.as_uri()}/": ANSWERS}
 WINDOWS = {"Google Chrome": "Chromium", "Visual Studio Code": "VSCodium"}
 WITHOUT_WINDOW = ("pkill", "socat")
 SERVER_SECONDS = WINDOW_SECONDS = 30.0
@@ -53,6 +56,11 @@ def correct_files(evaluator: dict[str, Any]) -> dict[str, str]:
         if result and correct and result["type"] == "vm_file" and correct["type"] in starts:
             found |= {path: starts[correct["type"]] + other for path, other in zip(listed(result["path"]), listed(correct["path"]))}
     return found
+
+
+def made_by_hand(answers: Path = ANSWERS) -> dict[str, str]:
+    """The same for a task that has a folder with correct files of our own."""
+    return {f"/home/user/{file.relative_to(answers)}": file.as_uri() for file in sorted(answers.rglob("*")) if file.is_file()}
 
 
 def answered(config: list[dict[str, Any]], correct: dict[str, str]) -> list[dict[str, Any]]:
@@ -123,7 +131,7 @@ class Examiner:
         self.environment.setup_controller.reset_cache_dir(self.environment.cache_dir)
 
     def set_up(self, with_answer: bool) -> bool:
-        config, correct = self.environment.config, correct_files(self.environment.evaluator)
+        config, correct = self.environment.config, made_by_hand() or correct_files(self.environment.evaluator)
         if with_answer and not correct:
             return False
         if not self.environment.setup_controller.setup(answered(config, correct) if with_answer else config):
@@ -134,6 +142,32 @@ class Examiner:
         self.environment.action_history = ["FAIL" if impossible else "DONE"]
         # OSWorld's comparison of two recordings gives 0.9999999999922895 for the right one.
         return round(float(self.environment.evaluate()), 6)
+
+
+class Way(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """Whoever connects to the port here talks to the socket in `WAYS` that is called like it. For a desktop that is not beside this container."""
+
+    daemon_threads = True
+
+    class Request(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            with socket.socket(socket.AF_UNIX) as there:
+                there.connect(str(self.server.to))
+                back = threading.Thread(target=pass_on, args=(there, self.request))
+                back.start()
+                pass_on(self.request, there)
+                back.join()
+
+    def __init__(self, to: Path):
+        super().__init__(("127.0.0.1", int(to.name)), self.Request)
+        self.to = to
+
+
+def pass_on(source: socket.socket, target: socket.socket) -> None:
+    with suppress(OSError):
+        while data := source.recv(1 << 16):
+            target.sendall(data)
+        target.shutdown(socket.SHUT_WR)
 
 
 def wait_for_server(port: int) -> None:
@@ -160,6 +194,8 @@ def main() -> None:
     sys.path.insert(0, str(CODE))
     requests.get = get
     signal.signal(signal.SIGALRM, too_long)
+    for way in WAYS.glob("*"):
+        threading.Thread(target=Way(way).serve_forever, daemon=True).start()
     examiner = Examiner(*json.loads(lines.readline()))
     for line in lines:
         name, arguments = json.loads(line)

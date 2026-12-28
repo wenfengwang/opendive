@@ -200,9 +200,16 @@ def lines(args: argparse.Namespace) -> None:
 
 
 def prove(args: argparse.Namespace) -> None:
-    from .apps import prove
+    from desktops.mac import described
 
-    found = prove(args.apps, args.out, args.at_once)
+    from . import apps, office
+
+    if args.office:
+        tasks = office.load(args.list)
+        mac = {"app": described(args.mac)} if args.mac else {}
+        found = office.prove([replace(tasks[name], **mac) for name in args.task or tasks], args.out, 1 if args.mac else args.at_once)
+    else:
+        found = apps.prove(args.list, args.out, args.at_once)
     for row in found:
         if not row["good"]:
             print(json.dumps(row, ensure_ascii=False))
@@ -237,6 +244,7 @@ def claimed(folder: Path) -> Iterator[bool]:
 def tasks(args: argparse.Namespace) -> None:
     from desktops.desktop import CutOff
     from desktops.episode import lines as said_in
+    from desktops.mac import described
     from desktops.voice import SILENT
     from desktops.voice import load as spoken
     from native_eval.link import Remote
@@ -261,6 +269,8 @@ def tasks(args: argparse.Namespace) -> None:
         raise SystemExit("--noise, --nobody and --popups go only with our own tasks")
     if args.popups and args.noise:
         raise SystemExit("--popups goes without --noise")
+    if args.mac and not (args.osworld or args.office):
+        raise SystemExit("--mac is only for --osworld and --office")
     if args.same_language and not args.noise:
         raise SystemExit("--same-language is about the people nearby, who only talk with --noise")
     where = scenes(reference())
@@ -268,7 +278,9 @@ def tasks(args: argparse.Namespace) -> None:
         raise SystemExit(f"only the tasks of the first batch have a scene with noise, not {', '.join(others)}")
     asked: Any = Remote(args.socket) if CONDITIONS[args.condition[0]].trained else Model(args.socket)
     agent, end, cut_off = args.agent or getattr(asked, "name", "MiniCPM-o 4.5"), time.monotonic() + 60 * args.minutes, 0
+    mac = described(args.mac) if args.mac else None
     for name, (task, limits) in chosen(args).items():
+        task = replace(task, app=mac) if mac else task
         for condition in args.condition:
             if time.monotonic() > end:
                 print("out of time", flush=True)
@@ -381,7 +393,7 @@ def attempt(args: argparse.Namespace) -> bool:
     options += [word for name in args.condition or ("live-trained",) for word in ("--condition", name)]
     options += [word for name in args.task or () for word in ("--task", name)]
     options += ["--osworld", *map(str, args.osworld)] if args.osworld else []
-    options += [word for name in ("office", "unseen", "apps", "pages", "made", "pool", "stops", "windows") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
+    options += [word for name in ("office", "unseen", "apps", "pages", "made", "pool", "stops", "windows", "mac") if getattr(args, name) for word in (f"--{name}", str(getattr(args, name)))]
     options += ["--noise", str(args.noise), "--below", str(args.below)] if args.noise else []
     options += ["--same-language"] if args.same_language else []
     options += [f"--{name}" for name in ("pointer", "nobody", "popups", "wait") if getattr(args, name)]
@@ -409,6 +421,8 @@ def attempt(args: argparse.Namespace) -> bool:
 def run(args: argparse.Namespace) -> None:
     if LINKS not in args.model:
         raise SystemExit(f"the command for the model has no {LINKS}, which stands for the socket files")
+    if args.mac and args.sessions > 1:
+        raise SystemExit("there is only one Mac, so --mac goes with one session")
     if not any(attempt(args) for _ in range(STARTS)):
         raise SystemExit(f"stopped after {STARTS} starts, see {args.out / 'logs'}. The same command goes on from here")
     show([args.out], args.made)
@@ -460,6 +474,7 @@ def main() -> None:
     desktops.add_argument("--wait", action="store_true", help="the model can only listen until the user has finished, whatever it wants to do")
     desktops.add_argument("--osworld", type=Path, nargs=2, metavar=("CODE", "FILES"), help="the tasks of OSWorld instead of ours, from these copies (tools/osworld/README.md)")
     desktops.add_argument("--office", type=Path, metavar="LIST", help="the tasks for the exam in this list from tools/ubuntu_tasks, which are done in LibreOffice, instead of ours")
+    desktops.add_argument("--mac", type=Path, metavar="FILE", help="do the tasks for --osworld or --office on a Mac. The file says how to reach it (tools/desktops/README.md)")
     desktops.add_argument("--unseen", type=Path, metavar="LIST", help="the tasks in this list instead, which are done in programs that no training has shown (tools/unseen_programs/README.md)")
     desktops.add_argument("--apps", type=Path, metavar="LIST", help="the tasks in this list from tools/made_apps instead, in applications that a model wrote and no training has shown")
     desktops.add_argument("--pages", type=Path, metavar="LIST", help="the tasks in this list instead, which are pages of MiniWoB++ that judge themselves (pages.py)")
@@ -471,9 +486,12 @@ def main() -> None:
     p.add_argument("--nearby", action="store_true", help="what people nearby say in Mandarin instead, for noise --nearby")
     p.set_defaults(run=lines)
 
-    p = parts.add_parser("prove", help="do the tasks of a list for --apps the way the list has it, to see whether they are judged right at the start and at the end")
-    p.add_argument("apps", type=Path)
+    p = parts.add_parser("prove", help="do the tasks of a list for --apps or --office the way the list has it, to see whether they are judged right at the start and at the end")
+    p.add_argument("list", type=Path)
     p.add_argument("out", type=Path, help="a new folder for the logs")
+    p.add_argument("--office", action="store_true", help="the list is one for --office")
+    p.add_argument("--mac", type=Path, metavar="FILE", help="with --office, on a Mac, as for run")
+    p.add_argument("--task", action="append", help="with --office, only these tasks")
     p.add_argument("--at-once", type=int, default=4, help="how many desktops run at the same time")
     p.set_defaults(run=prove)
 

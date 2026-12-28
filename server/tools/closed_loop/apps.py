@@ -87,6 +87,24 @@ class Ubuntu(App):
     image: str = "ubuntu"
 
 
+@dataclass(frozen=True)
+class Mac(App):
+    """A Mac somewhere else. The input and output of the command `link` are a connection to what listens on `{port}` there, and on `port` it is the program in desktops/mac_program.
+
+    `restore` is the command that gives the Mac back the state from before the first task, and ends once the program there can be reached again. Without one, only the files and settings of its user are put back.
+    With `command_for_control`, command is pressed wherever somebody asks for control.
+    """
+
+    link: tuple[str, ...]
+    port: int = 7070
+    restore: tuple[str, ...] = ()
+    command_for_control: bool = False
+    size: tuple[int, int] = (1920, 1080)
+
+    def to(self, port: int) -> list[str]:
+        return [part.replace("{port}", str(port)) for part in self.link]
+
+
 class AppObserver(threading.Thread):
     """Polls the state of a desktop application that has no page to report it, and records a snapshot whenever it changes."""
 

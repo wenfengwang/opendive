@@ -8,6 +8,8 @@ Runs in the Ubuntu image, which has python3-uno, and answers every line of JSON 
 
 A step is {"at": place, "command": "Bold", "args": {...}} for a function of the menus, or {"at": place, "set": {...}} for what a dialog
 sets. Some have a name of their own in STEPS. What is in a file comes as {"facts": {name: value}}, or {"error": why}.
+
+`office.py here PIPE` takes {"file": "/path/a.docx", "steps": [...]} instead, for a file that is open in the LibreOffice that listens to this pipe.
 """
 
 import hashlib
@@ -21,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -62,6 +65,9 @@ class Office:
         pipe = f"office{os.getpid()}"
         self.process = subprocess.Popen(["soffice", *self.how, "--norestore", f"--accept=pipe,name={pipe};urp", f"-env:UserInstallation=file://{self.folder}/profile"],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.connect(pipe)
+
+    def connect(self, pipe):
         local = uno.getComponentContext()
         resolver = local.ServiceManager.createInstanceWithContext("com.sun.star.bridge.UnoUrlResolver", local)
         end = time.monotonic() + 60
@@ -914,6 +920,19 @@ def make_slides(office, doc, spec):
 MAKERS = {"xlsx": make_sheets, "docx": make_text, "pptx": make_slides}
 
 
+def here(pipe, ask):
+    office = Office(tempfile.gettempdir())
+    office.connect(pipe)
+    parts = office.desktop.Components.createEnumeration()
+    while parts.hasMoreElements():
+        doc = parts.nextElement()
+        if urllib.parse.unquote(getattr(doc, "URL", "")) == f"file://{ask['file']}":
+            for step in ask["steps"]:
+                do(office, doc, step)
+            return
+    raise ValueError(f"{ask['file']} is not open")
+
+
 def main(kind=Office):
     with tempfile.TemporaryDirectory(prefix="office") as folder:
         office = kind(folder)
@@ -935,4 +954,4 @@ def main(kind=Office):
 
 
 if __name__ == "__main__":
-    main()
+    here(sys.argv[2], json.load(sys.stdin)) if sys.argv[1:2] == ["here"] else main()

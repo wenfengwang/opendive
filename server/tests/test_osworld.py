@@ -1,12 +1,15 @@
+import io
 import json
 import os
 import tarfile
 import time
 from pathlib import Path
 from subprocess import PIPE
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from closed_loop.apps import Ubuntu
 from desktops.desktop import podman
 from osworld import exam, examiner, tasks
 from osworld.__main__ import prove
@@ -79,6 +82,17 @@ def test_an_answered_task_starts_with_the_correct_files():
     assert examiner.answered(before, found) == after
 
 
+def test_what_somebody_has_made_by_hand_can_be_the_correct_file(tmp_path, monkeypatch):
+    assert examiner.made_by_hand(tmp_path) == {}
+    for name in ("Desktop/a b.png", ".config/Code/User/settings.json"):
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).write_text(name)
+    found = examiner.made_by_hand(tmp_path)
+    assert list(found) == ["/home/user/.config/Code/User/settings.json", "/home/user/Desktop/a b.png"]
+    monkeypatch.setitem(examiner.COPIES, f"{tmp_path.as_uri()}/", tmp_path)
+    assert examiner.get(found["/home/user/Desktop/a b.png"]).raw.read() == b"Desktop/a b.png"
+
+
 def test_the_document_has_the_keyboard_when_it_is_saved():
     def python(code):
         return [{"type": "sleep", "parameters": {"seconds": 0.5}}, {"type": "execute", "parameters": {"command": ["python", "-c", f"import pyautogui; {code}"]}}]
@@ -103,12 +117,22 @@ def test_the_user_does_what_osworld_does_as_the_administrator():
         assert examiner.without_administrator(steps(theirs)) == steps(ours)
 
 
+def test_the_check_container_gets_the_answers_to_its_own_task_and_no_others(tmp_path, monkeypatch):
+    started, answers = [], tmp_path / "answers"
+    monkeypatch.setattr(exam, "podman", lambda *command, **options: started.append(command) or SimpleNamespace(stdin=io.StringIO()))
+    (answers / "os-1").mkdir(parents=True)
+    for name in ("os-1", "os-2"):
+        task = tasks.Task(name, "en", "", {}, tasks.Copies(tmp_path, tmp_path, answers), Ubuntu())
+        exam.Exam(task, SimpleNamespace(name="desktop", app=task.app), tmp_path / f"{name}.txt")._log.close()
+    assert [[word for word in command if ":/answers" in word] for command in started] == [[f"{answers / 'os-1'}:/answers:ro"], []]
+
+
 def test_the_check_waits_as_long_as_in_osworlds_own_program(tmp_path, monkeypatch):
     did = MagicMock()
-    for name in ("Desktop", "Exam", "play", "eventlog", "time"):
+    for name in ("open_desktop", "examine", "play", "eventlog", "time"):
         monkeypatch.setattr(exam, name, getattr(did, name))
     run(MagicMock(), None, tmp_path / "log.jsonl")
-    order = ["play", "time.sleep", "Exam().__enter__().score"]
+    order = ["play", "time.sleep", "examine().__enter__().score"]
     assert [call[0] for call in did.mock_calls if call[0] in order] == order
     did.time.sleep.assert_called_once_with(20)
 

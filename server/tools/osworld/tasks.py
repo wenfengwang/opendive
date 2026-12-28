@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from closed_loop.apps import Ubuntu
+from closed_loop.apps import App, Ubuntu
 
 EXAMPLES = "evaluation_examples"
 REQUESTS = Path(__file__).parent / "requests.json"
@@ -14,10 +14,13 @@ ONLY_ON_TEST_DESKTOP = {"gimp", "thunderbird", "vlc", "vs_code", "vscode"}
 
 @dataclass(frozen=True)
 class Copies:
-    """`code` is a copy of OSWorld's repository, and `files` one of the dataset with the files its tasks open and compare."""
+    """`code` is a copy of OSWorld's repository, and `files` one of the dataset with the files its tasks open and compare.
+
+    `answers` has a folder for each task that somebody has done by hand, with the correct files where they belong below the home folder."""
 
     code: Path
     files: Path
+    answers: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -29,11 +32,8 @@ class Task:
     utterance: str
     spec: dict[str, Any]
     copies: Copies
+    app: App
     cue_delay: float = 0.0
-
-    @property
-    def app(self) -> Ubuntu:
-        return Ubuntu(folders=((str(self.copies.code / "desktop_env" / "server"), "/osworld"),))
 
     @property
     def needs_test_desktop(self) -> bool:
@@ -47,12 +47,13 @@ class Task:
 def every(copies: Copies) -> dict[str, Task]:
     """All tasks in OSWorld's own words, by names such as `libreoffice_calc-1e8df695`. That is enough of an id to be unique."""
     examples = copies.code / EXAMPLES
+    app = Ubuntu(folders=((str(copies.code / "desktop_env" / "server"), "/osworld"),))
     tasks = {}
     for group, ids in json.loads((examples / "test_all.json").read_text(encoding="utf-8")).items():
         for long in ids:
             spec = json.loads((examples / "examples" / group / f"{long}.json").read_text(encoding="utf-8"))
             name = f"{group}-{long.split('-')[0]}"
-            tasks[name] = Task(name, "en", spec["instruction"], spec, copies)
+            tasks[name] = Task(name, "en", spec["instruction"], spec, copies, app)
     return tasks
 
 

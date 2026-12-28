@@ -1,9 +1,12 @@
 import json
 import sys
+from contextlib import contextmanager
+from threading import Event
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
-from closed_loop.apps import Ubuntu
+from closed_loop.apps import Mac, Ubuntu
 from desktops.voice import SILENT
 from sd_server import eventlog
 from sd_server.native.format import Press, Status, TypeText
@@ -13,9 +16,9 @@ from ubuntu_tasks.desk import office
 from realtime_cost.__main__ import chosen, main, show
 from realtime_cost.ask import OFFICE
 from realtime_cost.episodes import OSWORLD_LIMITS, trained
-from realtime_cost.office import Task, load, lost
+from realtime_cost.office import Task, at_most, load, lost, prove
 
-ROW = {"id": "exam-en1-1", "contents": "en1", "lang": "en", "use": "exam", "app": "scalc", "measured": 2, "request": "Clear the status."}
+ROW = {"id": "exam-en1-1", "contents": "en1", "lang": "en", "use": "exam", "app": "scalc", "measured": 2, "request": "Clear the status.", "goal": {}, "start": {}}
 CELL, TEXT = "Documents/log.xlsx: sheet visits.C7", "Documents/plan.docx: text.3.portions"
 FIRST, SECOND = "Documents/plan.docx: text.0.portions", "Documents/plan.docx: text.1.portions"
 
@@ -114,6 +117,74 @@ def test_a_run_says_which_task_it_was_even_after_a_crash(listed, tmp_path, monke
     assert [(row["suite"], row["stop"], row["language"], row["app"], row["length"]) for row in found] == [(OFFICE, "finish", "en", "scalc", 2), (OFFICE, "crash", "zh", "swriter", 5)]
 
 
+def test_the_same_tasks_can_be_done_on_a_mac(listed, tmp_path, monkeypatch):
+    begun, mac = [], tmp_path / "mac.json"
+    mac.write_text(json.dumps({"link": ["ssh", "-W", "127.0.0.1:{port}", "mac"], "port": 7}))
+    monkeypatch.setattr("native_eval.link.Remote", lambda socket: SimpleNamespace(name="model"))
+    monkeypatch.setattr("desktops.voice.load", lambda folder, lines: {line: SILENT for line in lines})
+    monkeypatch.setattr("realtime_cost.episodes.trained", lambda task, *rest: begun.append(task) or {"success": True, "stop": "finish"})
+    command = ["realtime_cost", "tasks", "socket", str(tmp_path / "out"), "--condition", "live-trained", "--clips", str(tmp_path), "--mac", str(mac)]
+    monkeypatch.setattr(sys, "argv", [*command, "--office", str(listed)])
+    main()
+    assert [(task.id, task.app) for task in begun] == [(name, Mac(("ssh", "-W", "127.0.0.1:{port}", "mac"), 7)) for name in ("exam-en1-1", "exam-zh1-1")]
+    monkeypatch.setattr(sys, "argv", [*command, "--apps", str(listed)])
+    with pytest.raises(SystemExit, match="--mac is only for --osworld and --office"):
+        main()
+    monkeypatch.setattr(sys, "argv", ["realtime_cost", "run", str(tmp_path / "out"), "--office", str(listed), "--mac", str(mac), "--sessions", "2", "--", "model", "{links}"])
+    with pytest.raises(SystemExit, match="one session"):
+        main()
+
+
+def test_a_list_is_right_if_nothing_is_done_at_first_and_everything_in_the_end(listed, tmp_path, monkeypatch, capsys):
+    begun, faults = [], {"exam-zh1-1": RuntimeError("the desktop\nhas stopped")}
+    screen = SimpleNamespace(pixels=np.zeros((2, 2, 3), np.uint8))
+
+    class Started:
+        def __init__(self, desktop, row, contents):
+            self.id, self.changed = row["id"], {}
+            if row["id"] in faults:
+                raise faults[row["id"]]
+
+        def do(self):
+            self.changed = {CELL: ["", "x"]}
+
+        def look(self):
+            return {"done": bool(self.changed), "changed": self.changed, "missing": [], "unasked": []}
+
+    @contextmanager
+    def desktop(app):
+        begun.append(app)
+        yield SimpleNamespace(screen=lambda: screen)
+
+    monkeypatch.setattr("realtime_cost.office.Started", Started)
+    monkeypatch.setattr("realtime_cost.office.open_desktop", desktop)
+    (tmp_path / "mac.json").write_text(json.dumps({"link": ["ssh", "mac"]}))
+    command = ["realtime_cost", "prove", str(listed), str(tmp_path / "out"), "--office"]
+    monkeypatch.setattr(sys, "argv", command)
+    main()
+    fault, count = capsys.readouterr().out.splitlines()
+    assert json.loads(fault) == {"task": "exam-zh1-1", "good": False, "error": "the desktop has stopped"} and count == "1 of 2 tasks are judged right"
+    faults.clear()
+    monkeypatch.setattr(sys, "argv", [*command, "--mac", str(tmp_path / "mac.json")])
+    main()
+    assert capsys.readouterr().out == "2 of 2 tasks are judged right\n"
+    assert begun == [Ubuntu(for_training=True)] * 2 + [Mac(("ssh", "mac"))], "what has been judged is not done again"
+    monkeypatch.setattr(Started, "do", lambda self: None)
+    assert [row["good"] for row in prove(load(listed).values(), tmp_path / "idle", 1)] == [False, False]
+    monkeypatch.setattr(Started, "look", lambda self: {"done": True, "changed": {CELL: ["", "x"]}, "missing": [], "unasked": []})
+    assert [(row["good"], row["changed at the start"]) for row in prove(load(listed).values(), tmp_path / "early", 1)] == [(False, [CELL])] * 2
+
+
+def test_an_office_that_no_longer_answers_ends_its_desktop():
+    ended = Event()
+    with at_most(0.01, SimpleNamespace(kill=ended.set)):
+        assert ended.wait(5)
+    ended.clear()
+    with at_most(60, SimpleNamespace(kill=ended.set)):
+        pass
+    assert not ended.is_set()
+
+
 @pytest.mark.parametrize("option", [["--noise", "recordings"], ["--nobody"], ["--popups"]])
 def test_noise_and_the_minutes_without_a_user_go_only_with_our_own_tasks(option, listed, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["realtime_cost", "tasks", "socket", str(tmp_path), "--condition", "live-trained", "--office", str(listed), *option])
@@ -152,3 +223,8 @@ def test_a_task_is_done_if_the_whole_document_is_as_asked(actions, found, plan, 
     assert (row["stop"], row["actions"]) == ("finish", len(actions))
     assert row["changed"] == [*json.loads((tmp_path / f"{tmp_path.name}.changes.json").read_text())["changed"]] and bool(row["changed"]) == bool(actions)
     assert eventlog.check(eventlog.load(tmp_path / f"{tmp_path.name}.jsonl")) == []
+
+
+@pytest.mark.container
+def test_libreoffice_can_do_a_task_by_itself(plan, tmp_path):
+    assert prove([plan], tmp_path, 1) == [{"task": plan.id, "good": True, "changed at the start": [], "missing": [], "unasked": []}]

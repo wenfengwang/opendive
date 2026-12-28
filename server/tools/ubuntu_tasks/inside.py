@@ -1,4 +1,4 @@
-"""Runs inside the Ubuntu desktop, for desk.py: python3 -I inside.py <command>, with JSON on the standard input and output.
+"""Runs inside the Ubuntu desktop, for desk.py: python3 -I inside.py <command>, with JSON on the standard input and output. Tasks in LibreOffice also run on a Mac, in the Python 3.8 that LibreOffice brings there.
 
     prepare   puts things into the trash and the bookmarks, sets what the task wants set, tells the web browser what it remembers, and lets LibreOffice be asked from outside
     launch    starts a program and does not wait for it
@@ -34,19 +34,25 @@ from pathlib import Path
 import uno
 from com.sun.star.beans import PropertyValue
 from com.sun.star.connection import NoConnectException
-from gi.repository import Gio
 
-HOME = Path("/home/user")
+try:
+    from gi.repository import Gio
+except ImportError:
+    Gio = None
+
+HOME = Path.home()
 FOLDERS = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos")
 MARKS = HOME / ".config/gtk-3.0/bookmarks"
 STARS = HOME / ".local/share/nautilus/tags/meta.db"
 PIPE = "opendive-tasks"
-PROFILE = HOME / ".config/libreoffice/4/user/registrymodifications.xcu"
+PROFILE = HOME / ("Library/Application Support/LibreOffice" if sys.platform == "darwin" else ".config/libreoffice") / "4/user/registrymodifications.xcu"
 OPEN_TO_US = f'<item oor:path="/org.openoffice.Setup/Office"><prop oor:name="ooSetupConnectionURL" oor:op="fuse"><value>pipe,name={PIPE};urp</value></prop></item>'
 # How a copy is saved, for each kind of file. The one for slides is the same as in office.py.
 COPIES = {"xlsx": ("xlsx", "Calc MS Excel 2007 XML"), "docx": ("docx", "MS Word 2007 XML"), "pptx": ("odp", "impress8")}
-# What LibreOffice puts next to a file while it is open or being saved.
-PASSING = re.compile(r"\.~lock\.|lu\w+\.tmp$")
+# What LibreOffice puts next to a file while it is open or being saved, and what a Mac notes about a folder.
+PASSING = re.compile(r"\.~lock\.|lu\w+\.tmp$|\.DS_Store$|\.localized$")
+# In the home folder, but not of the user.
+OF_THE_SYSTEM = ("snap", "Library")
 PLAIN = (".txt", ".csv", ".log", ".sh")
 # Longer texts count as a whole.
 SHORT_TEXT = 20_000
@@ -169,7 +175,7 @@ def documents(running):
     while parts and parts.hasMoreElements():
         part = parts.nextElement()
         path = Path(urllib.parse.unquote(urllib.parse.urlparse(part.URL).path)) if getattr(part, "URL", "") else None
-        if path and path.is_relative_to(HOME):
+        if path and HOME in path.parents:
             out[str(path.relative_to(HOME))] = part
     return out
 
@@ -249,10 +255,10 @@ def starred():
 
 def files():
     out = {}
-    for path in sorted(p for p in HOME.iterdir() if not p.name.startswith(".") and p.name != "snap"):
+    for path in sorted(p for p in HOME.iterdir() if not p.name.startswith(".") and p.name not in OF_THE_SYSTEM):
         out[path.name] = content(path)
         if path.is_dir() and not path.is_symlink():
-            out |= {str(p.relative_to(HOME)): content(p) for p in sorted(path.rglob("*")) if not PASSING.match(p.name)}
+            out.update({str(p.relative_to(HOME)): content(p) for p in sorted(path.rglob("*")) if not PASSING.match(p.name)})
     trash = {}
     place = HOME / ".local/share/Trash"
     for info in sorted(place.glob("info/*.trashinfo")):
@@ -261,7 +267,7 @@ def files():
         was = Path(urllib.parse.unquote(parsed["Trash Info"]["Path"]))
         thing = place / "files" / info.stem
         whole = {str(p.relative_to(thing)): content(p) for p in sorted(thing.rglob("*"))} if thing.is_dir() else content(thing) if thing.exists() else None
-        trash[str(was.relative_to(HOME)) if was.is_relative_to(HOME) else str(was)] = whole
+        trash[str(was.relative_to(HOME)) if HOME in was.parents else str(was)] = whole
     marks = [urllib.parse.unquote(line.partition(" ")[0]) for line in MARKS.read_text(encoding="utf-8").splitlines()] if MARKS.exists() else []
     return {"files": out, "trash": trash, "bookmarks": marks, "starred": starred()}
 
@@ -295,7 +301,7 @@ def web_history():
 
 def watch(ask):
     last = written = since = None
-    now_there = lambda: files() | ({"settings": settings()} if ask.get("settings") else {}) | ({"web bookmarks": web_bookmarks()} if ask.get("web") else {})
+    now_there = lambda: {**files(), **({"settings": settings()} if ask.get("settings") else {}), **({"web bookmarks": web_bookmarks()} if ask.get("web") else {})}
     with SEEN.open("w", encoding="utf-8") as out:
         while True:
             try:
@@ -415,7 +421,7 @@ def copied(name, doc):
 
 def trail(ask):
     can = {name: doc.UndoManager for name, doc in documents(desktop()).items()}
-    return files() | {"open": {name: {"undo": [*some.getAllUndoActionTitles()][::-1], "redo": [*some.getAllRedoActionTitles()]} for name, some in can.items()}}
+    return {**files(), "open": {name: {"undo": [*some.getAllUndoActionTitles()][::-1], "redo": [*some.getAllRedoActionTitles()]} for name, some in can.items()}}
 
 
 def undo(ask):
@@ -427,9 +433,9 @@ def undo(ask):
 
 
 def look(ask):
-    out = files() | ({"settings": settings()} if ask.get("settings") else {"settings": preferences(ask["preferences"])} if ask.get("preferences") else {})
+    out = {**files(), **({"settings": settings()} if ask.get("settings") else {"settings": preferences(ask["preferences"])} if ask.get("preferences") else {})}
     if ask.get("web"):
-        out |= {"web bookmarks": web_bookmarks(), "web history": web_history()}
+        out.update({"web bookmarks": web_bookmarks(), "web history": web_history()})
     running = desktop()
     front = running.ActiveFrame if running else None
     copies = {name: copied(name, doc) for name, doc in documents(running).items() if name in ask.get("copy", ())}
@@ -438,7 +444,7 @@ def look(ask):
     for name in ask.get("copy", ()):
         if name not in copies and (HOME / name).is_file():
             copies[name] = {"open": False, "saved": True, "kind": name.rsplit(".", 1)[-1], "file": base64.b64encode((HOME / name).read_bytes()).decode()}
-    return out | {"copies": copies}
+    return {**out, "copies": copies}
 
 
 if __name__ == "__main__":
